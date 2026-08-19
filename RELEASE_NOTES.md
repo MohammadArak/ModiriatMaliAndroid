@@ -18,3 +18,5 @@
 فایل `ModiriatMali-v1.2.apk` را از Assets همین Release دریافت و روی Android 8.0 یا جدیدتر نصب کنید.
 
 > این APK در حال حاضر Debug build است و برای نصب و تست مستقیم ارائه شده است.
+
+Build این نسخه توسط GitHub Actions انجام می‌شود و APK همان خروجی CI در Release قرار می‌گیرد.
