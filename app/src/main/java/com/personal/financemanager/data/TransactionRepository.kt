@@ -2,10 +2,10 @@ package com.personal.financemanager.data
 
 import android.content.Context
 import com.personal.financemanager.parser.BankSmsContextParser
-import com.personal.financemanager.parser.CategorySuggester
 import com.personal.financemanager.parser.CustomSmsPatternParser
 import com.personal.financemanager.parser.GenericBankSmsParser
 import com.personal.financemanager.parser.PatternDecision
+import com.personal.financemanager.parser.SmartTransactionClassifier
 import com.personal.financemanager.util.Hashing
 import com.personal.financemanager.sync.SyncScheduler
 import kotlinx.coroutines.flow.Flow
@@ -74,6 +74,8 @@ class TransactionRepository(context: Context) {
             contextAmountUnit = null,
             feeAmount = null,
             suggestedCategory = null,
+            suggestedReason = null,
+            suggestionConfidence = null,
             createdAt = now,
             updatedAt = now
         )
@@ -160,7 +162,7 @@ class TransactionRepository(context: Context) {
         val contextRial = toRial(context.amount, context.amountUnit)
         val feeRial = (txRial - contextRial).takeIf { context.kind == "TRANSFER" && it > 0L }
         val feeInTxUnit = feeRial?.let { fromRial(it, tx.amountUnit) }
-        val suggestion = CategorySuggester.suggest(context.kind, context.merchantName, context.counterpartyHint)
+        val suggestion = SmartTransactionClassifier.classify(context.kind, context.merchantName, context.counterpartyHint)
         dao.attachContext(
             transactionId = tx.id,
             merchantName = context.merchantName,
@@ -169,7 +171,9 @@ class TransactionRepository(context: Context) {
             contextAmount = context.amount,
             contextAmountUnit = context.amountUnit,
             feeAmount = feeInTxUnit,
-            suggestedCategory = suggestion,
+            suggestedCategory = suggestion?.category,
+            suggestedReason = suggestion?.reason,
+            suggestionConfidence = suggestion?.confidence,
             updatedAt = System.currentTimeMillis()
         )
         contextDao.markMatched(context.id, tx.id)
@@ -201,7 +205,8 @@ class TransactionRepository(context: Context) {
                 category = category, subcategory = null, note = note, status = status, source = "DEMO",
                 confidence = 1.0, syncStatus = "LOCAL_ONLY", merchantName = null, counterpartyHint = null,
                 contextKind = null, contextAmount = null, contextAmountUnit = null, feeAmount = null,
-                suggestedCategory = null, createdAt = ts, updatedAt = ts
+                suggestedCategory = null, suggestedReason = null, suggestionConfidence = null,
+                createdAt = ts, updatedAt = ts
             )
         )
     }
