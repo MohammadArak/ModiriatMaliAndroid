@@ -72,6 +72,8 @@ interface TransactionDao {
             contextAmountUnit = :contextAmountUnit,
             feeAmount = :feeAmount,
             suggestedCategory = :suggestedCategory,
+            suggestedReason = :suggestedReason,
+            suggestionConfidence = :suggestionConfidence,
             syncStatus = 'PENDING',
             updatedAt = :updatedAt
         WHERE id = :transactionId
@@ -86,6 +88,8 @@ interface TransactionDao {
         contextAmountUnit: String,
         feeAmount: Long?,
         suggestedCategory: String?,
+        suggestedReason: String?,
+        suggestionConfidence: Double?,
         updatedAt: Long
     )
 }
