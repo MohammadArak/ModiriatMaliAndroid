@@ -8,14 +8,22 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [TransactionEntity::class, SmsPatternEntity::class, SmsContextEntity::class],
-    version = 4,
+    entities = [
+        TransactionEntity::class,
+        SmsPatternEntity::class,
+        SmsContextEntity::class,
+        LearningRuleEntity::class,
+        BudgetEntity::class
+    ],
+    version = 5,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun smsPatternDao(): SmsPatternDao
     abstract fun smsContextDao(): SmsContextDao
+    abstract fun learningRuleDao(): LearningRuleDao
+    abstract fun budgetDao(): BudgetDao
 
     companion object {
         @Volatile private var INSTANCE: FinanceDatabase? = null
@@ -89,12 +97,50 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS learning_rules (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        matchType TEXT NOT NULL,
+                        matchValue TEXT NOT NULL,
+                        displayValue TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        reason TEXT,
+                        confirmations INTEGER NOT NULL,
+                        corrections INTEGER NOT NULL,
+                        confidence REAL NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_learning_rules_matchType_matchValue ON learning_rules(matchType, matchValue)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS budgets (
+                        category TEXT NOT NULL PRIMARY KEY,
+                        monthlyLimitToman INTEGER NOT NULL,
+                        enabled INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 FinanceDatabase::class.java,
                 "finance_manager.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { INSTANCE = it }
         }

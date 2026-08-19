@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import secrets
-import shutil
 import sqlite3
 import time
 from pathlib import Path
@@ -20,7 +19,7 @@ API_KEY = os.getenv("FINANCE_API_KEY", "").strip()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Modiriat Mali Sync API", version="0.7.0")
+app = FastAPI(title="Modiriat Mali Sync API", version="0.8.0")
 
 
 def db() -> sqlite3.Connection:
@@ -76,6 +75,43 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_transactions_bank ON transactions(bank_name)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_transactions_status ON transactions(status)")
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS learning_rules (
+                id TEXT PRIMARY KEY,
+                match_type TEXT NOT NULL,
+                match_value TEXT NOT NULL,
+                display_value TEXT NOT NULL,
+                category TEXT NOT NULL,
+                reason TEXT,
+                confirmations INTEGER NOT NULL,
+                corrections INTEGER NOT NULL,
+                confidence REAL NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_learning_match ON learning_rules(match_type, match_value)"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_learning_updated ON learning_rules(updated_at)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budgets (
+                category TEXT PRIMARY KEY,
+                monthly_limit_toman INTEGER NOT NULL,
+                enabled INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_budgets_updated ON budgets(updated_at)")
+
 
 @app.on_event("startup")
 def startup() -> None:
@@ -122,11 +158,40 @@ class TransactionIn(BaseModel):
     deleted_at: int | None = None
 
 
+class LearningRuleIn(BaseModel):
+    id: str
+    match_type: str
+    match_value: str
+    display_value: str
+    category: str
+    reason: str | None = None
+    confirmations: int = Field(ge=0)
+    corrections: int = Field(ge=0)
+    confidence: float
+    created_at: int
+    updated_at: int
+    deleted_at: int | None = None
+
+
+class BudgetIn(BaseModel):
+    category: str
+    monthly_limit_toman: int = Field(gt=0)
+    enabled: bool
+    created_at: int
+    updated_at: int
+    deleted_at: int | None = None
+
+
 class PushBody(BaseModel):
     transactions: list[TransactionIn]
 
 
-COLUMNS = [
+class ProfilePushBody(BaseModel):
+    learning_rules: list[LearningRuleIn] = []
+    budgets: list[BudgetIn] = []
+
+
+TRANSACTION_COLUMNS = [
     "id", "type", "amount", "amount_unit", "balance_after", "balance_unit", "bank_name",
     "account_hint", "sender", "raw_sms", "transaction_at", "received_at", "category", "subcategory",
     "note", "status", "source", "confidence", "merchant_name", "counterparty_hint", "context_kind",
@@ -134,25 +199,47 @@ COLUMNS = [
     "suggestion_confidence", "created_at", "updated_at", "deleted_at"
 ]
 
+RULE_COLUMNS = [
+    "id", "match_type", "match_value", "display_value", "category", "reason", "confirmations",
+    "corrections", "confidence", "created_at", "updated_at", "deleted_at"
+]
+
+BUDGET_COLUMNS = [
+    "category", "monthly_limit_toman", "enabled", "created_at", "updated_at", "deleted_at"
+]
+
+
+def upsert_sql(table: str, columns: list[str], primary: str) -> str:
+    placeholders = ",".join("?" for _ in columns)
+    updates = ",".join(
+        f"{column}=excluded.{column}"
+        for column in columns
+        if column not in {primary, "created_at"}
+    )
+    return f"""
+        INSERT INTO {table} ({','.join(columns)}) VALUES ({placeholders})
+        ON CONFLICT({primary}) DO UPDATE SET {updates}
+        WHERE excluded.updated_at >= {table}.updated_at
+    """
+
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "time": int(time.time() * 1000)}
+    return {
+        "ok": True,
+        "service": "modiriat-mali",
+        "version": "0.8.0",
+        "time": int(time.time() * 1000),
+    }
 
 
 @app.post("/api/v1/sync/push", dependencies=[Depends(require_key)])
 def push(body: PushBody) -> dict:
-    placeholders = ",".join("?" for _ in COLUMNS)
-    updates = ",".join(f"{c}=excluded.{c}" for c in COLUMNS if c not in {"id", "created_at"})
-    sql = f"""
-        INSERT INTO transactions ({','.join(COLUMNS)}) VALUES ({placeholders})
-        ON CONFLICT(id) DO UPDATE SET {updates}
-        WHERE excluded.updated_at >= transactions.updated_at
-    """
+    sql = upsert_sql("transactions", TRANSACTION_COLUMNS, "id")
     with db() as conn:
         for tx in body.transactions:
             data = tx.model_dump()
-            conn.execute(sql, [data.get(c) for c in COLUMNS])
+            conn.execute(sql, [data.get(column) for column in TRANSACTION_COLUMNS])
     return {"accepted": len(body.transactions)}
 
 
@@ -169,13 +256,58 @@ def pull(updated_after: int = 0, limit: int = 500) -> dict:
     return {"transactions": items, "next_cursor": cursor}
 
 
+@app.post("/api/v1/profile/push", dependencies=[Depends(require_key)])
+def push_profile(body: ProfilePushBody) -> dict:
+    rule_sql = upsert_sql("learning_rules", RULE_COLUMNS, "id")
+    budget_sql = upsert_sql("budgets", BUDGET_COLUMNS, "category")
+    with db() as conn:
+        for rule in body.learning_rules:
+            data = rule.model_dump()
+            conn.execute(rule_sql, [data.get(column) for column in RULE_COLUMNS])
+        for budget in body.budgets:
+            data = budget.model_dump()
+            data["enabled"] = 1 if data["enabled"] else 0
+            conn.execute(budget_sql, [data.get(column) for column in BUDGET_COLUMNS])
+    return {
+        "accepted_rules": len(body.learning_rules),
+        "accepted_budgets": len(body.budgets),
+    }
+
+
+@app.get("/api/v1/profile/pull", dependencies=[Depends(require_key)])
+def pull_profile() -> dict:
+    with db() as conn:
+        rules = conn.execute(
+            "SELECT * FROM learning_rules ORDER BY updated_at ASC, id ASC"
+        ).fetchall()
+        budgets = conn.execute(
+            "SELECT * FROM budgets ORDER BY updated_at ASC, category ASC"
+        ).fetchall()
+    return {
+        "learning_rules": [dict(row) for row in rules],
+        "budgets": [dict(row) for row in budgets],
+    }
+
+
 @app.get("/api/v1/stats", dependencies=[Depends(require_key)])
 def stats() -> dict:
     with db() as conn:
-        row = conn.execute(
+        tx = conn.execute(
             "SELECT COUNT(*) total, COALESCE(MAX(updated_at),0) last_update FROM transactions"
         ).fetchone()
-    return {"transactions": row["total"], "last_update": row["last_update"], "database": str(DB_PATH.name)}
+        rules = conn.execute(
+            "SELECT COUNT(*) total FROM learning_rules WHERE deleted_at IS NULL"
+        ).fetchone()
+        budgets = conn.execute(
+            "SELECT COUNT(*) total FROM budgets WHERE deleted_at IS NULL"
+        ).fetchone()
+    return {
+        "transactions": tx["total"],
+        "learning_rules": rules["total"],
+        "budgets": budgets["total"],
+        "last_update": tx["last_update"],
+        "database": str(DB_PATH.name),
+    }
 
 
 @app.post("/api/v1/admin/backup", dependencies=[Depends(require_key)])
@@ -189,4 +321,8 @@ def backup() -> dict:
     finally:
         target.close()
         source.close()
-    return {"ok": True, "file": destination.name, "size": destination.stat().st_size}
+    return {
+        "ok": True,
+        "file": destination.name,
+        "size": destination.stat().st_size,
+    }

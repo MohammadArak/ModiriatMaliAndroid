@@ -12,6 +12,9 @@ object MoneyFormatter {
         return "${toPersianDigits(formatter.format(toman))} تومان"
     }
 
+    fun fullToman(amountToman: Long): String =
+        "${toPersianDigits(formatter.format(amountToman))} تومان"
+
     fun compactToman(amountToman: Long): String = when {
         amountToman >= 1_000_000_000L -> "${oneDecimal(amountToman / 1_000_000_000.0)} میلیارد"
         amountToman >= 1_000_000L -> "${oneDecimal(amountToman / 1_000_000.0)} میلیون"
@@ -21,14 +24,42 @@ object MoneyFormatter {
 
     fun toToman(amount: Long, unit: String): Long = if (unit == "RIAL") amount / 10L else amount
 
-    fun percent(value: Double): String = "${toPersianDigits(String.format(Locale.US, "%.0f", value))}٪"
+    fun percent(value: Double): String =
+        "${toPersianDigits(String.format(Locale.US, "%.0f", value))}٪"
 
     fun toPersianDigits(value: String): String = buildString(value.length) {
-        value.forEach { ch -> append(if (ch in '0'..'9') "۰۱۲۳۴۵۶۷۸۹"[ch - '0'] else ch) }
+        value.forEach { ch ->
+            append(if (ch in '0'..'9') "۰۱۲۳۴۵۶۷۸۹"[ch - '0'] else ch)
+        }
     }
 
+    fun toAsciiDigits(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            append(
+                when (ch) {
+                    in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                    in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                    else -> ch
+                }
+            )
+        }
+    }
+
+    fun parseTomanInput(value: String): Long? = toAsciiDigits(value)
+        .replace(",", "")
+        .replace("٬", "")
+        .replace(" ", "")
+        .trim()
+        .takeIf { it.isNotEmpty() }
+        ?.toLongOrNull()
+        ?.takeIf { it > 0L }
+
     private fun oneDecimal(value: Double): String {
-        val raw = if (value >= 10 || value % 1.0 == 0.0) String.format(Locale.US, "%.0f", value) else String.format(Locale.US, "%.1f", value)
+        val raw = if (value >= 10 || value % 1.0 == 0.0) {
+            String.format(Locale.US, "%.0f", value)
+        } else {
+            String.format(Locale.US, "%.1f", value)
+        }
         return toPersianDigits(raw)
     }
 }

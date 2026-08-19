@@ -6,8 +6,8 @@ import com.personal.financemanager.parser.CustomSmsPatternParser
 import com.personal.financemanager.parser.GenericBankSmsParser
 import com.personal.financemanager.parser.PatternDecision
 import com.personal.financemanager.parser.SmartTransactionClassifier
-import com.personal.financemanager.util.Hashing
 import com.personal.financemanager.sync.SyncScheduler
+import com.personal.financemanager.util.Hashing
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import kotlin.math.abs
@@ -18,6 +18,7 @@ class TransactionRepository(context: Context) {
     private val dao = database.transactionDao()
     private val patternDao = database.smsPatternDao()
     private val contextDao = database.smsContextDao()
+    private val learningRepo = LearningRuleRepository(context)
 
     fun observeAll(): Flow<List<TransactionEntity>> = dao.observeAll()
     fun observePending(): Flow<List<TransactionEntity>> = dao.observePending()
@@ -122,7 +123,10 @@ class TransactionRepository(context: Context) {
             to = transaction.transactionAt + window,
             targetTime = transaction.transactionAt
         )
-        val best = contexts.filter { compatible(transaction, it) }.minByOrNull { matchScore(transaction, it) } ?: return
+        val best = contexts
+            .filter { compatible(transaction, it) }
+            .minByOrNull { matchScore(transaction, it) }
+            ?: return
         attach(transaction, best)
     }
 
@@ -134,7 +138,10 @@ class TransactionRepository(context: Context) {
             to = context.smsTimestamp + window,
             targetTime = context.smsTimestamp
         )
-        val best = candidates.filter { compatible(it, context) }.minByOrNull { matchScore(it, context) } ?: return
+        val best = candidates
+            .filter { compatible(it, context) }
+            .minByOrNull { matchScore(it, context) }
+            ?: return
         attach(best, context)
     }
 
@@ -153,16 +160,35 @@ class TransactionRepository(context: Context) {
 
     private fun matchScore(tx: TransactionEntity, context: SmsContextEntity): Long {
         val timeSeconds = abs(tx.transactionAt - context.smsTimestamp) / 1000L
-        val amountDiff = abs(toRial(tx.amount, tx.amountUnit) - toRial(context.amount, context.amountUnit))
+        val amountDiff = abs(
+            toRial(tx.amount, tx.amountUnit) - toRial(context.amount, context.amountUnit)
+        )
         return timeSeconds * 100_000L + amountDiff
     }
 
     private suspend fun attach(tx: TransactionEntity, context: SmsContextEntity) {
         val txRial = toRial(tx.amount, tx.amountUnit)
         val contextRial = toRial(context.amount, context.amountUnit)
-        val feeRial = (txRial - contextRial).takeIf { context.kind == "TRANSFER" && it > 0L }
+        val feeRial = (txRial - contextRial)
+            .takeIf { context.kind == "TRANSFER" && it > 0L }
         val feeInTxUnit = feeRial?.let { fromRial(it, tx.amountUnit) }
-        val suggestion = SmartTransactionClassifier.classify(context.kind, context.merchantName, context.counterpartyHint)
+
+        val enriched = tx.copy(
+            merchantName = context.merchantName,
+            counterpartyHint = context.counterpartyHint,
+            contextKind = context.kind,
+            contextAmount = context.amount,
+            contextAmountUnit = context.amountUnit,
+            feeAmount = feeInTxUnit
+        )
+        val personalSuggestion = learningRepo.suggestionFor(enriched)
+        val genericSuggestion = SmartTransactionClassifier.classify(
+            context.kind,
+            context.merchantName,
+            context.counterpartyHint
+        )
+        val suggestion = personalSuggestion ?: genericSuggestion
+
         dao.attachContext(
             transactionId = tx.id,
             merchantName = context.merchantName,
@@ -180,8 +206,11 @@ class TransactionRepository(context: Context) {
         SyncScheduler.enqueueNow(appContext)
     }
 
-    private fun toRial(amount: Long, unit: String): Long = if (unit == "TOMAN") amount * 10L else amount
-    private fun fromRial(amount: Long, unit: String): Long = if (unit == "TOMAN") amount / 10L else amount
+    private fun toRial(amount: Long, unit: String): Long =
+        if (unit == "TOMAN") amount * 10L else amount
+
+    private fun fromRial(amount: Long, unit: String): Long =
+        if (unit == "TOMAN") amount / 10L else amount
 
     suspend fun insertDemo(
         type: String,
@@ -199,20 +228,56 @@ class TransactionRepository(context: Context) {
         if (dao.findByDedupeKey(key) != null) return
         dao.insert(
             TransactionEntity(
-                id = UUID.randomUUID().toString(), dedupeKey = key, type = type, amount = amountToman,
-                amountUnit = "TOMAN", balanceAfter = null, balanceUnit = null, bankName = bank,
-                accountHint = "•• ۱۲۳۴", sender = "DEMO", rawSms = body, transactionAt = ts, receivedAt = ts,
-                category = category, subcategory = null, note = note, status = status, source = "DEMO",
-                confidence = 1.0, syncStatus = "LOCAL_ONLY", merchantName = null, counterpartyHint = null,
-                contextKind = null, contextAmount = null, contextAmountUnit = null, feeAmount = null,
-                suggestedCategory = null, suggestedReason = null, suggestionConfidence = null,
-                createdAt = ts, updatedAt = ts
+                id = UUID.randomUUID().toString(),
+                dedupeKey = key,
+                type = type,
+                amount = amountToman,
+                amountUnit = "TOMAN",
+                balanceAfter = null,
+                balanceUnit = null,
+                bankName = bank,
+                accountHint = "•• ۱۲۳۴",
+                sender = "DEMO",
+                rawSms = body,
+                transactionAt = ts,
+                receivedAt = ts,
+                category = category,
+                subcategory = null,
+                note = note,
+                status = status,
+                source = "DEMO",
+                confidence = 1.0,
+                syncStatus = "LOCAL_ONLY",
+                merchantName = null,
+                counterpartyHint = null,
+                contextKind = null,
+                contextAmount = null,
+                contextAmountUnit = null,
+                feeAmount = null,
+                suggestedCategory = null,
+                suggestedReason = null,
+                suggestionConfidence = null,
+                createdAt = ts,
+                updatedAt = ts
             )
         )
     }
 
     suspend fun confirmReview(id: String, category: String, note: String?) {
-        dao.confirmReview(id, category, note?.trim()?.takeIf { it.isNotEmpty() }, System.currentTimeMillis())
+        val transaction = dao.findById(id)
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        dao.confirmReview(id, category, cleanNote, System.currentTimeMillis())
+
+        if (transaction != null && transaction.type == "EXPENSE") {
+            val differed = transaction.suggestedCategory != null &&
+                transaction.suggestedCategory != category
+            learningRepo.learnFrom(
+                transaction = transaction,
+                category = category,
+                reason = cleanNote,
+                differedFromSuggestion = differed
+            )
+        }
         SyncScheduler.enqueueNow(appContext)
     }
 }
