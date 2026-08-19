@@ -19,17 +19,27 @@ class BudgetRepository(context: Context) {
                 monthlyLimitToman = monthlyLimitToman,
                 enabled = true,
                 createdAt = existing?.createdAt ?: now,
-                updatedAt = now
+                updatedAt = now,
+                deletedAt = null
             )
         )
     }
 
     suspend fun setEnabled(category: String, enabled: Boolean) {
         val existing = dao.find(category) ?: return
-        dao.upsert(existing.copy(enabled = enabled, updatedAt = System.currentTimeMillis()))
+        if (existing.deletedAt != null) return
+        dao.upsert(
+            existing.copy(
+                enabled = enabled,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
-    suspend fun delete(category: String) = dao.delete(category)
+    suspend fun delete(category: String) {
+        val now = System.currentTimeMillis()
+        dao.markDeleted(category, now, now)
+    }
 
     suspend fun upsertFromServer(budget: BudgetEntity) {
         val local = dao.find(budget.category)
