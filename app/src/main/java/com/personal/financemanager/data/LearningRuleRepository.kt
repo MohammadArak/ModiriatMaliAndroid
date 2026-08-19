@@ -35,16 +35,17 @@ class LearningRuleRepository(context: Context) {
         differedFromSuggestion: Boolean
     ): LearningRuleEntity? {
         val key = keyFor(transaction) ?: return null
-        val existing = dao.find(key.first, key.second)
+        val existing = dao.findAny(key.first, key.second)
         val now = System.currentTimeMillis()
         val cleanReason = reason?.trim()?.takeIf { it.isNotEmpty() }
+        val display = displayValue(transaction, key.first)
 
-        val next = if (existing == null) {
-            LearningRuleEntity(
+        val next = when {
+            existing == null -> LearningRuleEntity(
                 id = UUID.randomUUID().toString(),
                 matchType = key.first,
                 matchValue = key.second,
-                displayValue = displayValue(transaction, key.first),
+                displayValue = display,
                 category = category,
                 reason = cleanReason,
                 confirmations = 1,
@@ -54,18 +55,33 @@ class LearningRuleRepository(context: Context) {
                 updatedAt = now,
                 deletedAt = null
             )
-        } else if (existing.category == category) {
-            val confirmations = existing.confirmations + 1
-            existing.copy(
-                reason = cleanReason ?: existing.reason,
-                confirmations = confirmations,
+
+            existing.deletedAt != null -> existing.copy(
+                displayValue = display,
+                category = category,
+                reason = cleanReason,
+                confirmations = 1,
                 corrections = existing.corrections + if (differedFromSuggestion) 1 else 0,
-                confidence = confidenceFor(confirmations),
+                confidence = if (differedFromSuggestion) 0.80 else 0.82,
                 updatedAt = now,
                 deletedAt = null
             )
-        } else {
-            existing.copy(
+
+            existing.category == category -> {
+                val confirmations = existing.confirmations + 1
+                existing.copy(
+                    displayValue = display,
+                    reason = cleanReason ?: existing.reason,
+                    confirmations = confirmations,
+                    corrections = existing.corrections + if (differedFromSuggestion) 1 else 0,
+                    confidence = confidenceFor(confirmations),
+                    updatedAt = now,
+                    deletedAt = null
+                )
+            }
+
+            else -> existing.copy(
+                displayValue = display,
                 category = category,
                 reason = cleanReason,
                 confirmations = 1,
