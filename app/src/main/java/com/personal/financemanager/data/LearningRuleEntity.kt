@@ -19,5 +19,6 @@ data class LearningRuleEntity(
     val corrections: Int,
     val confidence: Double,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deletedAt: Long?
 )
