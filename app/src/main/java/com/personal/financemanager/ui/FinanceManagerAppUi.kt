@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -38,8 +38,8 @@ import com.personal.financemanager.data.TransactionEntity
 
 private enum class AppTab(val title: String) {
     HOME("خانه"),
+    WEALTH("دارایی"),
     TRANSACTIONS("تراکنش‌ها"),
-    REVIEW("بررسی"),
     ANALYTICS("تحلیل"),
     SETTINGS("تنظیمات")
 }
@@ -59,10 +59,13 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val learningRules by vm.learningRules.collectAsStateWithLifecycle()
+    val wealthItems by vm.wealthItems.collectAsStateWithLifecycle()
+    val goalPortfolio by vm.goalPortfolio.collectAsStateWithLifecycle()
     val serverState by vm.serverState.collectAsStateWithLifecycle()
     val pendingSync by vm.pendingSync.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    var reviewOnly by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
 
     Scaffold(
@@ -74,18 +77,21 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                 AppTab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = {
+                            tab = item
+                            if (item == AppTab.TRANSACTIONS) reviewOnly = false
+                        },
                         icon = {
                             Box {
                                 val icon = when (item) {
                                     AppTab.HOME -> Icons.Rounded.Home
+                                    AppTab.WEALTH -> Icons.Rounded.Savings
                                     AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
-                                    AppTab.REVIEW -> Icons.Rounded.NotificationsActive
                                     AppTab.ANALYTICS -> Icons.Rounded.Analytics
                                     AppTab.SETTINGS -> Icons.Rounded.Settings
                                 }
                                 Icon(icon, contentDescription = item.title)
-                                if (item == AppTab.REVIEW && pending.isNotEmpty()) {
+                                if (item == AppTab.TRANSACTIONS && pending.isNotEmpty()) {
                                     Surface(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
@@ -122,17 +128,31 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                     snapshot = snapshot,
                     transactions = transactions,
                     pendingCount = pending.size,
-                    onReview = { tab = AppTab.REVIEW },
-                    onOpenAnalytics = { tab = AppTab.ANALYTICS }
+                    onReview = {
+                        reviewOnly = true
+                        tab = AppTab.TRANSACTIONS
+                    },
+                    onOpenWealth = { tab = AppTab.WEALTH },
+                    onOpenAnalytics = { tab = AppTab.ANALYTICS },
+                    goalPortfolio = goalPortfolio
+                )
+
+                AppTab.WEALTH -> FinanceWealthScreen(
+                    snapshot = snapshot,
+                    wealthItems = wealthItems,
+                    goalPortfolio = goalPortfolio,
+                    onSaveItem = vm::saveWealthItem,
+                    onDeleteItem = vm::deleteWealthItem,
+                    onSaveGoal = vm::saveGoal,
+                    onDeleteGoal = vm::deleteGoal,
+                    onGoalMovement = vm::addGoalMovement
                 )
 
                 AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
                     rows = transactions,
-                    onClick = { selected = it }
-                )
-
-                AppTab.REVIEW -> FinanceReviewListScreen(
-                    rows = pending,
+                    pendingRows = pending,
+                    reviewOnly = reviewOnly,
+                    onReviewModeChange = { reviewOnly = it },
                     onClick = { selected = it }
                 )
 

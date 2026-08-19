@@ -3,6 +3,9 @@ package com.personal.financemanager.sync
 import com.personal.financemanager.data.BudgetEntity
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.WealthItemEntity
+import com.personal.financemanager.data.FinancialGoalEntity
+import com.personal.financemanager.data.GoalMovementEntity
 import com.personal.financemanager.util.Hashing
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +19,10 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
     data class PullResult(val transactions: List<TransactionEntity>, val nextCursor: Long)
     data class ProfileResult(
         val learningRules: List<LearningRuleEntity>,
-        val budgets: List<BudgetEntity>
+        val budgets: List<BudgetEntity>,
+        val wealthItems: List<WealthItemEntity>,
+        val financialGoals: List<FinancialGoalEntity>,
+        val goalMovements: List<GoalMovementEntity>
     )
 
     fun health(): Boolean = request("GET", "/health", authenticated = false)
@@ -47,7 +53,10 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
 
     fun pushProfile(
         learningRules: List<LearningRuleEntity>,
-        budgets: List<BudgetEntity>
+        budgets: List<BudgetEntity>,
+        wealthItems: List<WealthItemEntity>,
+        financialGoals: List<FinancialGoalEntity>,
+        goalMovements: List<GoalMovementEntity>
     ): Int {
         val body = JSONObject().apply {
             put(
@@ -58,15 +67,34 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
                 "budgets",
                 JSONArray().apply { budgets.forEach { put(it.toServerJson()) } }
             )
+            put(
+                "wealth_items",
+                JSONArray().apply { wealthItems.forEach { put(it.toServerJson()) } }
+            )
+            put(
+                "financial_goals",
+                JSONArray().apply { financialGoals.forEach { put(it.toServerJson()) } }
+            )
+            put(
+                "goal_movements",
+                JSONArray().apply { goalMovements.forEach { put(it.toServerJson()) } }
+            )
         }
         val response = request("POST", "/api/v1/profile/push", body)
-        return response.optInt("accepted_rules", 0) + response.optInt("accepted_budgets", 0)
+        return response.optInt("accepted_rules", 0) +
+            response.optInt("accepted_budgets", 0) +
+            response.optInt("accepted_wealth_items", 0) +
+            response.optInt("accepted_financial_goals", 0) +
+            response.optInt("accepted_goal_movements", 0)
     }
 
     fun pullProfile(): ProfileResult {
         val response = request("GET", "/api/v1/profile/pull")
         val rulesJson = response.optJSONArray("learning_rules") ?: JSONArray()
         val budgetsJson = response.optJSONArray("budgets") ?: JSONArray()
+        val wealthJson = response.optJSONArray("wealth_items") ?: JSONArray()
+        val goalsJson = response.optJSONArray("financial_goals") ?: JSONArray()
+        val movementsJson = response.optJSONArray("goal_movements") ?: JSONArray()
         val rules = buildList {
             for (index in 0 until rulesJson.length()) {
                 add(rulesJson.getJSONObject(index).toLearningRule())
@@ -77,7 +105,18 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
                 add(budgetsJson.getJSONObject(index).toBudget())
             }
         }
-        return ProfileResult(rules, budgets)
+        val wealthItems = buildList {
+            for (index in 0 until wealthJson.length()) {
+                add(wealthJson.getJSONObject(index).toWealthItem())
+            }
+        }
+        val financialGoals = buildList {
+            for (index in 0 until goalsJson.length()) add(goalsJson.getJSONObject(index).toFinancialGoal())
+        }
+        val goalMovements = buildList {
+            for (index in 0 until movementsJson.length()) add(movementsJson.getJSONObject(index).toGoalMovement())
+        }
+        return ProfileResult(rules, budgets, wealthItems, financialGoals, goalMovements)
     }
 
     private fun request(
@@ -178,8 +217,55 @@ private fun BudgetEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("deleted_at", deletedAt)
 }
 
+private fun WealthItemEntity.toServerJson(): JSONObject = JSONObject().apply {
+    put("id", id)
+    put("kind", kind)
+    put("title", title)
+    put("category", category)
+    put("amount_toman", amountToman)
+    putNullable("note", note)
+    put("include_in_net_worth", includeInNetWorth)
+    put("created_at", createdAt)
+    put("updated_at", updatedAt)
+    putNullable("deleted_at", deletedAt)
+}
+
+private fun FinancialGoalEntity.toServerJson(): JSONObject = JSONObject().apply {
+    put("id", id)
+    put("title", title)
+    put("category", category)
+    put("target_amount_toman", targetAmountToman)
+    putNullable("target_date_at", targetDateAt)
+    put("priority", priority)
+    put("status", status)
+    put("created_at", createdAt)
+    put("updated_at", updatedAt)
+    putNullable("deleted_at", deletedAt)
+}
+
+private fun GoalMovementEntity.toServerJson(): JSONObject = JSONObject().apply {
+    put("id", id)
+    put("goal_id", goalId)
+    put("amount_toman", amountToman)
+    putNullable("note", note)
+    put("occurred_at", occurredAt)
+    put("created_at", createdAt)
+    put("updated_at", updatedAt)
+    putNullable("deleted_at", deletedAt)
+}
+
 private fun JSONObject.putNullable(key: String, value: Any?) {
     put(key, value ?: JSONObject.NULL)
+}
+
+private fun JSONObject.booleanValue(key: String, default: Boolean = false): Boolean {
+    if (!has(key) || isNull(key)) return default
+    return when (val value = get(key)) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        is String -> value.equals("true", ignoreCase = true) || value == "1"
+        else -> default
+    }
 }
 
 private fun JSONObject.nullableString(key: String): String? =
@@ -248,7 +334,44 @@ private fun JSONObject.toLearningRule(): LearningRuleEntity = LearningRuleEntity
 private fun JSONObject.toBudget(): BudgetEntity = BudgetEntity(
     category = getString("category"),
     monthlyLimitToman = getLong("monthly_limit_toman"),
-    enabled = getBoolean("enabled"),
+    enabled = booleanValue("enabled"),
+    createdAt = getLong("created_at"),
+    updatedAt = getLong("updated_at"),
+    deletedAt = nullableLong("deleted_at")
+)
+
+private fun JSONObject.toWealthItem(): WealthItemEntity = WealthItemEntity(
+    id = getString("id"),
+    kind = getString("kind"),
+    title = getString("title"),
+    category = getString("category"),
+    amountToman = getLong("amount_toman"),
+    note = nullableString("note"),
+    includeInNetWorth = booleanValue("include_in_net_worth"),
+    createdAt = getLong("created_at"),
+    updatedAt = getLong("updated_at"),
+    deletedAt = nullableLong("deleted_at")
+)
+
+private fun JSONObject.toFinancialGoal(): FinancialGoalEntity = FinancialGoalEntity(
+    id = getString("id"),
+    title = getString("title"),
+    category = getString("category"),
+    targetAmountToman = getLong("target_amount_toman"),
+    targetDateAt = nullableLong("target_date_at"),
+    priority = getString("priority"),
+    status = getString("status"),
+    createdAt = getLong("created_at"),
+    updatedAt = getLong("updated_at"),
+    deletedAt = nullableLong("deleted_at")
+)
+
+private fun JSONObject.toGoalMovement(): GoalMovementEntity = GoalMovementEntity(
+    id = getString("id"),
+    goalId = getString("goal_id"),
+    amountToman = getLong("amount_toman"),
+    note = nullableString("note"),
+    occurredAt = getLong("occurred_at"),
     createdAt = getLong("created_at"),
     updatedAt = getLong("updated_at"),
     deletedAt = nullableLong("deleted_at")

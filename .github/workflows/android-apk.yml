@@ -11,7 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,27 +43,49 @@ jobs:
         with:
           gradle-version: '9.5.0'
 
-      - name: Test predictive analytics
+      - name: Run Android unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Create source ZIP
-        run: zip -r ModiriatMaliAndroid-source.zip . -x '.git/*' 'app/build/*' '.gradle/*'
+      - name: Prepare distributable files
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ModiriatMali-v1.2.apk
+          zip -r ModiriatMaliAndroid-v1.2-source.zip . \
+            -x '.git/*' '.gradle/*' 'app/build/*' 'server/.venv/*' 'server/__pycache__/*' 'server/data/*' 'server/backups/*'
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ModiriatMali-v1.2-apk
+          path: ModiriatMali-v1.2.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload source
+      - name: Upload source artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-source
-          path: ModiriatMaliAndroid-source.zip
+          name: ModiriatMali-v1.2-source
+          path: ModiriatMaliAndroid-v1.2-source.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release v1.2.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.2.0 >/dev/null 2>&1; then
+            gh release upload v1.2.0 ModiriatMali-v1.2.apk --clobber
+            gh release edit v1.2.0 \
+              --title 'ModiriatMali v1.2' \
+              --notes-file RELEASE_NOTES.md \
+              --latest
+          else
+            gh release create v1.2.0 ModiriatMali-v1.2.apk \
+              --target "$GITHUB_SHA" \
+              --title 'ModiriatMali v1.2' \
+              --notes-file RELEASE_NOTES.md \
+              --latest
+          fi

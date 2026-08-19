@@ -37,7 +37,9 @@ internal fun FinanceHomeScreenV09(
     transactions: List<TransactionEntity>,
     pendingCount: Int,
     onReview: () -> Unit,
-    onOpenAnalytics: () -> Unit
+    onOpenWealth: () -> Unit,
+    onOpenAnalytics: () -> Unit,
+    goalPortfolio: GoalPortfolio
 ) {
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item { FinanceHeader("مدیریت مالی", "وضعیت امروز، پیش‌بینی فردا") }
@@ -49,6 +51,18 @@ internal fun FinanceHomeScreenV09(
             item {
                 FinancePendingV09(pendingCount, onReview)
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+        item {
+            FinanceSection("ارزش خالص", "بانک + دارایی + طلب − بدهی")
+            FinanceNetWorthMiniCard(snapshot.wealth, onOpenWealth)
+            Spacer(Modifier.height(16.dp))
+        }
+        if (goalPortfolio.nextGoal != null) {
+            item {
+                FinanceSection("هدف بعدی", "پیشرفت صندوق مالی")
+                FinanceGoalMiniCard(goalPortfolio.nextGoal, onOpenWealth)
+                Spacer(Modifier.height(16.dp))
             }
         }
         item {

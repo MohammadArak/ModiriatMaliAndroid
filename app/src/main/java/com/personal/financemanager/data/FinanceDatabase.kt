@@ -13,9 +13,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SmsPatternEntity::class,
         SmsContextEntity::class,
         LearningRuleEntity::class,
-        BudgetEntity::class
+        BudgetEntity::class,
+        WealthItemEntity::class,
+        FinancialGoalEntity::class,
+        GoalMovementEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -24,6 +27,9 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun smsContextDao(): SmsContextDao
     abstract fun learningRuleDao(): LearningRuleDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun wealthItemDao(): WealthItemDao
+    abstract fun financialGoalDao(): FinancialGoalDao
+    abstract fun goalMovementDao(): GoalMovementDao
 
     companion object {
         @Volatile private var INSTANCE: FinanceDatabase? = null
@@ -135,12 +141,75 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS wealth_items (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        kind TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        amountToman INTEGER NOT NULL,
+                        note TEXT,
+                        includeInNetWorth INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wealth_items_kind ON wealth_items(kind)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wealth_items_updatedAt ON wealth_items(updatedAt)")
+            }
+        }
+
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS financial_goals (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        targetAmountToman INTEGER NOT NULL,
+                        targetDateAt INTEGER,
+                        priority TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_goals_status ON financial_goals(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_goals_updatedAt ON financial_goals(updatedAt)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS goal_movements (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        goalId TEXT NOT NULL,
+                        amountToman INTEGER NOT NULL,
+                        note TEXT,
+                        occurredAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_goal_movements_goalId ON goal_movements(goalId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_goal_movements_updatedAt ON goal_movements(updatedAt)")
+            }
+        }
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 FinanceDatabase::class.java,
                 "finance_manager.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 .also { INSTANCE = it }
         }

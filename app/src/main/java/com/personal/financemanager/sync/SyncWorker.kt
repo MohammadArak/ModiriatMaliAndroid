@@ -22,6 +22,9 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val transactionDao = database.transactionDao()
             val learningDao = database.learningRuleDao()
             val budgetDao = database.budgetDao()
+            val wealthDao = database.wealthItemDao()
+            val goalDao = database.financialGoalDao()
+            val goalMovementDao = database.goalMovementDao()
             val client = SyncApiClient(state.baseUrl, state.apiKey)
 
             val pending = transactionDao.getPendingSync(250)
@@ -61,10 +64,25 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                     budgetDao.upsert(remote)
                 }
             }
+            remoteProfile.wealthItems.forEach { remote ->
+                val local = wealthDao.findById(remote.id)
+                if (local == null || remote.updatedAt > local.updatedAt) wealthDao.upsert(remote)
+            }
+            remoteProfile.financialGoals.forEach { remote ->
+                val local = goalDao.findById(remote.id)
+                if (local == null || remote.updatedAt > local.updatedAt) goalDao.upsert(remote)
+            }
+            remoteProfile.goalMovements.forEach { remote ->
+                val local = goalMovementDao.findById(remote.id)
+                if (local == null || remote.updatedAt > local.updatedAt) goalMovementDao.upsert(remote)
+            }
 
             client.pushProfile(
                 learningRules = learningDao.getAll(),
-                budgets = budgetDao.getAll()
+                budgets = budgetDao.getAll(),
+                wealthItems = wealthDao.getAll(),
+                financialGoals = goalDao.getAll(),
+                goalMovements = goalMovementDao.getAll()
             )
 
             prefs.markSuccess()
