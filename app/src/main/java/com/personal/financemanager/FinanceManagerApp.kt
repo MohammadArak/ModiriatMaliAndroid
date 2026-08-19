@@ -1,0 +1,13 @@
+package com.personal.financemanager
+
+import android.app.Application
+import com.personal.financemanager.sms.NotificationHelper
+import com.personal.financemanager.sync.SyncScheduler
+
+class FinanceManagerApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        NotificationHelper.createChannel(this)
+        SyncScheduler.schedulePeriodic(this)
+    }
+}
