@@ -60,7 +60,7 @@ internal fun FinanceAnalyticsScreen(
         item {
             FinanceHeader(
                 "تحلیل مالی",
-                "نمودار، بودجه و پیشنهادهای قابل اقدام"
+                "پیش‌بینی، الگوهای تکراری، بودجه و هشدارهای هوشمند"
             )
         }
 
@@ -101,6 +101,26 @@ internal fun FinanceAnalyticsScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(15.dp))
+            FinanceForecastCard(snapshot.forecast)
+            Spacer(Modifier.height(18.dp))
+        }
+
+        item {
+            FinanceSection(
+                "پرداخت‌های تکرارشونده",
+                "اشتراک، قبض یا پرداخت منظمی که از سابقه تشخیص داده شده"
+            )
+            FinanceRecurringOverview(snapshot.recurringExpenses)
+            Spacer(Modifier.height(18.dp))
+        }
+
+        item {
+            FinanceSection(
+                "خرج‌های غیرعادی",
+                "مقایسه مبلغ جدید با سابقه همان پذیرنده یا دسته"
+            )
+            FinanceAnomalyOverview(snapshot.anomalies)
             Spacer(Modifier.height(18.dp))
         }
 
@@ -187,7 +207,7 @@ internal fun FinanceAnalyticsScreen(
             Spacer(Modifier.height(16.dp))
         }
         item {
-            FinanceSection("پیشنهادها", "هشدارها و نکات مهم این ماه")
+            FinanceSection("پیشنهادها", "هشدارها و نکات قابل اقدام")
             FinanceInsights(snapshot.insights)
         }
     }

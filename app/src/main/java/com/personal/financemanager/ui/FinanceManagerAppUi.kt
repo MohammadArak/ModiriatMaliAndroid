@@ -118,7 +118,7 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                 .fillMaxSize()
         ) {
             when (tab) {
-                AppTab.HOME -> FinanceHomeScreen(
+                AppTab.HOME -> FinanceHomeScreenV09(
                     snapshot = snapshot,
                     transactions = transactions,
                     pendingCount = pending.size,
