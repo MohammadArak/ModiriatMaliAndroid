@@ -17,6 +17,9 @@ interface LearningRuleDao {
     @Query("SELECT * FROM learning_rules WHERE deletedAt IS NULL AND matchType = :matchType AND matchValue = :matchValue LIMIT 1")
     suspend fun find(matchType: String, matchValue: String): LearningRuleEntity?
 
+    @Query("SELECT * FROM learning_rules WHERE matchType = :matchType AND matchValue = :matchValue LIMIT 1")
+    suspend fun findAny(matchType: String, matchValue: String): LearningRuleEntity?
+
     @Query("SELECT * FROM learning_rules WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): LearningRuleEntity?
 
