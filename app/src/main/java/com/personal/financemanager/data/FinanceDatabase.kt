@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TransactionEntity::class, SmsPatternEntity::class, SmsContextEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -82,12 +82,19 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN suggestedReason TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN suggestionConfidence REAL")
+            }
+        }
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 FinanceDatabase::class.java,
                 "finance_manager.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { INSTANCE = it }
         }
