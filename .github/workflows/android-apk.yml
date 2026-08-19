@@ -16,6 +16,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test SQLite server
+        run: |
+          python -m pip install --disable-pip-version-check -r server/requirements.txt httpx
+          python server/smoke_test.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
