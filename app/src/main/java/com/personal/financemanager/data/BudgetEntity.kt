@@ -9,5 +9,6 @@ data class BudgetEntity(
     val monthlyLimitToman: Long,
     val enabled: Boolean,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deletedAt: Long?
 )
