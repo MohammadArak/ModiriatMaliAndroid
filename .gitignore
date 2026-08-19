@@ -1,0 +1,16 @@
+.gradle/
+.idea/
+local.properties
+build/
+app/build/
+*.iml
+.DS_Store
+
+# Server secrets / runtime data
+server/.env
+server/.venv/
+server/__pycache__/
+server/**/*.pyc
+server/data/*.db
+server/data/*.db-*
+server/backups/*.db
