@@ -1,0 +1,1 @@
+CI verification branch for ModiriatMali v1.2.0

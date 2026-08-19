@@ -46,15 +46,46 @@ import com.personal.financemanager.data.TransactionEntity
 @Composable
 internal fun FinanceTransactionListScreen(
     rows: List<TransactionEntity>,
+    pendingRows: List<TransactionEntity>,
+    reviewOnly: Boolean,
+    onReviewModeChange: (Boolean) -> Unit,
     onClick: (TransactionEntity) -> Unit
 ) {
+    val visibleRows = if (reviewOnly) pendingRows else rows
     Column(modifier = Modifier.fillMaxSize()) {
-        FinanceHeader("تراکنش‌ها", "تمام ورود و خروج‌های ثبت‌شده")
-        if (rows.isEmpty()) {
-            FinanceEmptyState("هنوز تراکنشی نداریم")
+        FinanceHeader(
+            if (reviewOnly) "بررسی تراکنش‌ها" else "تراکنش‌ها",
+            if (reviewOnly) "حدس برنامه را تأیید یا اصلاح کن" else "تمام ورود و خروج‌های ثبت‌شده"
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            item {
+                AssistChip(
+                    onClick = { onReviewModeChange(false) },
+                    label = { Text("همه") },
+                    leadingIcon = if (!reviewOnly) {
+                        { Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                    } else null
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { onReviewModeChange(true) },
+                    label = { Text("نیازمند بررسی (${MoneyFormatter.toPersianDigits(pendingRows.size.toString())})") },
+                    leadingIcon = if (reviewOnly) {
+                        { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                    } else null
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (visibleRows.isEmpty()) {
+            FinanceEmptyState(if (reviewOnly) "همه تراکنش‌ها بررسی شده‌اند" else "هنوز تراکنشی نداریم")
         } else {
             LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(rows, key = { it.id }) { tx ->
+                items(visibleRows, key = { it.id }) { tx ->
                     FinanceTransactionRow(tx, Modifier.clickable { onClick(tx) })
                 }
             }
