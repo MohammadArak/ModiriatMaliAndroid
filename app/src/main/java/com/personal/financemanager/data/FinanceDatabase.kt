@@ -112,7 +112,8 @@ abstract class FinanceDatabase : RoomDatabase() {
                         corrections INTEGER NOT NULL,
                         confidence REAL NOT NULL,
                         createdAt INTEGER NOT NULL,
-                        updatedAt INTEGER NOT NULL
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
                     )
                     """.trimIndent()
                 )
@@ -126,7 +127,8 @@ abstract class FinanceDatabase : RoomDatabase() {
                         monthlyLimitToman INTEGER NOT NULL,
                         enabled INTEGER NOT NULL,
                         createdAt INTEGER NOT NULL,
-                        updatedAt INTEGER NOT NULL
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER
                     )
                     """.trimIndent()
                 )
