@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BudgetDao {
-    @Query("SELECT * FROM budgets ORDER BY category ASC")
+    @Query("SELECT * FROM budgets WHERE deletedAt IS NULL ORDER BY category ASC")
     fun observeAll(): Flow<List<BudgetEntity>>
 
     @Query("SELECT * FROM budgets ORDER BY category ASC")
@@ -20,6 +20,6 @@ interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(budget: BudgetEntity)
 
-    @Query("DELETE FROM budgets WHERE category = :category")
-    suspend fun delete(category: String)
+    @Query("UPDATE budgets SET deletedAt = :deletedAt, updatedAt = :updatedAt WHERE category = :category")
+    suspend fun markDeleted(category: String, deletedAt: Long, updatedAt: Long)
 }
