@@ -12,7 +12,11 @@ class LearningRuleRepository(context: Context) {
 
     fun observeAll(): Flow<List<LearningRuleEntity>> = dao.observeAll()
     suspend fun getAll(): List<LearningRuleEntity> = dao.getAll()
-    suspend fun delete(id: String) = dao.delete(id)
+
+    suspend fun delete(id: String) {
+        val now = System.currentTimeMillis()
+        dao.markDeleted(id, now, now)
+    }
 
     suspend fun suggestionFor(transaction: TransactionEntity): SmartTransactionSuggestion? {
         val key = keyFor(transaction) ?: return null
@@ -47,7 +51,8 @@ class LearningRuleRepository(context: Context) {
                 corrections = if (differedFromSuggestion) 1 else 0,
                 confidence = if (differedFromSuggestion) 0.80 else 0.82,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                deletedAt = null
             )
         } else if (existing.category == category) {
             val confirmations = existing.confirmations + 1
@@ -56,7 +61,8 @@ class LearningRuleRepository(context: Context) {
                 confirmations = confirmations,
                 corrections = existing.corrections + if (differedFromSuggestion) 1 else 0,
                 confidence = confidenceFor(confirmations),
-                updatedAt = now
+                updatedAt = now,
+                deletedAt = null
             )
         } else {
             existing.copy(
@@ -65,7 +71,8 @@ class LearningRuleRepository(context: Context) {
                 confirmations = 1,
                 corrections = existing.corrections + 1,
                 confidence = 0.78,
-                updatedAt = now
+                updatedAt = now,
+                deletedAt = null
             )
         }
         dao.upsert(next)
@@ -77,19 +84,17 @@ class LearningRuleRepository(context: Context) {
         if (local == null || rule.updatedAt >= local.updatedAt) dao.upsert(rule)
     }
 
-    private fun keyFor(transaction: TransactionEntity): Pair<String, String>? {
-        return when {
-            transaction.contextKind == "TRANSFER" && !transaction.counterpartyHint.isNullOrBlank() ->
-                "COUNTERPARTY" to normalize(transaction.counterpartyHint)
+    private fun keyFor(transaction: TransactionEntity): Pair<String, String>? = when {
+        transaction.contextKind == "TRANSFER" && !transaction.counterpartyHint.isNullOrBlank() ->
+            "COUNTERPARTY" to normalize(transaction.counterpartyHint)
 
-            !transaction.merchantName.isNullOrBlank() ->
-                "MERCHANT" to normalize(transaction.merchantName)
+        !transaction.merchantName.isNullOrBlank() ->
+            "MERCHANT" to normalize(transaction.merchantName)
 
-            !transaction.counterpartyHint.isNullOrBlank() ->
-                "COUNTERPARTY" to normalize(transaction.counterpartyHint)
+        !transaction.counterpartyHint.isNullOrBlank() ->
+            "COUNTERPARTY" to normalize(transaction.counterpartyHint)
 
-            else -> null
-        }
+        else -> null
     }
 
     private fun normalize(value: String?): String = GenericBankSmsParser.normalizeText(value.orEmpty())
@@ -101,7 +106,8 @@ class LearningRuleRepository(context: Context) {
         if (matchType == "MERCHANT") transaction.merchantName.orEmpty().trim()
         else transaction.counterpartyHint.orEmpty().trim()
 
-    private fun confidenceFor(confirmations: Int): Double = min(0.98, 0.78 + confirmations.coerceAtMost(5) * 0.04)
+    private fun confidenceFor(confirmations: Int): Double =
+        min(0.98, 0.78 + confirmations.coerceAtMost(5) * 0.04)
 
     private fun defaultReason(rule: LearningRuleEntity): String = when (rule.matchType) {
         "MERCHANT" -> "خرید یا پرداخت به ${rule.displayValue}"
