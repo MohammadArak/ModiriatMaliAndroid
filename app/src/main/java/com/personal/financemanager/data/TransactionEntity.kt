@@ -41,6 +41,8 @@ data class TransactionEntity(
     val contextAmountUnit: String?,
     val feeAmount: Long?,
     val suggestedCategory: String?,
+    val suggestedReason: String?,
+    val suggestionConfidence: Double?,
     val createdAt: Long,
     val updatedAt: Long
 )
