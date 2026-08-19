@@ -63,13 +63,15 @@ private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("merchant_name", merchantName); putNullable("counterparty_hint", counterpartyHint)
     putNullable("context_kind", contextKind); putNullable("context_amount", contextAmount)
     putNullable("context_amount_unit", contextAmountUnit); putNullable("fee_amount", feeAmount)
-    putNullable("suggested_category", suggestedCategory); put("created_at", createdAt); put("updated_at", updatedAt)
+    putNullable("suggested_category", suggestedCategory); putNullable("suggested_reason", suggestedReason)
+    putNullable("suggestion_confidence", suggestionConfidence); put("created_at", createdAt); put("updated_at", updatedAt)
     put("deleted_at", JSONObject.NULL)
 }
 
 private fun JSONObject.putNullable(key: String, value: Any?) { put(key, value ?: JSONObject.NULL) }
 private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 private fun JSONObject.nullableLong(key: String): Long? = if (isNull(key) || !has(key)) null else getLong(key)
+private fun JSONObject.nullableDouble(key: String): Double? = if (isNull(key) || !has(key)) null else getDouble(key)
 
 private fun JSONObject.toEntity(): TransactionEntity {
     val sender = nullableString("sender").orEmpty()
@@ -85,6 +87,7 @@ private fun JSONObject.toEntity(): TransactionEntity {
         counterpartyHint = nullableString("counterparty_hint"), contextKind = nullableString("context_kind"),
         contextAmount = nullableLong("context_amount"), contextAmountUnit = nullableString("context_amount_unit"),
         feeAmount = nullableLong("fee_amount"), suggestedCategory = nullableString("suggested_category"),
+        suggestedReason = nullableString("suggested_reason"), suggestionConfidence = nullableDouble("suggestion_confidence"),
         createdAt = getLong("created_at"), updatedAt = getLong("updated_at")
     )
 }
