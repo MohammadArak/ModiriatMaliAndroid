@@ -1,91 +1,134 @@
-name: Build Android APK
+name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
   workflow_dispatch:
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+
     permissions:
       contents: write
 
     steps:
-      - name: Checkout
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Grant execute permission for Gradle Wrapper
+        run: chmod +x ./gradlew
+
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
 
       - name: Test SQLite server
         run: |
-          python -m pip install --disable-pip-version-check -r server/requirements.txt httpx
+          pip install -r server/requirements.txt
           python server/smoke_test.py
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Set up Android SDK 36
+        run: |
+          yes | sdkmanager --licenses
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.5.0'
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Verify Gradle Wrapper
+        run: |
+          ./gradlew --version
 
       - name: Run Android unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            :app:testDebugUnitTest
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            :app:assembleDebug
 
       - name: Prepare distributable files
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ModiriatMali-v1.2.apk
-          zip -r ModiriatMaliAndroid-v1.2-source.zip . \
-            -x '.git/*' '.gradle/*' 'app/build/*' 'server/.venv/*' 'server/__pycache__/*' 'server/data/*' 'server/backups/*'
+          mv \
+            app/build/outputs/apk/debug/app-debug.apk \
+            "ModiriatMali-v${{ github.run_number }}.apk"
+
+          zip -r \
+            "ModiriatMaliAndroid-v${{ github.run_number }}-source.zip" \
+            . \
+            -x "*app/build*" \
+            -x "*.gradle*" \
+            -x "*.idea*" \
+            -x ".git/*" \
+            -x "*.zip" \
+            -x "*.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-v1.2-apk
-          path: ModiriatMali-v1.2.apk
+          name: ModiriatMali-APK
+          path: "ModiriatMali-v${{ github.run_number }}.apk"
           if-no-files-found: error
-          retention-days: 30
 
       - name: Upload source artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-v1.2-source
-          path: ModiriatMaliAndroid-v1.2-source.zip
+          name: ModiriatMali-Source
+          path: "ModiriatMaliAndroid-v${{ github.run_number }}-source.zip"
           if-no-files-found: error
-          retention-days: 30
 
-      - name: Publish GitHub Release v1.2.0
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publish GitHub Release
+        if: >
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+
+        uses: softprops/action-gh-release@v2
+
+        with:
+          files: |
+            ModiriatMali-v${{ github.run_number }}.apk
+            ModiriatMaliAndroid-v${{ github.run_number }}-source.zip
+
+          name: ModiriatMali Release ${{ github.run_number }}
+
+          tag_name: v${{ github.run_number }}
+
+          body: |
+            ## ModiriatMali Android App Release v${{ github.run_number }}
+
+            ### Files
+
+            - Debug APK:
+              `ModiriatMali-v${{ github.run_number }}.apk`
+
+            - Source Code:
+              `ModiriatMaliAndroid-v${{ github.run_number }}-source.zip`
+
+          draft: false
+          prerelease: false
+
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view v1.2.0 >/dev/null 2>&1; then
-            gh release upload v1.2.0 ModiriatMali-v1.2.apk --clobber
-            gh release edit v1.2.0 \
-              --title 'ModiriatMali v1.2' \
-              --notes-file RELEASE_NOTES.md \
-              --latest
-          else
-            gh release create v1.2.0 ModiriatMali-v1.2.apk \
-              --target "$GITHUB_SHA" \
-              --title 'ModiriatMali v1.2' \
-              --notes-file RELEASE_NOTES.md \
-              --latest
-          fi
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
