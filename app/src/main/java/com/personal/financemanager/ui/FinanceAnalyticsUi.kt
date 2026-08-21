@@ -102,6 +102,21 @@ internal fun FinanceAnalyticsScreen(
                 }
             }
             Spacer(Modifier.height(15.dp))
+            FinancePanel {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Ø±ÙˆÙ†Ø¯ Ù‡ÙØª Ú±ÙˆØ² Ø§Ø®ÛŒØ±",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "Ù…Ù‚Ø§ÛŒØ³Ù‡ Ø¯Ø±Ø¢Ù…Ø¯ Ùˆ Ù‡Ø²ÛŒÙ†Ù‡",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FinanceSevenDayChart(snapshot.days)
+                }
+            }
+            Spacer(Modifier.height(15.dp))
             FinanceForecastCard(snapshot.forecast)
             Spacer(Modifier.height(18.dp))
         }
