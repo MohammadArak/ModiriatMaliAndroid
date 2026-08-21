@@ -10,12 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -46,6 +51,23 @@ internal fun FinanceHomeScreenV09(
         item {
             FinanceHeroV09(snapshot)
             Spacer(Modifier.height(12.dp))
+        }
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    HomeQuickAction(Icons.Rounded.UploadFile, "ÙˆØ§Ø±Ø¯ Ú©Ø±Ø¯Ù† SMS", onOpenAnalytics)
+                }
+                item {
+                    HomeQuickAction(Icons.Rounded.Analytics, "Ø¯ÛŒØ¯Ù† ØªØ­Ù„ÛŒÙ„", onOpenAnalytics)
+                }
+                item {
+                    HomeQuickAction(Icons.Rounded.Savings, "Ø¯Ø§Ø±Ø§ÛŒÛŒ Ùˆ Ù‡Ø¯Ù", onOpenWealth)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
         }
         if (pendingCount > 0) {
             item {
@@ -170,6 +192,48 @@ private fun FinanceHeroV09(snapshot: FinanceSnapshot) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .width(142.dp)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(32.dp),
+                shape = RoundedCornerShape(11.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1
+            )
         }
     }
 }
