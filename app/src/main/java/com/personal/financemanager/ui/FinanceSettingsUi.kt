@@ -136,7 +136,7 @@ internal fun FinanceSettingsScreen(
                             }
                         }
                     }
-                ) { Text("Import SMS") }
+                ) { Text("Import SMS (30 روز اخیر)") }
                 status?.let {
                     Text(
                         it,

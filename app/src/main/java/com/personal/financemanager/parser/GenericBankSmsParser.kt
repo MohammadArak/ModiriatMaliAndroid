@@ -30,7 +30,7 @@ object GenericBankSmsParser {
         }
         val amountMatch = amountPatterns.asSequence().mapNotNull { it.find(body) }.firstOrNull() ?: return null
         val amount = parseNumber(amountMatch.groupValues[1]) ?: return null
-        if (amount <= 0L) return null
+        if (amount < 1_000L) return null
         val amountUnit = normalizeUnit(amountMatch.groupValues.getOrNull(2))
         val balanceMatch = balancePattern.find(body)
         val balance = balanceMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)

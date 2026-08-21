@@ -244,7 +244,7 @@ internal fun FinanceReviewSheet(
 
             Spacer(Modifier.height(14.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(FinanceCategories) { item ->
+                items(CategoryCatalog.forTransaction(transaction)) { item ->
                     AssistChip(
                         onClick = { category = item },
                         label = { Text(item) },
@@ -260,6 +260,15 @@ internal fun FinanceReviewSheet(
                     )
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = category,
+                onValueChange = { category = it },
+                label = { Text("دسته‌بندی (یا دسته جدید)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp)
+            )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = reason,

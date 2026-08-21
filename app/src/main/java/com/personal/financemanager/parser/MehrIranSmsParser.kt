@@ -24,7 +24,7 @@ object MehrIranSmsParser {
         val amount = parseNumber(match.groupValues[2]) ?: return null
         val sign = match.groupValues[3]
         val balance = parseNumber(match.groupValues[6]) ?: return null
-        if (amount <= 0L || balance < 0L) return null
+        if (amount < 1_000L || balance < 0L) return null
         return ParsedBankSms(
             type = if (sign == "-") "EXPENSE" else "INCOME",
             amount = amount, amountUnit = "RIAL", balanceAfter = balance, balanceUnit = "RIAL",

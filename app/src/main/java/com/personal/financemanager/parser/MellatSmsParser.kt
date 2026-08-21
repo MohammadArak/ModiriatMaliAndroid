@@ -32,7 +32,7 @@ object MellatSmsParser {
         accountTransactionPattern.find(body)?.let { match ->
             val account = match.groupValues[1]
             val kind = match.groupValues[2]
-            val amount = parseNumber(match.groupValues[3]) ?: return null
+            val amount = parseNumber(match.groupValues[3])?.takeIf { it >= 1_000L } ?: return null
             val balance = parseNumber(match.groupValues[4]) ?: return null
             return ParsedBankSms(
                 type = if (kind == "واریز") "INCOME" else "EXPENSE",
@@ -41,13 +41,13 @@ object MellatSmsParser {
             )
         }
         directDebitPattern.find(body)?.let { match ->
-            val amount = parseNumber(match.groupValues[1]) ?: return null
+            val amount = parseNumber(match.groupValues[1])?.takeIf { it >= 1_000L } ?: return null
             val account = match.groupValues[2]
             return ParsedBankSms("EXPENSE", amount, "RIAL", null, null, "ملت", "•• ${account.takeLast(4)}", 0.98)
         }
         subsidyPattern.find(body)?.let { match ->
             val account = match.groupValues[1]
-            val amount = parseNumber(match.groupValues[2]) ?: return null
+            val amount = parseNumber(match.groupValues[2])?.takeIf { it >= 1_000L } ?: return null
             return ParsedBankSms("INCOME", amount, "RIAL", null, null, "ملت", "•• ${account.takeLast(4)}", 0.99)
         }
         return null

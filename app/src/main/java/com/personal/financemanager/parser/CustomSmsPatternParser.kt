@@ -16,7 +16,7 @@ object CustomSmsPatternParser {
             if (pattern.action == "IGNORE") return PatternDecision.Ignore
             val amountMarker = pattern.amountMarker?.takeIf { it.isNotBlank() } ?: continue
             val amount = extractNumberAfterMarker(body, amountMarker) ?: continue
-            if (amount <= 0L) continue
+            if (amount < 1_000L) continue
             val balance = pattern.balanceMarker?.takeIf { it.isNotBlank() }?.let { extractNumberAfterMarker(body, it) }
             val account = pattern.accountMarker?.takeIf { it.isNotBlank() }?.let { extractAccountAfterMarker(body, it) }
             return PatternDecision.Transaction(

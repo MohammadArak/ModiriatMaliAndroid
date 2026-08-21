@@ -30,7 +30,8 @@ class TransactionRepository(context: Context) {
         body: String,
         smsTimestamp: Long,
         receivedAt: Long = System.currentTimeMillis(),
-        source: String = "SMS"
+        source: String = "SMS",
+        scheduleSync: Boolean = true
     ): TransactionEntity? {
         BankSmsContextParser.parse(sender, body)?.let { parsedContext ->
             saveContextAndTryMatch(sender, body, smsTimestamp, parsedContext)
@@ -83,7 +84,7 @@ class TransactionRepository(context: Context) {
         val inserted = dao.insert(entity) != -1L
         if (!inserted) return null
         tryMatchTransaction(entity)
-        SyncScheduler.enqueueNow(appContext)
+        if (scheduleSync) SyncScheduler.enqueueNow(appContext)
         return entity
     }
 
