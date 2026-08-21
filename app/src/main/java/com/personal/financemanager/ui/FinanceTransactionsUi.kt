@@ -57,6 +57,45 @@ internal fun FinanceTransactionListScreen(
             if (reviewOnly) "بررسی تراکنش‌ها" else "تراکنش‌ها",
             if (reviewOnly) "حدس برنامه را تأیید یا اصلاح کن" else "تمام ورود و خروج‌های ثبت‌شده"
         )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (reviewOnly) "ØªØ±Ø§Ú©Ù†Ø´â€ŒÙ‡Ø§ÛŒ Ù†ÛŒØ§Ø²Ù…Ù†Ø¯ ØªØ£ÛŒÛŒØ¯"
+                        else "ØªÙ…Ø§Ù… ØªØ±Ø§Ú©Ù†Ø´â€ŒÙ‡Ø§",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "${MoneyFormatter.toPersianDigits(visibleRows.size.toString())} Ù…ÙˆØ±Ø¯ Ù‚Ø§Ø¨Ù„ Ù†Ù…Ø§ÛŒØ´",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (pendingRows.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Text(
+                            MoneyFormatter.toPersianDigits(pendingRows.size.toString()),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         LazyRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
