@@ -4,6 +4,7 @@ import os
 import secrets
 import sqlite3
 import time
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -22,14 +23,22 @@ BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Modiriat Mali Sync API", version="1.2.0")
 
 
-def db() -> sqlite3.Connection:
+@contextmanager
+def db():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=30000")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
@@ -238,7 +247,8 @@ def stats() -> dict:
 
 @app.post("/api/v1/admin/backup", dependencies=[Depends(require_key)])
 def backup() -> dict:
-    stamp=time.strftime("%Y%m%d-%H%M%S"); destination=BACKUP_DIR/f"finance-{stamp}.db"; source=db(); target=sqlite3.connect(destination)
-    try: source.backup(target)
-    finally: target.close(); source.close()
+    stamp=time.strftime("%Y%m%d-%H%M%S")
+    destination=BACKUP_DIR/f"finance-{stamp}.db"
+    with db() as source, closing(sqlite3.connect(destination)) as target:
+        source.backup(target)
     return {"ok":True,"file":destination.name,"size":destination.stat().st_size}

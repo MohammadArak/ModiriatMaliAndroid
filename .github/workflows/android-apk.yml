@@ -43,13 +43,6 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-      
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
       
@@ -90,9 +83,13 @@ jobs:
             "ModiriatMaliAndroid-v${{ github.run_number }}-source.zip" \
             . \
             -x "*app/build*" \
-            -x "*.gradle*" \
             -x "*.idea*" \
             -x ".git/*" \
+            -x ".gradle/*" \
+            -x "server/.venv/*" \
+            -x "server/__pycache__/*" \
+            -x "server/data/*" \
+            -x "server/backups/*" \
             -x "*.zip" \
             -x "*.apk"
 
