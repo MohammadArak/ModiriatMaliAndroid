@@ -16,6 +16,7 @@ import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.ui.MoneyFormatter
 
 object NotificationHelper {
+    const val EXTRA_TRANSACTION_ID = "transaction_id"
     private const val CHANNEL_ID = "transaction_review"
 
     fun createChannel(context: Context) {
@@ -36,12 +37,17 @@ object NotificationHelper {
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_TRANSACTION_ID, transaction.id)
         }
         val pendingIntent = PendingIntent.getActivity(
-            context, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            context, transaction.id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val sign = if (transaction.type == "INCOME") "+" else "−"
-        val text = "$sign ${MoneyFormatter.display(transaction.amount, transaction.amountUnit)} — بابت چی بود؟"
+        val sign = when {
+            transaction.type == "INCOME" -> "+ "
+            transaction.type == "EXPENSE" && transaction.contextKind != "TRANSFER" -> "− "
+            else -> ""
+        }
+        val text = "$sign${MoneyFormatter.display(transaction.amount, transaction.amountUnit)} — بابت چی بود؟"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("تراکنش جدید نیازمند بررسی")

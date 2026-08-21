@@ -1,12 +1,12 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,19 +16,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BusinessCenter
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Fastfood
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +50,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.personal.financemanager.data.TransactionEntity
-import kotlin.math.abs
+import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import kotlin.math.max
 
 internal val FinanceCategories = listOf(
@@ -72,208 +79,38 @@ internal fun FinanceHeader(title: String, subtitle: String) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Black
             )
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Surface(
-            modifier = Modifier.size(48.dp),
-            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.size(42.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.AccountBalanceWallet,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun FinanceHomeScreen(
-    snapshot: FinanceSnapshot,
-    transactions: List<TransactionEntity>,
-    pendingCount: Int,
-    onReview: () -> Unit,
-    onOpenAnalytics: () -> Unit
-) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { FinanceHeader("مدیریت مالی", "یک نگاه سریع به وضعیت پولت") }
-        item {
-            FinanceHero(snapshot)
-            Spacer(Modifier.height(12.dp))
-        }
-        if (pendingCount > 0) {
-            item {
-                FinancePendingCard(pendingCount, onReview)
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-        if (snapshot.budgets.isNotEmpty()) {
-            item {
-                FinanceSection("بودجه‌های مهم", "این ماه")
-                FinanceBudgetMiniOverview(snapshot.budgets.take(2), onOpenAnalytics)
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-        item {
-            FinanceSection("روند ۷ روز اخیر", "هزینه و درآمد")
-            FinancePanel { FinanceSevenDayChart(snapshot.days) }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            FinanceSection("ترکیب هزینه‌ها", "این ماه")
-            FinancePanel { FinanceCategoryChart(snapshot.categories) }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            FinanceSection("پیشنهادها", "بر اساس رفتار مالی واقعی")
-            FinanceInsights(snapshot.insights)
-            Spacer(Modifier.height(16.dp))
-        }
-        item { FinanceSection("آخرین تراکنش‌ها", "") }
-        items(transactions.take(5), key = { it.id }) { tx ->
-            FinanceTransactionRow(tx)
-        }
-    }
-}
-
-@Composable
-private fun FinanceHero(snapshot: FinanceSnapshot) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
-    ) {
-        Column(modifier = Modifier.padding(22.dp)) {
-            Text(
-                text = "خالص این ماه",
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
-            )
-            Text(
-                text = (if (snapshot.netToman >= 0) "+ " else "− ") +
-                    MoneyFormatter.compactToman(abs(snapshot.netToman)) + " تومان",
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FinanceHeroMetric("درآمد", snapshot.incomeToman, Modifier.weight(1f))
-                FinanceHeroMetric("هزینه", snapshot.expenseToman, Modifier.weight(1f))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "پس‌انداز",
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-                        fontSize = 10.sp
-                    )
-                    Text(
-                        text = MoneyFormatter.percent(snapshot.savingsRate),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FinanceHeroMetric(label: String, amount: Long, modifier: Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-            fontSize = 10.sp
-        )
-        Text(
-            text = MoneyFormatter.compactToman(amount),
-            color = MaterialTheme.colorScheme.onPrimary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun FinancePendingCard(count: Int, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${MoneyFormatter.toPersianDigits(count.toString())} تراکنش نیازمند بررسی",
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "پیشنهاد هوشمند را تأیید یا اصلاح کن",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-@Composable
-private fun FinanceBudgetMiniOverview(items: List<BudgetProgress>, onOpen: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(24.dp)
-    ) {
-        Column(modifier = Modifier.padding(17.dp)) {
-            items.forEachIndexed { index, budget ->
-                FinanceBudgetProgressRow(budget)
-                if (index < items.lastIndex) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "مدیریت همه بودجه‌ها",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
-            )
         }
     }
 }
@@ -282,16 +119,21 @@ private fun FinanceBudgetMiniOverview(items: List<BudgetProgress>, onOpen: () ->
 internal fun FinanceBudgetProgressRow(budget: BudgetProgress) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(budget.category, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Text(
+                budget.category,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
             Text(
                 MoneyFormatter.percent(budget.ratio * 100),
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (budget.ratio >= 0.85) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         LinearProgressIndicator(
             progress = { budget.ratio.coerceIn(0.0, 1.0).toFloat() },
             modifier = Modifier.fillMaxWidth().height(7.dp),
@@ -299,10 +141,10 @@ internal fun FinanceBudgetProgressRow(budget: BudgetProgress) {
             else MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             "${MoneyFormatter.fullToman(budget.spentToman)} از ${MoneyFormatter.fullToman(budget.limitToman)}",
-            fontSize = 9.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -313,13 +155,13 @@ internal fun FinanceSection(title: String, subtitle: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 7.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
-        Text(text = title, fontWeight = FontWeight.ExtraBold)
+        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
         if (subtitle.isNotBlank()) {
             Text(
                 text = subtitle,
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -333,59 +175,50 @@ internal fun FinancePanel(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = FinanceThemeTokens.colors.elevatedCard),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Box(modifier = Modifier.padding(20.dp)) { content() }
+        Box(modifier = Modifier.padding(18.dp)) { content() }
     }
 }
 
 @Composable
 internal fun FinanceSevenDayChart(days: List<DayPoint>) {
-    val expenseColor = MaterialTheme.colorScheme.primary
-    val incomeColor = MaterialTheme.colorScheme.primaryContainer
+    val expenseColor = FinanceThemeTokens.colors.expense
+    val incomeColor = FinanceThemeTokens.colors.income
     val maxValue = max(1L, days.maxOfOrNull { max(it.expenseToman, it.incomeToman) } ?: 1L)
 
-    Column(modifier = Modifier.fillMaxWidth().height(190.dp)) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(145.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().height(188.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(142.dp)) {
             val groupWidth = size.width / max(1, days.size)
-            val maxHeight = size.height - 8.dp.toPx()
+            val maxHeight = size.height - 10.dp.toPx()
             days.forEachIndexed { index, day ->
                 val center = groupWidth * index + groupWidth / 2
-                val barWidth = minOf(12.dp.toPx(), groupWidth * 0.2f)
+                val barWidth = minOf(11.dp.toPx(), groupWidth * 0.20f)
                 val expenseHeight = day.expenseToman.toFloat() / maxValue * maxHeight
                 val incomeHeight = day.incomeToman.toFloat() / maxValue * maxHeight
-
                 drawRoundRect(
-                    color = expenseColor,
+                    color = expenseColor.copy(alpha = 0.88f),
                     topLeft = Offset(center - barWidth - 2.dp.toPx(), size.height - expenseHeight),
                     size = Size(barWidth, expenseHeight),
-                    cornerRadius = CornerRadius(5.dp.toPx())
+                    cornerRadius = CornerRadius(6.dp.toPx())
                 )
                 drawRoundRect(
                     color = incomeColor,
                     topLeft = Offset(center + 2.dp.toPx(), size.height - incomeHeight),
                     size = Size(barWidth, incomeHeight),
-                    cornerRadius = CornerRadius(5.dp.toPx())
+                    cornerRadius = CornerRadius(6.dp.toPx())
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
             days.forEach { day ->
-                Text(
-                    text = day.label,
-                    fontSize = 9.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(day.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(7.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             FinanceLegend(expenseColor, "هزینه")
             FinanceLegend(incomeColor, "درآمد")
         }
@@ -397,7 +230,7 @@ private fun FinanceLegend(color: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.width(5.dp))
-        Text(text = text, fontSize = 10.sp)
+        Text(text = text, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -409,61 +242,56 @@ internal fun FinanceCategoryChart(categories: List<CategorySlice>) {
     }
 
     val total = categories.sumOf { it.amountToman }.coerceAtLeast(1)
+    val displayedCategories = if (categories.size > 5) {
+        categories.take(5) + CategorySlice("سایر", categories.drop(5).sumOf { it.amountToman })
+    } else categories
+
     val colors = listOf(
         MaterialTheme.colorScheme.primary,
-        Color(0xFF46B996),
-        Color(0xFF81CDB4),
-        Color(0xFFB7DFD2),
-        Color(0xFF607D74),
-        Color(0xFFA7B8B2)
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.tertiary,
+        Color(0xFF7A5BE7),
+        Color(0xFFEF6470),
+        MaterialTheme.colorScheme.outlineVariant
     )
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(128.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 var start = -90f
-                categories.take(6).forEachIndexed { index, category ->
+                displayedCategories.forEachIndexed { index, category ->
                     val sweep = category.amountToman.toFloat() / total * 360f
                     drawArc(
                         color = colors[index % colors.size],
-                        startAngle = start,
-                        sweepAngle = sweep,
+                        startAngle = start + 1.2f,
+                        sweepAngle = (sweep - 2.4f).coerceAtLeast(0f),
                         useCenter = false,
-                        style = Stroke(16.dp.toPx(), cap = StrokeCap.Butt)
+                        style = Stroke(17.dp.toPx(), cap = StrokeCap.Butt)
                     )
                     start += sweep
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("کل", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    MoneyFormatter.compactToman(total),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+                Text("هزینه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(MoneyFormatter.compactToman(total), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
             }
         }
-
-        Spacer(Modifier.width(17.dp))
+        Spacer(Modifier.width(18.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.take(5).forEachIndexed { index, category ->
+            displayedCategories.forEachIndexed { index, category ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(colors[index % colors.size], CircleShape)
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    Box(modifier = Modifier.size(9.dp).background(colors[index % colors.size], CircleShape))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         text = category.name,
                         modifier = Modifier.weight(1f),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = MoneyFormatter.percent(category.amountToman.toDouble() / total * 100),
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -478,13 +306,18 @@ internal fun FinanceInsights(items: List<FinanceInsight>) {
         FinancePanel { FinanceEmptyState("بعد از چند تراکنش، پیشنهادها اینجا ظاهر می‌شوند") }
         return
     }
-
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         items.forEach { insight ->
+            val semantic = FinanceThemeTokens.colors
             val background = when (insight.tone) {
-                InsightTone.GOOD -> Color(0xFFE0F5EC)
-                InsightTone.WARNING -> Color(0xFFFFF0DC)
-                InsightTone.INFO -> MaterialTheme.colorScheme.surfaceVariant
+                InsightTone.GOOD -> semantic.successContainer
+                InsightTone.WARNING -> semantic.warningContainer
+                InsightTone.INFO -> semantic.infoContainer
+            }
+            val foreground = when (insight.tone) {
+                InsightTone.GOOD -> semantic.onSuccessContainer
+                InsightTone.WARNING -> semantic.onWarningContainer
+                InsightTone.INFO -> semantic.onInfoContainer
             }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -492,21 +325,18 @@ internal fun FinanceInsights(items: List<FinanceInsight>) {
                 color = background
             ) {
                 Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.Top) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(9.dp))
-                    Column {
-                        Text(insight.title, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Text(
-                            insight.body,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 17.sp
+                    Surface(shape = CircleShape, color = foreground.copy(alpha = 0.10f)) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = foreground,
+                            modifier = Modifier.padding(7.dp).size(18.dp)
                         )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(insight.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = foreground)
+                        Text(insight.body, style = MaterialTheme.typography.bodySmall, color = foreground.copy(alpha = 0.84f))
                     }
                 }
             }
@@ -517,51 +347,110 @@ internal fun FinanceInsights(items: List<FinanceInsight>) {
 @Composable
 internal fun FinanceTransactionRow(tx: TransactionEntity, modifier: Modifier = Modifier) {
     val income = tx.type == "INCOME"
+    val transfer = tx.type == "TRANSFER" || tx.contextKind == "TRANSFER"
+    val semantic = FinanceThemeTokens.colors
+    val category = tx.category ?: tx.suggestedCategory ?: when {
+        transfer -> "انتقال"
+        else -> "سایر"
+    }
+    val icon = categoryIcon(category, income, transfer)
+    val tint = when {
+        income -> semantic.income
+        transfer -> semantic.transfer
+        else -> categoryTint(category)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        color = FinanceThemeTokens.colors.elevatedCard,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        tonalElevation = 0.dp
     ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = if (income) Color(0xFFE0F5EC) else MaterialTheme.colorScheme.surfaceVariant
+                modifier = Modifier.size(42.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = tint.copy(alpha = 0.11f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (income) Icons.Rounded.CheckCircle else Icons.Rounded.ReceiptLong,
-                        contentDescription = null,
-                        tint = if (income) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     tx.merchantName ?: tx.note ?: tx.suggestedReason ?: tx.bankName ?: "تراکنش",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    tx.category ?: tx.suggestedCategory
-                    ?: if (tx.status == "PENDING") "نیازمند بررسی" else "بدون دسته",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    buildString {
+                        append(if (transfer) "انتقال بین حساب‌ها" else category)
+                        tx.bankName?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+                        append(" · ").append(PersianDateFormatter.timeLabel(tx.transactionAt))
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (tx.status == "PENDING") {
+                    Text("نیازمند بررسی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = when {
+                        income -> "+ " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+                        transfer -> MoneyFormatter.display(tx.amount, tx.amountUnit)
+                        else -> "− " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+                    },
+                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        income -> semantic.income
+                        transfer -> semantic.transfer
+                        else -> semantic.expense
+                    },
+                    maxLines = 1
                 )
             }
-            Text(
-                text = (if (income) "+ " else "− ") + MoneyFormatter.display(tx.amount, tx.amountUnit),
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp,
-                color = if (income) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            )
         }
     }
+}
+
+@Composable
+private fun categoryTint(category: String): Color = when {
+    category.contains("خوراک") -> MaterialTheme.colorScheme.tertiary
+    category.contains("خرید") -> Color(0xFFEF6470)
+    category.contains("حمل") -> MaterialTheme.colorScheme.secondary
+    category.contains("خانه") -> Color(0xFF7A5BE7)
+    category.contains("قبوض") -> Color(0xFF38A6C4)
+    category.contains("درمان") -> Color(0xFFE35E79)
+    category.contains("آموزش") -> Color(0xFF6279D8)
+    category.contains("سرمایه") -> MaterialTheme.colorScheme.primary
+    category.contains("کسب") -> Color(0xFF8A6B43)
+    category.contains("تفریح") -> Color(0xFF9A62D1)
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+private fun categoryIcon(category: String, income: Boolean, transfer: Boolean): ImageVector = when {
+    income -> Icons.Rounded.CheckCircle
+    transfer -> Icons.Rounded.SwapHoriz
+    category.contains("خوراک") -> Icons.Rounded.Fastfood
+    category.contains("خرید") -> Icons.Rounded.ShoppingBag
+    category.contains("حمل") -> Icons.Rounded.DirectionsCar
+    category.contains("خانه") -> Icons.Rounded.HomeWork
+    category.contains("قبوض") -> Icons.Rounded.Wifi
+    category.contains("درمان") -> Icons.Rounded.Favorite
+    category.contains("آموزش") -> Icons.Rounded.School
+    category.contains("سرمایه") -> Icons.Rounded.TrendingUp
+    category.contains("کسب") -> Icons.Rounded.BusinessCenter
+    category.contains("تفریح") -> Icons.Rounded.Movie
+    else -> Icons.Rounded.ReceiptLong
 }
 
 @Composable
@@ -570,10 +459,6 @@ internal fun FinanceEmptyState(text: String) {
         modifier = Modifier.fillMaxWidth().padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp
-        )
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }

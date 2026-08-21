@@ -49,7 +49,7 @@ class TransactionRepository(context: Context) {
 
         val now = System.currentTimeMillis()
         val entity = TransactionEntity(
-            id = UUID.randomUUID().toString(),
+            id = UUID.nameUUIDFromBytes(dedupeKey.toByteArray(Charsets.UTF_8)).toString(),
             dedupeKey = dedupeKey,
             type = parsed.type,
             amount = parsed.amount,
@@ -79,7 +79,8 @@ class TransactionRepository(context: Context) {
             suggestedReason = null,
             suggestionConfidence = null,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            deletedAt = null
         )
         val inserted = dao.insert(entity) != -1L
         if (!inserted) return null
@@ -207,11 +208,17 @@ class TransactionRepository(context: Context) {
         SyncScheduler.enqueueNow(appContext)
     }
 
-    private fun toRial(amount: Long, unit: String): Long =
-        if (unit == "TOMAN") amount * 10L else amount
+    private fun toRial(amount: Long, unit: String): Long = when (unit) {
+        "RIAL" -> amount
+        "TOMAN" -> amount * 10L
+        else -> 0L
+    }
 
-    private fun fromRial(amount: Long, unit: String): Long =
-        if (unit == "TOMAN") amount / 10L else amount
+    private fun fromRial(amount: Long, unit: String): Long = when (unit) {
+        "RIAL" -> amount
+        "TOMAN" -> amount / 10L
+        else -> 0L
+    }
 
     suspend fun insertDemo(
         type: String,
@@ -259,15 +266,17 @@ class TransactionRepository(context: Context) {
                 suggestedReason = null,
                 suggestionConfidence = null,
                 createdAt = ts,
-                updatedAt = ts
+                updatedAt = ts,
+                deletedAt = null
             )
         )
     }
 
-    suspend fun confirmReview(id: String, category: String, note: String?) {
+    suspend fun confirmReview(id: String, category: String, note: String?, correctedAmountUnit: String? = null) {
         val transaction = dao.findById(id)
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
-        dao.confirmReview(id, category, cleanNote, System.currentTimeMillis())
+        val cleanUnit = correctedAmountUnit?.takeIf { it == "RIAL" || it == "TOMAN" }
+        dao.confirmReview(id, category, cleanNote, cleanUnit, System.currentTimeMillis())
 
         if (transaction != null && transaction.type == "EXPENSE") {
             val differed = transaction.suggestedCategory != null &&

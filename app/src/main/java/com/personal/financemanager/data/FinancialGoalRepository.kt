@@ -51,7 +51,10 @@ class FinancialGoalRepository(context: Context) {
     }
 
     suspend fun addMovement(goalId: String, amountToman: Long, note: String?) {
-        if (amountToman == 0L || goalDao.findById(goalId) == null) return
+        if (amountToman == 0L) return
+        val goal = goalDao.findById(goalId) ?: return
+        if (goal.deletedAt != null) return
+        if (amountToman < 0L && -amountToman > movementDao.activeBalance(goalId)) return
         val now = System.currentTimeMillis()
         movementDao.upsert(
             GoalMovementEntity(

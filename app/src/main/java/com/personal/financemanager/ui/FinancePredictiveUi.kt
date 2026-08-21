@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun FinanceForecastCard(forecast: ForecastSummary) {
@@ -52,13 +51,13 @@ internal fun FinanceForecastCard(forecast: ForecastSummary) {
                     Text("پیش‌بینی پایان ماه", fontWeight = FontWeight.ExtraBold)
                     Text(
                         "بر اساس ریتم خرج و پرداخت‌های تکرارشونده",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
                     MoneyFormatter.percent(forecast.confidence * 100),
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -67,12 +66,12 @@ internal fun FinanceForecastCard(forecast: ForecastSummary) {
             Spacer(Modifier.height(15.dp))
             Text(
                 MoneyFormatter.fullToman(forecast.projectedMonthExpenseToman),
-                fontSize = 24.sp,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black
             )
             Text(
                 "برآورد کل هزینه این ماه",
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -105,7 +104,7 @@ internal fun FinanceForecastCard(forecast: ForecastSummary) {
             Spacer(Modifier.height(5.dp))
             Text(
                 "با ثبت و تأیید تراکنش‌های بیشتر، دقت پیش‌بینی بهتر می‌شود.",
-                fontSize = 9.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -117,12 +116,12 @@ private fun ForecastMetric(title: String, value: String, modifier: Modifier) {
     Column(modifier = modifier) {
         Text(
             title,
-            fontSize = 9.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             value,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1
         )
@@ -143,7 +142,7 @@ internal fun FinanceRecurringOverview(items: List<RecurringExpensePrediction>) {
                 Text("هنوز الگوی تکرارشونده مطمئنی پیدا نشده", fontWeight = FontWeight.Bold)
                 Text(
                     "با چند هفته سابقه، اشتراک‌ها، قبوض و پرداخت‌های منظم اینجا ظاهر می‌شوند.",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -174,19 +173,19 @@ internal fun FinanceRecurringOverview(items: List<RecurringExpensePrediction>) {
                     }
                     Spacer(Modifier.size(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(item.identity, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        Text(item.identity, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.bodyMedium)
                         Text(
                             buildString {
                                 append(cadenceLabel(item.cadenceDays))
                                 item.category?.let { append(" · ").append(it) }
                                 append(" · ").append(relativeDue(item.daysUntilNext))
                             },
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             "بر اساس ${MoneyFormatter.toPersianDigits(item.occurrenceCount.toString())} پرداخت · اطمینان ${MoneyFormatter.percent(item.confidence * 100)}",
-                            fontSize = 9.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -194,9 +193,9 @@ internal fun FinanceRecurringOverview(items: List<RecurringExpensePrediction>) {
                         Text(
                             MoneyFormatter.compactToman(item.averageAmountToman),
                             fontWeight = FontWeight.Black,
-                            fontSize = 13.sp
+                            style = MaterialTheme.typography.titleSmall
                         )
-                        Text("تومان", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("تومان", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -219,7 +218,7 @@ internal fun FinanceAnomalyOverview(items: List<AnomalyExpense>) {
                     Text("خرج غیرعادی مهمی دیده نشد", fontWeight = FontWeight.Bold)
                     Text(
                         "مبالغ جدید با سابقه همان پذیرنده یا دسته مقایسه می‌شوند.",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -247,20 +246,20 @@ internal fun FinanceAnomalyOverview(items: List<AnomalyExpense>) {
                     )
                     Spacer(Modifier.size(9.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(item.identity, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        Text(item.identity, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "معمولاً حدود ${MoneyFormatter.fullToman(item.baselineToman)} · این بار ${MoneyFormatter.oneDecimal(item.multiplier)} برابر",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                         item.category?.let {
-                            Text(it, fontSize = 9.sp, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                     Text(
                         MoneyFormatter.fullToman(item.amountToman),
                         fontWeight = FontWeight.Black,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

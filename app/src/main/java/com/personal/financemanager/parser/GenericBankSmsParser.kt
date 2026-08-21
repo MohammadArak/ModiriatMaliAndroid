@@ -35,11 +35,11 @@ object GenericBankSmsParser {
         val balanceMatch = balancePattern.find(body)
         val balance = balanceMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
         val balanceUnit = balanceMatch?.groupValues?.getOrNull(2)?.let(::normalizeUnit)
-        val bank = BankDetector.detect(sender, body)
+        val bank = BankDetector.detect(sender, body) ?: return null
         val accountHint = accountPattern.find(body)?.groupValues?.getOrNull(1)?.takeLast(8)
         var confidence = 0.65
         if (amountUnit != "UNKNOWN") confidence += 0.12
-        if (bank != null) confidence += 0.08
+        confidence += 0.08
         if (balance != null) confidence += 0.05
         if (accountHint != null) confidence += 0.04
         confidence = confidence.coerceAtMost(0.95)

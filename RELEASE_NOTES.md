@@ -1,22 +1,27 @@
-# ModiriatMali v1.2
+# ModiriatMali v1.6
 
-نسخه 1.2 مدیریت مالی با تمرکز روی اهداف مالی، صندوق‌های پس‌انداز و تکمیل مدیریت ارزش خالص دارایی.
+نسخه 1.6 فاز **Release Hardening** است و روی آماده‌سازی پروژه برای خروجی واقعی و قابل انتشار تمرکز دارد.
 
 ## تغییرات اصلی
 
-- ساخت هدف مالی با مبلغ هدف، اولویت و افق زمانی
-- صندوق مستقل برای هر هدف با واریز و برداشت
-- محاسبه پیشرفت، مبلغ باقی‌مانده و پیشنهاد پس‌انداز ماهانه
-- نمایش هدف بعدی در Home و Wealth
-- مدیریت دارایی، طلب، بدهی و Net Worth
-- Sync اهداف، تراکنش‌ها و اطلاعات مالی با FastAPI + SQLite
-- Migration دیتابیس Android از 6 به 7 بدون حذف اطلاعات
-- ادامه دسته‌بندی هوشمند تراکنش‌ها و پیشنهادهای مالی مبتنی بر SMS
+- فعال‌سازی R8/ProGuard و Resource Shrinking برای Build نوع Release
+- Signing امن با keystore خصوصی بدون قرار دادن کلید در Repository
+- ساخت هم‌زمان Release APK و Android App Bundle (AAB)
+- بررسی امضای APK/AAB داخل GitHub Actions
+- ساخت فایل `SHA256SUMS.txt` برای کنترل یکپارچگی خروجی‌ها
+- تغییر CI به‌گونه‌ای که اجرای دستی/Push فقط Debug APK تستی بدهد و GitHub Release فقط خروجی امضاشده منتشر کند
+- Network Security Config برای رد کامل cleartext HTTP
+- غیرفعال‌سازی صریح Cloud Backup و Device Transfer برای داده‌های مالی
+- اضافه‌شدن ignoreهای signing و artifactهای Release
+- اضافه‌شدن Dependabot و راهنمای کامل فارسی Release
 
-## نصب
+## خروجی‌های Release
 
-فایل `ModiriatMali-v1.2.apk` را از Assets همین Release دریافت و روی Android 8.0 یا جدیدتر نصب کنید.
+وقتی workflow از تب Actions با `build_mode = release` اجرا شود و Secrets امضا تنظیم باشند، workflow Release با tag `v1.6.0` را می‌سازد و این فایل‌ها را به آن اضافه می‌کند:
 
-> این APK در حال حاضر Debug build است و برای نصب و تست مستقیم ارائه شده است.
+- `ModiriatMali-v1.6.0-release.apk`
+- `ModiriatMali-v1.6.0.aab`
+- `ModiriatMaliAndroid-v1.6.0-source.zip`
+- `SHA256SUMS.txt`
 
-Build این نسخه توسط GitHub Actions انجام می‌شود و APK همان خروجی CI در Release قرار می‌گیرد.
+> مجوزهای `READ_SMS` و `RECEIVE_SMS` در Google Play restricted هستند. use-case مدیریت مالی مبتنی بر SMS می‌تواند واجد شرایط بررسی باشد، اما declaration و تأیید Play همچنان لازم است.

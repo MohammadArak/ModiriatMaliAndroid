@@ -14,9 +14,16 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
-    data class PullResult(val transactions: List<TransactionEntity>, val nextCursor: Long)
+    data class PushResult(val accepted: Int, val idAliases: Map<String, String>)
+    data class PullResult(
+        val transactions: List<TransactionEntity>,
+        val nextCursor: Long,
+        val nextCursorId: String
+    )
     data class ProfileResult(
         val learningRules: List<LearningRuleEntity>,
         val budgets: List<BudgetEntity>,
@@ -28,19 +35,28 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
     fun health(): Boolean = request("GET", "/health", authenticated = false)
         .optBoolean("ok", false)
 
-    fun push(items: List<TransactionEntity>): Int {
-        if (items.isEmpty()) return 0
+    fun authenticatedCheck(): Boolean = request("GET", "/api/v1/auth/check")
+        .optBoolean("ok", false)
+
+    fun push(items: List<TransactionEntity>): PushResult {
+        if (items.isEmpty()) return PushResult(0, emptyMap())
         val body = JSONObject().put(
             "transactions",
             JSONArray().apply { items.forEach { put(it.toServerJson()) } }
         )
-        return request("POST", "/api/v1/sync/push", body).getInt("accepted")
+        val response = request("POST", "/api/v1/sync/push", body)
+        val aliasesJson = response.optJSONObject("id_aliases") ?: JSONObject()
+        val aliases = buildMap {
+            aliasesJson.keys().forEach { key -> put(key, aliasesJson.getString(key)) }
+        }
+        return PushResult(response.getInt("accepted"), aliases)
     }
 
-    fun pull(updatedAfter: Long, limit: Int = 500): PullResult {
+    fun pull(updatedAfter: Long, afterId: String = "", limit: Int = 500): PullResult {
+        val encodedId = URLEncoder.encode(afterId, StandardCharsets.UTF_8.toString())
         val response = request(
             "GET",
-            "/api/v1/sync/pull?updated_after=$updatedAfter&limit=$limit"
+            "/api/v1/sync/pull?updated_after=$updatedAfter&after_id=$encodedId&limit=$limit"
         )
         val rows = response.getJSONArray("transactions")
         val items = buildList {
@@ -48,7 +64,11 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
                 add(rows.getJSONObject(index).toEntity())
             }
         }
-        return PullResult(items, response.optLong("next_cursor", updatedAfter))
+        return PullResult(
+            transactions = items,
+            nextCursor = response.optLong("next_cursor", updatedAfter),
+            nextCursorId = response.optString("next_id", afterId)
+        )
     }
 
     fun pushProfile(
@@ -162,6 +182,7 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
 
 private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
+    put("dedupe_key", dedupeKey)
     put("type", type)
     put("amount", amount)
     put("amount_unit", amountUnit)
@@ -190,7 +211,7 @@ private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("suggestion_confidence", suggestionConfidence)
     put("created_at", createdAt)
     put("updated_at", updatedAt)
-    put("deleted_at", JSONObject.NULL)
+    putNullable("deleted_at", deletedAt)
 }
 
 private fun LearningRuleEntity.toServerJson(): JSONObject = JSONObject().apply {
@@ -283,7 +304,7 @@ private fun JSONObject.toEntity(): TransactionEntity {
     val txAt = getLong("transaction_at")
     return TransactionEntity(
         id = getString("id"),
-        dedupeKey = Hashing.sha256("$sender|$raw|$txAt"),
+        dedupeKey = nullableString("dedupe_key") ?: Hashing.sha256("$sender|$raw|$txAt"),
         type = getString("type"),
         amount = getLong("amount"),
         amountUnit = getString("amount_unit"),
@@ -312,7 +333,8 @@ private fun JSONObject.toEntity(): TransactionEntity {
         suggestedReason = nullableString("suggested_reason"),
         suggestionConfidence = nullableDouble("suggestion_confidence"),
         createdAt = getLong("created_at"),
-        updatedAt = getLong("updated_at")
+        updatedAt = getLong("updated_at"),
+        deletedAt = nullableLong("deleted_at")
     )
 }
 

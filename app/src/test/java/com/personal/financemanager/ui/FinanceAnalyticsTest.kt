@@ -99,7 +99,8 @@ class FinanceAnalyticsTest {
         suggestedReason = "خرید از $merchant",
         suggestionConfidence = 0.9,
         createdAt = at,
-        updatedAt = at
+        updatedAt = at,
+        deletedAt = null
     )
 
     companion object {

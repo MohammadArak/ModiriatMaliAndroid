@@ -14,13 +14,13 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFromServer(transaction: TransactionEntity)
 
-    @Query("SELECT * FROM transactions ORDER BY transactionAt DESC")
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL ORDER BY transactionAt DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions WHERE status = 'PENDING' ORDER BY transactionAt DESC")
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING' ORDER BY transactionAt DESC")
     fun observePending(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE status = 'PENDING'")
+    @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE syncStatus = 'PENDING'")
@@ -35,18 +35,32 @@ interface TransactionDao {
     @Query("UPDATE transactions SET syncStatus = 'SYNCED' WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteForSyncMerge(id: String)
+
     @Query(
         """
         UPDATE transactions
         SET category = :category,
             note = :note,
+            amountUnit = COALESCE(:amountUnit, amountUnit),
+            balanceUnit = CASE
+                WHEN balanceUnit = 'UNKNOWN' AND :amountUnit IS NOT NULL THEN :amountUnit
+                ELSE balanceUnit
+            END,
             status = 'CONFIRMED',
             syncStatus = 'PENDING',
             updatedAt = :updatedAt
         WHERE id = :id
         """
     )
-    suspend fun confirmReview(id: String, category: String, note: String?, updatedAt: Long)
+    suspend fun confirmReview(
+        id: String,
+        category: String,
+        note: String?,
+        amountUnit: String?,
+        updatedAt: Long
+    )
 
     @Query("SELECT * FROM transactions WHERE dedupeKey = :key LIMIT 1")
     suspend fun findByDedupeKey(key: String): TransactionEntity?
@@ -54,7 +68,8 @@ interface TransactionDao {
     @Query(
         """
         SELECT * FROM transactions
-        WHERE type = 'EXPENSE'
+        WHERE deletedAt IS NULL
+          AND type = 'EXPENSE'
           AND bankName = :bankName
           AND transactionAt BETWEEN :from AND :to
         ORDER BY ABS(transactionAt - :targetTime) ASC

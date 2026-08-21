@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FinancialGoalEntity::class,
         GoalMovementEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -204,12 +204,49 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN deletedAt INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS goal_movements_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        goalId TEXT NOT NULL,
+                        amountToman INTEGER NOT NULL,
+                        note TEXT,
+                        occurredAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        deletedAt INTEGER,
+                        FOREIGN KEY(goalId) REFERENCES financial_goals(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO goal_movements_new (id, goalId, amountToman, note, occurredAt, createdAt, updatedAt, deletedAt)
+                    SELECT gm.id, gm.goalId, gm.amountToman, gm.note, gm.occurredAt, gm.createdAt, gm.updatedAt, gm.deletedAt
+                    FROM goal_movements gm
+                    WHERE EXISTS (SELECT 1 FROM financial_goals fg WHERE fg.id = gm.goalId)
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE goal_movements")
+                db.execSQL("ALTER TABLE goal_movements_new RENAME TO goal_movements")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_goal_movements_goalId ON goal_movements(goalId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_goal_movements_updatedAt ON goal_movements(updatedAt)")
+            }
+        }
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 FinanceDatabase::class.java,
                 "finance_manager.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            ).addMigrations(
+                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+                )
                 .build()
                 .also { INSTANCE = it }
         }

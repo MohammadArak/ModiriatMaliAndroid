@@ -44,5 +44,6 @@ data class TransactionEntity(
     val suggestedReason: String?,
     val suggestionConfidence: Double?,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deletedAt: Long?
 )

@@ -1,104 +1,88 @@
-# مدیریت مالی — ModiriatMali v1.2
+# مدیریت مالی — ModiriatMali v1.6
 
-اپلیکیشن شخصی مدیریت مالی برای Android با تمرکز روی **خواندن پیامک‌های بانکی، تشخیص و دسته‌بندی هوشمند تراکنش‌ها، تحلیل هزینه و درآمد، بودجه‌بندی، پیش‌بینی مالی، مدیریت دارایی/بدهی، اهداف مالی و Sync اختیاری با سرور FastAPI + SQLite**.
+اپلیکیشن شخصی مدیریت مالی Android با تمرکز روی **خواندن پیامک‌های بانکی، تشخیص و دسته‌بندی تراکنش‌ها، بودجه‌بندی، گزارش‌های مالی، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI + SQLite**.
 
-> نسخه فعلی: **1.2.0** (`versionCode = 12`)  
+> نسخه فعلی: **1.6.0** (`versionCode = 16`)  
 > حداقل Android: **Android 8.0 / API 26**  
 > Target / Compile SDK: **API 36**
 
-## قابلیت‌ها
+## وضعیت نسخه 1.6
 
-### تراکنش و پیامک بانکی
+این نسخه علاوه بر بازطراحی UI، برای Release واقعی harden شده است:
 
-- دریافت و خواندن پیامک‌های بانکی با مجوز کاربر
-- Parser اختصاصی برای بانک ملت و قرض‌الحسنه مهر ایران
-- Parser عمومی برای پیامک‌های بانکی قابل تشخیص
-- Match پیام رمز پویا/خرید/انتقال با تراکنش اصلی
-- استخراج مبلغ، نوع تراکنش، مانده، بانک و اطلاعات قابل تشخیص از متن SMS
-- تشخیص انتقال بین حساب‌های خود کاربر و جداسازی کارمزد انتقال
-- واردکردن پیامک‌های قبلی دستگاه
+- Release build با **R8/ProGuard + Resource Shrinking**
+- ساخت **Signed APK + AAB** با keystore خصوصی
+- عدم نگهداری keystore/password در Git
+- Android Lint روی Release در CI
+- بررسی امضای خروجی و SHA-256 checksum
+- رد HTTP cleartext در Manifest و Network Security Config
+- غیرفعال‌سازی صریح Backup و Device Transfer برای داده‌های مالی
+- Android Keystore برای API Key سرور
+- Debug APK تستی از GitHub Actions با اجرای دستی
+- Release واقعی فقط با signing secrets
 
-### دسته‌بندی و پیشنهاد هوشمند
+## قابلیت‌های اصلی
 
-- حدس دسته‌بندی تراکنش بر اساس محتوای SMS
-- حدس پذیرنده/علت تراکنش و Confidence
-- یادگیری از اصلاحات کاربر برای بهتر شدن دسته‌بندی‌های بعدی
-- تشخیص خرج‌های تکرارشونده
-- تشخیص هزینه‌های غیرعادی
-- پیش‌بینی هزینه تا پایان ماه
-- پیشنهادهای مالی بر اساس رفتار و وضعیت حساب‌ها
+### پیامک و تراکنش
 
-### بودجه و تحلیل مالی
+- دریافت پیامک جدید بانکی با اجازه کاربر
+- Import پیامک‌های قبلی دستگاه
+- Parser اختصاصی و عمومی با کنترل confidence
+- تشخیص مبلغ، نوع تراکنش، مانده و بانک
+- تشخیص انتقال داخلی و جداکردن کارمزد
+- Review تراکنش‌های نامطمئن و تعیین ریال/تومان
+- Dedupe محلی/سرور برای جلوگیری از ثبت دوباره
 
-- بودجه ماهانه و هشدار نزدیک‌شدن به سقف
-- نمودار هزینه و درآمد
-- نمودار سهم دسته‌ها
-- تحلیل جریان نقدی
-- نمایش Pending واقعی در محاسبات مالی
+### تحلیل و بودجه
 
-### حساب‌ها، دارایی و بدهی
+- خلاصه درآمد/هزینه و جریان نقدی
+- گزارش دسته‌بندی و روند هزینه
+- بودجه ماهانه
+- Forecast و Anomaly
+- تاریخ‌ها و گروه‌بندی شمسی در UI
 
-- ساخت/به‌روزرسانی خودکار حساب بانکی از مانده موجود در SMS
-- ثبت دارایی دستی: پول نقد، سرمایه‌گذاری، طلا و ارز، کریپتو، خودرو، ملک و سایر
-- ثبت طلب
-- ثبت بدهی: قرض، وام، قسط، بدهی کارت و سایر
-- محاسبه خودکار ارزش خالص:
+### اهداف، حساب و دارایی
 
-```text
-Net Worth = موجودی بانک + دارایی دستی + طلب - بدهی
-```
+- اهداف مالی با صندوق مستقل و درصد پیشرفت
+- واریز/برداشت هدف با کنترل موجودی
+- حساب‌های بانکی حاصل از SMS
+- دارایی، طلب و بدهی
+- Net Worth
 
-- نمودار ترکیب دارایی
-- نسبت بدهی به دارایی و پیشنهادهای مرتبط
-- امکان خارج‌کردن یک دارایی از محاسبه Net Worth بدون حذف آن
-- ویرایش و Soft Delete دارایی، طلب و بدهی
+### Sync اختیاری
 
-### اهداف مالی در v1.2
-
-- ساخت هدف مالی با مبلغ هدف، اولویت و افق زمانی
-- صندوق مستقل برای هر هدف
-- ثبت واریز و برداشت از صندوق هدف
-- محاسبه درصد پیشرفت و مبلغ باقی‌مانده
-- پیشنهاد مبلغ پس‌انداز ماهانه متناسب با افق هدف
-- نمایش هدف بعدی در Home و Wealth
-- Sync کامل `financial_goals` و `goal_movements`
-- Migration دیتابیس Android از نسخه 6 به 7 بدون حذف اطلاعات قبلی
-
-## نصب APK آماده
-
-ساده‌ترین راه نصب، استفاده از فایل APK آخرین Release همین مخزن است.
-
-1. وارد بخش **Releases** مخزن شوید.
-2. آخرین Release یعنی **v1.2.0** را باز کنید.
-3. فایل `ModiriatMali-v1.2.apk` را دریافت کنید.
-4. روی گوشی فایل APK را باز کنید.
-5. اگر Android اجازه نصب نداد، برای برنامه‌ای که APK را باز کرده گزینه **Install unknown apps / نصب برنامه‌های ناشناس** را فعال کنید.
-6. بعد از نصب، برنامه را اجرا کنید و مجوزهای لازم را فقط در صورت نیاز تأیید کنید.
-
-> APK منتشرشده توسط workflow فعلی از نوع **Debug** است و برای نصب و تست مستقیم مناسب است. برای انتشار عمومی/Play Store باید Release signing و keystore جداگانه اضافه شود.
+- FastAPI + SQLite
+- API Key احراز هویت‌شده
+- Android Keystore برای نگهداری secret
+- HTTPS اجباری
+- Pagination مرکب `(updated_at, id)`
+- Cross-device dedupe
+- Sync تراکنش، Rule، بودجه، دارایی و Goal
 
 ## مجوزهای Android
 
-برنامه در Manifest این مجوزها را دارد:
+Manifest شامل این مجوزهاست:
 
-- `RECEIVE_SMS` — دریافت پیامک جدید بانکی
-- `READ_SMS` — واردکردن/تحلیل پیامک‌های موجود
-- `POST_NOTIFICATIONS` — اعلان‌ها در نسخه‌های جدید Android
-- `INTERNET` — Sync با سرور اختیاری
-- `ACCESS_NETWORK_STATE` — بررسی وضعیت شبکه
+- `RECEIVE_SMS`
+- `READ_SMS`
+- `POST_NOTIFICATIONS`
+- `INTERNET`
+- `ACCESS_NETWORK_STATE`
 
-داده‌های بانکی به‌صورت پیش‌فرض روی دیتابیس محلی Android نگهداری می‌شوند. Sync سرور فقط در صورت تنظیم سرور توسط کاربر انجام می‌شود.
+مجوزهای SMS فقط هنگام استفاده از قابلیت مربوط درخواست می‌شوند.
 
-## باز کردن پروژه در Android Studio
+> **Google Play:** دسترسی `READ_SMS` و `RECEIVE_SMS` restricted است. Play، «SMS-based money management» را به‌عنوان use-case قابل بررسی فهرست کرده، اما همچنان declaration و تأیید Play لازم است. GitHub Release برای نصب مستقیم چنین فرایند تأییدی ندارد.
 
-### پیش‌نیازها
+## باز کردن پروژه
 
-- Android Studio جدید با پشتیبانی از SDK 36
+پیش‌نیازها:
+
+- Android Studio با پشتیبانی SDK 36
 - JDK 17
 - Android SDK Platform 36
-- اینترنت برای دریافت dependencyهای Gradle در اولین Build
+- اینترنت در اولین Gradle Sync
 
-پوشه‌ای را در Android Studio باز کنید که فایل‌های زیر مستقیماً داخل آن هستند:
+پوشه‌ای را باز کنید که این فایل‌ها مستقیماً داخل آن باشند:
 
 ```text
 settings.gradle.kts
@@ -106,58 +90,123 @@ gradlew
 gradlew.bat
 app/
 server/
+.github/
 ```
 
-سپس Gradle Sync را اجرا کنید.
+## خروجی Debug محلی
 
-## Build از سورس
-
-### Windows
-
-در PowerShell از ریشه پروژه:
+### Windows PowerShell
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
 ```
 
 ### Linux / macOS
 
 ```bash
 chmod +x ./gradlew
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
 ```
 
-APK بعد از Build موفق در این مسیر قرار می‌گیرد:
+خروجی:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## اجرای تست‌ها
+## خروجی Release محلی
 
-تست‌های Android:
+ابتدا keystore شخصی بسازید و `keystore.properties.example` را به `keystore.properties` کپی کنید. سپس secretهای واقعی را در آن فایل وارد کنید.
 
-```bash
-./gradlew :app:testDebugUnitTest
+```properties
+RELEASE_STORE_FILE=release.keystore
+RELEASE_STORE_PASSWORD=...
+RELEASE_KEY_ALIAS=modiriatmali
+RELEASE_KEY_PASSWORD=...
 ```
 
-Smoke test سرور:
+بعد:
 
-```bash
-python server/smoke_test.py
+### Windows
+
+```powershell
+.\gradlew.bat clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
 ```
 
-تست‌ها مواردی مثل انتقال داخلی، کارمزد، Pending، پرداخت‌های تکرارشونده، خرج غیرعادی، Forecast، Net Worth و اهداف مالی را پوشش می‌دهند.
+### Linux / macOS
 
-## سرور Sync — FastAPI + SQLite
+```bash
+./gradlew clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
+```
 
-سرور برای کارکرد پایه اپ **اجباری نیست**. اگر Backup/Sync بین دستگاه و سرور لازم دارید، سرور داخل پوشه `server` قابل اجراست.
+خروجی‌ها:
 
-### پیش‌نیاز پیشنهادی
+```text
+app/build/outputs/apk/release/app-release.apk
+app/build/outputs/bundle/release/app-release.aab
+```
 
-- Python 3.12+
-- یک API Key طولانی و تصادفی
-- HTTPS معتبر برای آدرسی که داخل اپ ثبت می‌شود
+`keystore.properties` و فایل‌های `*.jks` / `*.keystore` در `.gitignore` هستند.
+
+## GitHub Actions
+
+Workflow اصلی:
+
+```text
+.github/workflows/android-apk.yml
+```
+
+### Push / Pull Request / Run workflow
+
+Job `verify`:
+
+1. Smoke test سرور
+2. JDK 17 + SDK 36
+3. Unit test Android
+4. `lintRelease`
+5. `assembleDebug`
+6. آپلود Debug APK به بخش Artifacts
+
+با **Actions → Android CI & Release → Run workflow** می‌توانید بدون keystore خروجی تستی بگیرید.
+
+### GitHub Release واقعی
+
+از **Actions → Android CI & Release → Run workflow**، branch `main` و `build_mode = release` را انتخاب کنید:
+
+1. تست و lint کامل اجرا می‌شود.
+2. keystore از GitHub Secrets بازسازی می‌شود.
+3. `assembleRelease` و `bundleRelease` با R8 اجرا می‌شوند.
+4. امضای APK و AAB بررسی می‌شود.
+5. SHA-256 ساخته می‌شود.
+6. workflow به‌صورت خودکار GitHub Release با tag متناظر با `versionName` می‌سازد و فایل‌های زیر را اضافه می‌کند:
+
+```text
+ModiriatMali-v1.6.0-release.apk
+ModiriatMali-v1.6.0.aab
+ModiriatMaliAndroid-v1.6.0-source.zip
+SHA256SUMS.txt
+```
+
+راهنمای قدم‌به‌قدم signing و GitHub:
+
+```text
+docs/RELEASE_GUIDE_FA.md
+```
+
+## GitHub Secrets لازم برای Release
+
+```text
+ANDROID_KEYSTORE_BASE64
+ANDROID_KEYSTORE_PASSWORD
+ANDROID_KEY_ALIAS
+ANDROID_KEY_PASSWORD
+```
+
+**هیچ‌وقت keystore یا password واقعی را Commit نکنید.**
+
+## سرور Sync
+
+سرور برای کار پایه اپ اجباری نیست.
 
 ### Linux / macOS
 
@@ -167,6 +216,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 export FINANCE_API_KEY='CHANGE-ME-TO-A-LONG-RANDOM-KEY'
+export FINANCE_ADMIN_API_KEY='CHANGE-ME-TO-A-DIFFERENT-ADMIN-KEY'
 uvicorn main:app --host 127.0.0.1 --port 8100
 ```
 
@@ -178,91 +228,37 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 $env:FINANCE_API_KEY='CHANGE-ME-TO-A-LONG-RANDOM-KEY'
+$env:FINANCE_ADMIN_API_KEY='CHANGE-ME-TO-A-DIFFERENT-ADMIN-KEY'
 uvicorn main:app --host 127.0.0.1 --port 8100
 ```
 
-دیتابیس اصلی به‌صورت پیش‌فرض در این مسیر ساخته می‌شود:
+در اپ، URL باید `https://` باشد. برای دسترسی اینترنتی سرور را پشت Nginx/Caddy و TLS معتبر قرار دهید.
 
-```text
-server/data/finance.db
+> در API فعلی، اگر Sync فعال باشد داده تراکنش شامل `raw_sms` نیز به سرور شخصی ارسال می‌شود. برای اطلاعات بیشتر `docs/SECURITY_AND_PRIVACY_FA.md` را بخوانید.
+
+## تست‌ها
+
+```bash
+./gradlew :app:testDebugUnitTest
+python server/smoke_test.py
 ```
 
-فایل‌های Backup نیز توسط سرور در مسیر مربوط به backup نگهداری می‌شوند.
+Room با `exportSchema = true` تنظیم شده است. بعد از اولین Build موفق با ابزار کامل Android، فایل‌های تولیدشده `app/schemas` را نیز commit کنید تا تاریخچه Migration قابل بررسی بماند.
 
-### اتصال اپ به سرور
+## امنیت
 
-در تنظیمات Sync برنامه:
-
-- آدرس پایه سرور را با `https://` وارد کنید.
-- همان مقدار `FINANCE_API_KEY` سرور را به‌عنوان API Key وارد کنید.
-- برنامه عمداً Sync اطلاعات بانکی روی HTTP بدون TLS را قبول نمی‌کند.
-
-برای استفاده روی اینترنت، پیشنهاد می‌شود FastAPI پشت Nginx/Caddy قرار بگیرد و HTTPS معتبر روی دامنه فعال شود.
-
-## GitHub Actions
-
-Workflow در مسیر زیر قرار دارد:
-
-```text
-.github/workflows/android-apk.yml
-```
-
-روی هر Push به `main` این مراحل اجرا می‌شود:
-
-1. تست Smoke سرور SQLite
-2. نصب JDK 17 و Android SDK 36
-3. اجرای Unit Testهای Android
-4. Build فایل Debug APK
-5. ساخت Artifact برای APK و سورس
-6. در Push روی `main`، ساخت/به‌روزرسانی Release `v1.2.0` و قرار دادن `ModiriatMali-v1.2.apk` در Assets
-
-Workflow را می‌توان از تب **Actions** به‌صورت دستی هم با `workflow_dispatch` اجرا کرد.
-
-## ساختار کلی پروژه
-
-```text
-app/
-  src/main/                 Android app
-  src/test/                 Unit tests
-  schemas/                  Room schema
-server/
-  main.py                   FastAPI server
-  smoke_test.py             SQLite/API smoke test
-  requirements.txt          Python dependencies
-.github/workflows/
-  android-apk.yml           CI, APK build and GitHub Release
-```
-
-## حریم خصوصی و امنیت
-
-- `server/.env`، دیتابیس‌های SQLite، backupها و فایل‌های runtime در `.gitignore` هستند.
-- API Key واقعی را داخل Git commit نکنید.
-- Sync فقط با HTTPS انجام شود.
-- برای نسخه Production بهتر است APK با keystore اختصاصی Release امضا شود و کلید امضا خارج از مخزن نگهداری شود.
-
-## رفع اشکال سریع
-
-### Gradle Sync یا Build خطا می‌دهد
-
-- JDK را روی 17 قرار دهید.
-- مطمئن شوید Android SDK 36 نصب است.
-- یک بار Gradle Sync را با اینترنت فعال اجرا کنید.
-
-### پیامک‌ها وارد نمی‌شوند
-
-- مجوز SMS برنامه را در Settings Android بررسی کنید.
-- بعضی نسخه‌ها/ROMهای Android محدودیت Background دارند؛ در صورت نیاز Battery optimization را برای برنامه بررسی کنید.
-
-### Sync کار نمی‌کند
-
-- URL باید با `https://` شروع شود.
-- API Key اپ و `FINANCE_API_KEY` سرور باید یکسان باشند.
-- دسترسی شبکه، DNS و گواهی TLS سرور را بررسی کنید.
+- Cloud backup و device transfer داده‌های اپ غیرفعال است.
+- Cleartext HTTP غیرفعال است.
+- API Key Android با Keystore رمزگذاری می‌شود.
+- Admin API Key سرور از Sync API Key جداست.
+- فایل‌های signing، APK/AAB و runtime database در `.gitignore` هستند.
+- Release assets checksum دارند.
+- برای server production از HTTPS، firewall، access control و backup امن استفاده کنید.
 
 ## نسخه
 
-- App version: `1.2.0`
-- Version code: `12`
-- Release tag: `v1.2.0`
+- App version: `1.6.0`
+- Version code: `16`
+- Release tag: `v1.6.0`
 
-جزئیات تغییرات نسخه‌ها در [CHANGELOG.md](CHANGELOG.md) قرار دارد.
+جزئیات نسخه‌ها در `CHANGELOG.md` و راهنمای Release در `docs/RELEASE_GUIDE_FA.md` است.

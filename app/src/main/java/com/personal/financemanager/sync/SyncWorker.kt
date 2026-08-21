@@ -12,7 +12,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val prefs = ServerPreferences(applicationContext)
         val state = prefs.snapshot()
         if (!state.configured) return@withContext Result.success()
-        if (!state.baseUrl.startsWith("https://")) {
+        if (!state.baseUrl.startsWith("https://", ignoreCase = true)) {
             prefs.markError("برای امنیت اطلاعات بانکی، آدرس سرور باید HTTPS باشد.")
             return@withContext Result.failure()
         }
@@ -27,42 +27,69 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val goalMovementDao = database.goalMovementDao()
             val client = SyncApiClient(state.baseUrl, state.apiKey)
 
-            val pending = transactionDao.getPendingSync(250)
-            if (pending.isNotEmpty()) {
-                client.push(pending)
+            // Drain the whole local queue in bounded batches instead of syncing only
+            // the first 250 rows and waiting for a future scheduler trigger.
+            var pushBatches = 0
+            while (pushBatches < MAX_PUSH_BATCHES) {
+                val pending = transactionDao.getPendingSync(PUSH_BATCH_SIZE)
+                if (pending.isEmpty()) break
+                val pushed = client.push(pending)
+                if (pushed.accepted != pending.size) {
+                    error("سرور فقط ${pushed.accepted} از ${pending.size} تراکنش را پذیرفت")
+                }
                 transactionDao.markSynced(pending.map { it.id })
+
+                // If both canonical and legacy random IDs already exist locally, the
+                // legacy row can be removed immediately. Otherwise pull below will
+                // fetch the canonical server row and reconcile it by dedupeKey.
+                for ((legacyId, canonicalId) in pushed.idAliases) {
+                    if (transactionDao.findById(canonicalId) != null) {
+                        transactionDao.deleteForSyncMerge(legacyId)
+                    }
+                }
+                pushBatches++
+                if (pending.size < PUSH_BATCH_SIZE) break
             }
 
             var cursor = prefs.snapshot().lastCursor
-            for (page in 0 until 5) {
-                val pulled = client.pull(cursor, 500)
+            var cursorId = prefs.snapshot().lastCursorId
+            var pullPages = 0
+            while (pullPages < MAX_PULL_PAGES) {
+                val pulled = client.pull(cursor, cursorId, PULL_PAGE_SIZE)
                 pulled.transactions.forEach { remote ->
                     val local = transactionDao.findById(remote.id)
                     val sameSms = transactionDao.findByDedupeKey(remote.dedupeKey)
-                    val conflictsWithAnotherLocalId = sameSms != null && sameSms.id != remote.id
-                    if (!conflictsWithAnotherLocalId &&
-                        (local == null || (local.syncStatus == "SYNCED" && remote.updatedAt >= local.updatedAt))
-                    ) {
+
+                    if (sameSms != null && sameSms.id != remote.id) {
+                        if (sameSms.syncStatus == "SYNCED" && remote.updatedAt >= sameSms.updatedAt) {
+                            transactionDao.deleteForSyncMerge(sameSms.id)
+                            transactionDao.upsertFromServer(remote)
+                        }
+                    } else if (local == null || (local.syncStatus == "SYNCED" && remote.updatedAt >= local.updatedAt)) {
                         transactionDao.upsertFromServer(remote)
                     }
                 }
+
                 cursor = pulled.nextCursor
-                if (pulled.transactions.size < 500) break
+                cursorId = pulled.nextCursorId
+                pullPages++
+                if (pulled.transactions.size < PULL_PAGE_SIZE) break
             }
-            prefs.setCursor(cursor)
+            prefs.setCursor(cursor, cursorId)
 
             val remoteProfile = client.pullProfile()
             remoteProfile.learningRules.forEach { remote ->
-                val local = learningDao.findById(remote.id)
-                if (local == null || remote.updatedAt > local.updatedAt) {
+                val localById = learningDao.findById(remote.id)
+                val localByMatch = learningDao.findAny(remote.matchType, remote.matchValue)
+                val newestLocal = listOfNotNull(localById, localByMatch).maxByOrNull { it.updatedAt }
+                if (newestLocal == null || remote.updatedAt >= newestLocal.updatedAt) {
+                    // REPLACE also collapses a legacy random UUID that has the same natural rule key.
                     learningDao.upsert(remote)
                 }
             }
             remoteProfile.budgets.forEach { remote ->
                 val local = budgetDao.find(remote.category)
-                if (local == null || remote.updatedAt > local.updatedAt) {
-                    budgetDao.upsert(remote)
-                }
+                if (local == null || remote.updatedAt > local.updatedAt) budgetDao.upsert(remote)
             }
             remoteProfile.wealthItems.forEach { remote ->
                 val local = wealthDao.findById(remote.id)
@@ -73,8 +100,12 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 if (local == null || remote.updatedAt > local.updatedAt) goalDao.upsert(remote)
             }
             remoteProfile.goalMovements.forEach { remote ->
-                val local = goalMovementDao.findById(remote.id)
-                if (local == null || remote.updatedAt > local.updatedAt) goalMovementDao.upsert(remote)
+                // FK-backed local integrity: ignore corrupt historical server rows
+                // that refer to a goal which no longer exists at all.
+                if (goalDao.findById(remote.goalId) != null) {
+                    val local = goalMovementDao.findById(remote.id)
+                    if (local == null || remote.updatedAt > local.updatedAt) goalMovementDao.upsert(remote)
+                }
             }
 
             client.pushProfile(
@@ -93,5 +124,12 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 if (runAttemptCount < 5) Result.retry() else Result.failure()
             }
         )
+    }
+
+    companion object {
+        private const val PUSH_BATCH_SIZE = 250
+        private const val PULL_PAGE_SIZE = 500
+        private const val MAX_PUSH_BATCHES = 100
+        private const val MAX_PULL_PAGES = 100
     }
 }

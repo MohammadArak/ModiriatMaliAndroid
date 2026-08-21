@@ -83,13 +83,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         GoalAnalytics.build(emptyList(), emptyList())
     )
 
-    fun confirm(transaction: TransactionEntity, category: String, reason: String?) {
-        viewModelScope.launch { transactionsRepo.confirmReview(transaction.id, category, reason) }
+    fun confirm(transaction: TransactionEntity, category: String, reason: String?, amountUnit: String? = null) {
+        viewModelScope.launch { transactionsRepo.confirmReview(transaction.id, category, reason, amountUnit) }
     }
 
-    fun acceptSuggestion(transaction: TransactionEntity) {
+    fun acceptSuggestion(transaction: TransactionEntity, amountUnit: String? = null) {
         val category = transaction.suggestedCategory ?: return
-        confirm(transaction, category, transaction.suggestedReason)
+        confirm(transaction, category, transaction.suggestedReason, amountUnit)
     }
 
 
@@ -208,8 +208,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             if (!state.configured) {
                 return@launch onResult(false, "آدرس سرور و API Key را وارد کن")
             }
+            if (!state.baseUrl.startsWith("https://", ignoreCase = true)) {
+                return@launch onResult(false, "برای امنیت اطلاعات بانکی، آدرس سرور باید HTTPS باشد")
+            }
             val result = withContext(Dispatchers.IO) {
-                runCatching { SyncApiClient(state.baseUrl, state.apiKey).health() }
+                runCatching { SyncApiClient(state.baseUrl, state.apiKey).authenticatedCheck() }
             }
             onResult(
                 result.getOrDefault(false),

@@ -7,9 +7,10 @@ import java.util.Locale
 object MoneyFormatter {
     private val formatter = DecimalFormat("#,###", DecimalFormatSymbols(Locale.US))
 
-    fun display(amount: Long, unit: String): String {
-        val toman = if (unit == "RIAL") amount / 10L else amount
-        return "${toPersianDigits(formatter.format(toman))} تومان"
+    fun display(amount: Long, unit: String): String = when (unit) {
+        "RIAL" -> "${toPersianDigits(formatter.format(amount / 10L))} تومان"
+        "TOMAN" -> "${toPersianDigits(formatter.format(amount))} تومان"
+        else -> "${toPersianDigits(formatter.format(amount))} · واحد نامشخص"
     }
 
     fun fullToman(amountToman: Long): String =
@@ -22,7 +23,11 @@ object MoneyFormatter {
         else -> toPersianDigits(amountToman.toString())
     }
 
-    fun toToman(amount: Long, unit: String): Long = if (unit == "RIAL") amount / 10L else amount
+    fun toToman(amount: Long, unit: String): Long = when (unit) {
+        "RIAL" -> amount / 10L
+        "TOMAN" -> amount
+        else -> 0L
+    }
 
     fun percent(value: Double): String =
         "${toPersianDigits(String.format(Locale.US, "%.0f", value))}٪"

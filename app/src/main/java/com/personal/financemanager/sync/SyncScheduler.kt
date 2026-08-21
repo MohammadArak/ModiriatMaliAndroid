@@ -15,7 +15,7 @@ object SyncScheduler {
 
     fun enqueueNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(networkConstraint).build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork("finance-sync-now", ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork("finance-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     fun schedulePeriodic(context: Context) {

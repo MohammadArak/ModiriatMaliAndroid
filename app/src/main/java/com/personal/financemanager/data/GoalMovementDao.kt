@@ -17,6 +17,9 @@ interface GoalMovementDao {
     @Query("SELECT * FROM goal_movements WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): GoalMovementEntity?
 
+    @Query("SELECT COALESCE(SUM(amountToman), 0) FROM goal_movements WHERE goalId = :goalId AND deletedAt IS NULL")
+    suspend fun activeBalance(goalId: String): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: GoalMovementEntity)
 

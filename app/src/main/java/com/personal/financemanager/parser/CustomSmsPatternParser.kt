@@ -38,7 +38,7 @@ object CustomSmsPatternParser {
     private fun matches(pattern: SmsPatternEntity, sender: String, body: String): Boolean {
         val senderRule = pattern.senderContains?.let(GenericBankSmsParser::normalizeText)
         if (!senderRule.isNullOrBlank() && !sender.contains(senderRule, ignoreCase = true)) return false
-        val terms = pattern.requiredTerms.split('\n', ',', '،').map { GenericBankSmsParser.normalizeText(it) }.filter { it.isNotBlank() }
+        val terms = pattern.requiredTerms.split('\n', ',', '،', '|').map { GenericBankSmsParser.normalizeText(it) }.filter { it.isNotBlank() }
         return terms.all { body.contains(it, ignoreCase = true) }
     }
 

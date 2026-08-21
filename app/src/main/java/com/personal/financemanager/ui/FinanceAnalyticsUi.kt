@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -18,9 +20,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,8 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.personal.financemanager.data.BudgetEntity
 import kotlin.math.abs
 
@@ -56,12 +60,29 @@ internal fun FinanceAnalyticsScreen(
     var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<BudgetEntity?>(null) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
         item {
             FinanceHeader(
-                "تحلیل مالی",
-                "پیش‌بینی، الگوهای تکراری، بودجه و هشدارهای هوشمند"
+                "گزارش‌ها",
+                "تحلیل ${PersianDateFormatter.monthLabel()} و روندهای قابل اقدام"
             )
+        }
+
+        item {
+            FinanceAnalyticsOverview(snapshot)
+            Spacer(Modifier.height(16.dp))
+        }
+
+        item {
+            FinanceSection("هزینه‌ها به تفکیک دسته", "بیشترین سهم هزینه این ماه کجاست؟")
+            FinancePanel { FinanceCategoryChart(snapshot.categories) }
+            Spacer(Modifier.height(16.dp))
+        }
+
+        item {
+            FinanceSection("روند ۷ روز اخیر", "مقایسه درآمد و هزینه روزانه")
+            FinancePanel { FinanceSevenDayChart(snapshot.days) }
+            Spacer(Modifier.height(16.dp))
         }
 
         item {
@@ -72,70 +93,8 @@ internal fun FinanceAnalyticsScreen(
                 FinanceMetricCard("درآمد", snapshot.incomeToman, Modifier.weight(1f))
                 FinanceMetricCard("هزینه", snapshot.expenseToman, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(9.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                FinanceMetricCard("خالص", snapshot.netToman, Modifier.weight(1f))
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Column(modifier = Modifier.padding(15.dp)) {
-                        Text(
-                            "نرخ پس‌انداز",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            MoneyFormatter.percent(snapshot.savingsRate),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                        Text(
-                            "این ماه",
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(15.dp))
-            FinancePanel {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Ø±ÙˆÙ†Ø¯ Ù‡ÙØª Ú±ÙˆØ² Ø§Ø®ÛŒØ±",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        "Ù…Ù‚Ø§ÛŒØ³Ù‡ Ø¯Ø±Ø¢Ù…Ø¯ Ùˆ Ù‡Ø²ÛŒÙ†Ù‡",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FinanceSevenDayChart(snapshot.days)
-                }
-            }
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(12.dp))
             FinanceForecastCard(snapshot.forecast)
-            Spacer(Modifier.height(18.dp))
-        }
-
-        item {
-            FinanceSection(
-                "پرداخت‌های تکرارشونده",
-                "اشتراک، قبض یا پرداخت منظمی که از سابقه تشخیص داده شده"
-            )
-            FinanceRecurringOverview(snapshot.recurringExpenses)
-            Spacer(Modifier.height(18.dp))
-        }
-
-        item {
-            FinanceSection(
-                "خرج‌های غیرعادی",
-                "مقایسه مبلغ جدید با سابقه همان پذیرنده یا دسته"
-            )
-            FinanceAnomalyOverview(snapshot.anomalies)
             Spacer(Modifier.height(18.dp))
         }
 
@@ -145,10 +104,10 @@ internal fun FinanceAnalyticsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("بودجه‌های ماهانه", fontWeight = FontWeight.ExtraBold)
+                    Text("بودجه‌های ماهانه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "قبل از خرج، سقف هر دسته را مشخص کن",
-                        fontSize = 10.sp,
+                        "برای هر دسته سقف مشخص کن و قبل از عبور هشدار بگیر",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -170,8 +129,8 @@ internal fun FinanceAnalyticsScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("هنوز بودجه‌ای تعریف نشده", fontWeight = FontWeight.Bold)
                         Text(
-                            "مثلاً برای خوراک یا خرید یک سقف ماهانه بگذار تا برنامه قبل از رد شدن سقف هشدار بدهد.",
-                            fontSize = 10.sp,
+                            "مثلاً برای خوراک یا خرید یک سقف ماهانه بگذار.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(9.dp))
@@ -180,9 +139,7 @@ internal fun FinanceAnalyticsScreen(
                                 editingBudget = null
                                 editorOpen = true
                             }
-                        ) {
-                            Text("اولین بودجه را بساز")
-                        }
+                        ) { Text("اولین بودجه را بساز") }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -212,17 +169,19 @@ internal fun FinanceAnalyticsScreen(
         }
 
         item {
-            FinanceSection("روند هفتگی", "مقایسه درآمد و هزینه روزانه")
-            FinancePanel { FinanceSevenDayChart(snapshot.days) }
+            FinanceSection("پرداخت‌های تکرارشونده", "اشتراک، قبض و پرداخت‌های منظم")
+            FinanceRecurringOverview(snapshot.recurringExpenses)
             Spacer(Modifier.height(16.dp))
         }
+
         item {
-            FinanceSection("سهم دسته‌ها", "پول بیشتر کجا خرج شده؟")
-            FinancePanel { FinanceCategoryChart(snapshot.categories) }
+            FinanceSection("خرج‌های غیرعادی", "مبالغی که با رفتار معمولت فرق دارند")
+            FinanceAnomalyOverview(snapshot.anomalies)
             Spacer(Modifier.height(16.dp))
         }
+
         item {
-            FinanceSection("پیشنهادها", "هشدارها و نکات قابل اقدام")
+            FinanceSection("بینش‌ها", "نکات و هشدارهای قابل اقدام")
             FinanceInsights(snapshot.insights)
         }
     }
@@ -259,24 +218,110 @@ internal fun FinanceAnalyticsScreen(
 }
 
 @Composable
+private fun FinanceAnalyticsOverview(snapshot: FinanceSnapshot) {
+    val semantic = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors
+    val positive = snapshot.netToman >= 0L
+    val accent = if (positive) semantic.income else semantic.expense
+    val activeBudgets = snapshot.budgets.size
+    val attentionBudgets = snapshot.budgets.count { it.ratio >= 0.85 }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "خالص ${PersianDateFormatter.monthLabel()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                    )
+                    Text(
+                        (if (snapshot.netToman < 0L) "− " else "") + MoneyFormatter.fullToman(abs(snapshot.netToman)),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black,
+                        color = accent
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (positive) semantic.successContainer else MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "نرخ پس‌انداز",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (positive) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            MoneyFormatter.percent(snapshot.savingsRate),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            color = if (positive) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AnalyticsStatusPill(
+                    text = "${MoneyFormatter.toPersianDigits(snapshot.recurringExpenses.size.toString())} پرداخت تکراری",
+                    modifier = Modifier.weight(1f)
+                )
+                AnalyticsStatusPill(
+                    text = if (activeBudgets == 0) "بدون بودجه فعال" else if (attentionBudgets > 0)
+                        "${MoneyFormatter.toPersianDigits(attentionBudgets.toString())} بودجه نیازمند توجه"
+                    else "${MoneyFormatter.toPersianDigits(activeBudgets.toString())} بودجه تحت کنترل",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsStatusPill(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun FinanceMetricCard(title: String, amount: Long, modifier: Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+    val semantic = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors
+    val income = title.contains("درآمد")
+    val container = if (income) semantic.successContainer else MaterialTheme.colorScheme.errorContainer
+    val foreground = if (income) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = container),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
         Column(modifier = Modifier.padding(15.dp)) {
-            Text(
-                title,
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(title, style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.76f))
             Text(
                 (if (amount < 0) "− " else "") + MoneyFormatter.compactToman(abs(amount)),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black,
+                color = foreground
             )
-            Text(
-                "تومان",
-                fontSize = 9.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("تومان", style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.68f))
         }
     }
 }
@@ -291,7 +336,10 @@ private fun FinanceBudgetManagerCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        shape = RoundedCornerShape(22.dp)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.elevatedCard),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +347,7 @@ private fun FinanceBudgetManagerCard(
                     Text(budget.category, fontWeight = FontWeight.ExtraBold)
                     Text(
                         "سقف ${MoneyFormatter.fullToman(budget.monthlyLimitToman)}",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -326,7 +374,7 @@ private fun FinanceBudgetManagerCard(
                     Text(
                         "مصرف ${MoneyFormatter.fullToman(progress.spentToman)}",
                         modifier = Modifier.weight(1f),
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
@@ -335,7 +383,7 @@ private fun FinanceBudgetManagerCard(
                             progress.ratio >= 0.85 -> "نزدیک سقف"
                             else -> "${MoneyFormatter.percent(progress.ratio * 100)} مصرف شده"
                         },
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = if (progress.ratio >= 0.85) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary
@@ -344,7 +392,7 @@ private fun FinanceBudgetManagerCard(
             } else {
                 Text(
                     "هشدار این بودجه فعلاً خاموش است.",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -378,13 +426,14 @@ private fun FinanceBudgetDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "سقف هزینه را به تومان وارد کن. وقتی به ۸۵٪ برسی، برنامه هشدار می‌دهد.",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (existing == null) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(FinanceCategories.filter { it != "انتقال" }) { item ->
-                            AssistChip(
+                            FilterChip(
+                                selected = category == item,
                                 onClick = { category = item },
                                 label = { Text(item) }
                             )
@@ -392,7 +441,7 @@ private fun FinanceBudgetDialog(
                     }
                     Text(
                         "دسته انتخاب‌شده: $category",
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
@@ -405,6 +454,7 @@ private fun FinanceBudgetDialog(
                         parsedAmount?.let { Text(MoneyFormatter.fullToman(it)) }
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp)
                 )

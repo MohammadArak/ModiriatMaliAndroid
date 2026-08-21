@@ -2,14 +2,14 @@ package com.personal.financemanager.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -21,7 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,31 +29,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.financemanager.data.TransactionEntity
 
 private enum class AppTab(val title: String) {
     HOME("خانه"),
-    WEALTH("دارایی"),
     TRANSACTIONS("تراکنش‌ها"),
-    ANALYTICS("تحلیل"),
+    ANALYTICS("گزارش‌ها"),
+    WEALTH("اهداف"),
     SETTINGS("تنظیمات")
 }
 
 @Composable
-fun FinanceManagerAppUi(vm: FinanceViewModel = viewModel()) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        FinanceManagerContent(vm)
-    }
+fun FinanceManagerAppUi(
+    vm: FinanceViewModel = viewModel(),
+    requestedTransactionId: String? = null,
+    onTransactionRequestHandled: () -> Unit = {}
+) {
+    FinanceManagerContent(vm, requestedTransactionId, onTransactionRequestHandled)
 }
 
 @Composable
-private fun FinanceManagerContent(vm: FinanceViewModel) {
+private fun FinanceManagerContent(
+    vm: FinanceViewModel,
+    requestedTransactionId: String?,
+    onTransactionRequestHandled: () -> Unit
+) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
@@ -67,9 +70,21 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
 
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
+    var importSmsRequested by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
 
+    LaunchedEffect(requestedTransactionId, transactions) {
+        val requestedId = requestedTransactionId ?: return@LaunchedEffect
+        val transaction = transactions.firstOrNull { it.id == requestedId } ?: return@LaunchedEffect
+        tab = AppTab.TRANSACTIONS
+        reviewOnly = transaction.status == "PENDING"
+        selected = transaction
+        onTransactionRequestHandled()
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             FinanceBottomBar(
                 current = tab,
@@ -95,8 +110,16 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                         reviewOnly = true
                         tab = AppTab.TRANSACTIONS
                     },
+                    onImportSms = {
+                        importSmsRequested = true
+                        tab = AppTab.SETTINGS
+                    },
                     onOpenWealth = { tab = AppTab.WEALTH },
                     onOpenAnalytics = { tab = AppTab.ANALYTICS },
+                    onOpenTransactions = {
+                        reviewOnly = false
+                        tab = AppTab.TRANSACTIONS
+                    },
                     goalPortfolio = goalPortfolio
                 )
 
@@ -132,9 +155,12 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                     patterns = patterns,
                     learningRules = learningRules,
                     initialUrl = serverState.baseUrl,
-                    initialKey = serverState.apiKey,
+                    hasSavedKey = serverState.hasApiKey,
+                    lastSyncAt = serverState.lastSyncAt,
                     lastError = serverState.lastError,
-                    pendingSync = pendingSync
+                    pendingSync = pendingSync,
+                    importRequested = importSmsRequested,
+                    onImportRequestHandled = { importSmsRequested = false }
                 )
             }
         }
@@ -144,12 +170,12 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
         FinanceReviewSheet(
             transaction = tx,
             onDismiss = { selected = null },
-            onAcceptSuggestion = {
-                vm.acceptSuggestion(tx)
+            onAcceptSuggestion = { amountUnit ->
+                vm.acceptSuggestion(tx, amountUnit)
                 selected = null
             },
-            onSave = { category, reason ->
-                vm.confirm(tx, category, reason)
+            onSave = { category, reason, amountUnit ->
+                vm.confirm(tx, category, reason, amountUnit)
                 selected = null
             }
         )
@@ -163,7 +189,6 @@ private fun FinanceBottomBar(
     onSelect: (AppTab) -> Unit
 ) {
     Surface(
-        modifier = Modifier.navigationBarsPadding(),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
         shadowElevation = 8.dp
@@ -180,9 +205,9 @@ private fun FinanceBottomBar(
                         Box {
                             val icon = when (item) {
                                 AppTab.HOME -> Icons.Rounded.Home
-                                AppTab.WEALTH -> Icons.Rounded.Savings
+                                AppTab.WEALTH -> Icons.Rounded.AccountBalanceWallet
                                 AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
-                                AppTab.ANALYTICS -> Icons.Rounded.Analytics
+                                AppTab.ANALYTICS -> Icons.Rounded.BarChart
                                 AppTab.SETTINGS -> Icons.Rounded.Settings
                             }
                             Icon(icon, contentDescription = item.title)
@@ -199,7 +224,7 @@ private fun FinanceBottomBar(
                                             MoneyFormatter.toPersianDigits(
                                                 pendingCount.coerceAtMost(9).toString()
                                             ),
-                                            fontSize = 9.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onError
                                         )
                                     }
@@ -207,9 +232,9 @@ private fun FinanceBottomBar(
                             }
                         }
                     },
-                    label = { Text(item.title, fontSize = 10.sp) },
+                    label = { Text(item.title, style = MaterialTheme.typography.labelSmall) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
                         indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
