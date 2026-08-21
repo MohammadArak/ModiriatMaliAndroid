@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,52 +71,14 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                modifier = Modifier.navigationBarsPadding(),
-                tonalElevation = 0.dp
-            ) {
-                AppTab.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = tab == item,
-                        onClick = {
-                            tab = item
-                            if (item == AppTab.TRANSACTIONS) reviewOnly = false
-                        },
-                        icon = {
-                            Box {
-                                val icon = when (item) {
-                                    AppTab.HOME -> Icons.Rounded.Home
-                                    AppTab.WEALTH -> Icons.Rounded.Savings
-                                    AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
-                                    AppTab.ANALYTICS -> Icons.Rounded.Analytics
-                                    AppTab.SETTINGS -> Icons.Rounded.Settings
-                                }
-                                Icon(icon, contentDescription = item.title)
-                                if (item == AppTab.TRANSACTIONS && pending.isNotEmpty()) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .size(16.dp),
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.error
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                MoneyFormatter.toPersianDigits(
-                                                    pending.size.coerceAtMost(9).toString()
-                                                ),
-                                                fontSize = 9.sp,
-                                                color = MaterialTheme.colorScheme.onError
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        label = { Text(item.title, fontSize = 10.sp) }
-                    )
+            FinanceBottomBar(
+                current = tab,
+                pendingCount = pending.size,
+                onSelect = {
+                    tab = it
+                    if (it == AppTab.TRANSACTIONS) reviewOnly = false
                 }
-            }
+            )
         }
     ) { padding ->
         Box(
@@ -190,5 +153,70 @@ private fun FinanceManagerContent(vm: FinanceViewModel) {
                 selected = null
             }
         )
+    }
+}
+
+@Composable
+private fun FinanceBottomBar(
+    current: AppTab,
+    pendingCount: Int,
+    onSelect: (AppTab) -> Unit
+) {
+    Surface(
+        modifier = Modifier.navigationBarsPadding(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp
+    ) {
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
+        ) {
+            AppTab.entries.forEach { item ->
+                NavigationBarItem(
+                    selected = current == item,
+                    onClick = { onSelect(item) },
+                    icon = {
+                        Box {
+                            val icon = when (item) {
+                                AppTab.HOME -> Icons.Rounded.Home
+                                AppTab.WEALTH -> Icons.Rounded.Savings
+                                AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
+                                AppTab.ANALYTICS -> Icons.Rounded.Analytics
+                                AppTab.SETTINGS -> Icons.Rounded.Settings
+                            }
+                            Icon(icon, contentDescription = item.title)
+                            if (item == AppTab.TRANSACTIONS && pendingCount > 0) {
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .size(17.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.error
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            MoneyFormatter.toPersianDigits(
+                                                pendingCount.coerceAtMost(9).toString()
+                                            ),
+                                            fontSize = 9.sp,
+                                            color = MaterialTheme.colorScheme.onError
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    label = { Text(item.title, fontSize = 10.sp) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+            }
+        }
     }
 }

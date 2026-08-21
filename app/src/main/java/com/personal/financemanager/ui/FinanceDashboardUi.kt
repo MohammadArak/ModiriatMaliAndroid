@@ -72,7 +72,7 @@ internal fun FinanceHeader(title: String, subtitle: String) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -84,12 +84,12 @@ internal fun FinanceHeader(title: String, subtitle: String) {
             Text(
                 text = subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp
+                style = MaterialTheme.typography.bodySmall
             )
         }
         Surface(
-            modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(15.dp),
+            modifier = Modifier.size(48.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -332,9 +332,13 @@ internal fun FinancePanel(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp)
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Box(modifier = Modifier.padding(18.dp)) { content() }
+        Box(modifier = Modifier.padding(20.dp)) { content() }
     }
 }
 
@@ -515,7 +519,9 @@ internal fun FinanceTransactionRow(tx: TransactionEntity, modifier: Modifier = M
     val income = tx.type == "INCOME"
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
     ) {
         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
