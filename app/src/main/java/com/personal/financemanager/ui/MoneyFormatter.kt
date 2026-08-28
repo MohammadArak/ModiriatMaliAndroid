@@ -11,7 +11,8 @@ object MoneyFormatter {
         DecimalFormat("#,###", DecimalFormatSymbols(Locale.US))
     }
 
-    private fun grouped(value: Long): String = formatter.get().format(value)
+    private fun grouped(value: Long): String =
+        checkNotNull(formatter.get()) { "Thread-local money formatter was not initialized" }.format(value)
 
     fun display(amount: Long, unit: String): String = when (unit) {
         "RIAL" -> "${toPersianDigits(grouped(amount / 10L))} تومان"
