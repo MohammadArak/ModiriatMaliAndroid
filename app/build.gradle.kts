@@ -106,7 +106,7 @@ android {
 
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.08.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
