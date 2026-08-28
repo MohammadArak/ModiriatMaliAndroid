@@ -1,6 +1,5 @@
 package com.personal.financemanager.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +27,9 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -44,8 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -98,8 +95,8 @@ internal fun FinanceHomeScreen(
     ) {
         item {
             FinanceHeader(
-                title = "سلام 👋",
-                subtitle = "نمای کلی ${PersianDateFormatter.monthLabel()}",
+                title = "خانه",
+                subtitle = "نمای مالی ${PersianDateFormatter.monthLabel()} در یک نگاه",
                 actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                 actionContentDescription = if (amountsVisible) "مخفی کردن مبالغ" else "نمایش مبالغ",
                 onAction = { onAmountsVisibilityChange(!amountsVisible) }
@@ -291,23 +288,19 @@ private fun HomeBalanceHero(
         else -> "هزینه‌ها ${MoneyFormatter.percent(expenseShare ?: 0.0)} درآمد این ماه هستند"
     }
 
-    Box(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(
-                Brush.linearGradient(
-                    listOf(semantic.heroStart, semantic.heroMiddle, semantic.heroEnd)
-                )
-            )
             .semantics {
                 contentDescription = if (amountsVisible) {
                     "${balance.label}، $balanceText. $secondaryMetricLabel، $secondaryMetricText. $expenseStatus"
                 } else {
                     "${balance.label} و مبالغ مالی مخفی هستند. $expenseStatus"
                 }
-            }
+            },
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primary
     ) {
         Column(modifier = Modifier.padding(FinanceSpacing.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -563,7 +556,7 @@ private fun HomeQuickActions(
             onClick = onImportSms
         ),
         HomeQuickActionItem(
-            icon = Icons.Rounded.FactCheck,
+            icon = Icons.AutoMirrored.Rounded.FactCheck,
             title = "بررسی تراکنش‌ها",
             subtitle = if (pendingCount > 0) {
                 "${MoneyFormatter.toPersianDigits(pendingCount.toString())} مورد منتظر تأیید است"
@@ -706,7 +699,7 @@ private fun buildHomeAttentionItems(
     if (pendingCount > 0) {
         add(
             HomeAttentionItem(
-                icon = Icons.Rounded.FactCheck,
+                icon = Icons.AutoMirrored.Rounded.FactCheck,
                 tone = FinanceTone.INFO,
                 title = "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر تأیید",
                 body = "برای دقیق ماندن گزارش‌ها، دسته و دلیل این موارد را بررسی کن.",
@@ -822,7 +815,7 @@ private fun HomeRecentTransactions(
             FinanceEmptyState(
                 title = "هنوز تراکنشی ثبت نشده",
                 description = "پیامک‌های بانکی را وارد کن تا خلاصه و گزارش‌ها به‌صورت خودکار ساخته شوند.",
-                icon = Icons.Rounded.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 actionLabel = "ورود پیامک‌ها",
                 onAction = onImportSms,
                 compact = true

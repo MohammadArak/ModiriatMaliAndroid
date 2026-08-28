@@ -1,13 +1,23 @@
-# مدیریت مالی — ModiriatMali v1.9.0
+# مدیریت مالی — ModiriatMali v1.10.0
 
 اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
 ```text
-versionCode = 19
-versionName = 1.9.0
+versionCode = 20
+versionName = 1.10.0
 minSdk = 26
 compileSdk / targetSdk = 36
 ```
+
+## بازطراحی Material 3 در 1.10.0
+
+- زبان بصری جدید Material 3 با سطوح tonal، گوشه‌های هماهنگ و سلسله‌مراتب تایپوگرافی یکپارچه
+- ناوبری Adaptive: NavigationBar در موبایل و NavigationRail در عرض‌های بزرگ
+- بازطراحی کامل صفحه بررسی تراکنش با اسکرول واقعی، Header/Action ثابت و رفتار درست کنار کیبورد
+- تبدیل صفحه تراکنش‌ها به یک LazyColumn واحد تا هدر، فیلترها و لیست در همه ارتفاع‌ها اسکرول شوند
+- بازنویسی صفحه امنیت و حریم خصوصی با Compose و محدودیت عرض Responsive
+- یکپارچه‌سازی Selectorهای گزارش، دارایی و مرکز پیامک با کنترل‌های Material جدید
+- بازطراحی Home، Settings و کارت‌های مشترک بر پایه Design System واحد
 
 ## قابلیت‌های اصلی
 
@@ -119,9 +129,9 @@ ANDROID_KEY_PASSWORD
 خروجی Release:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
-ModiriatMali-v1.9.0.aab
-ModiriatMaliAndroid-v1.9.0-source.zip
+ModiriatMali-v1.10.0-release.apk
+ModiriatMali-v1.10.0.aab
+ModiriatMaliAndroid-v1.10.0-source.zip
 SHA256SUMS.txt
 ```
 
@@ -141,7 +151,7 @@ Database فعلی Version 8 است. Migrationهای 1→2 تا 7→8 ثبت شد
 app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 ```
 
-برای Release نهایی آن فایل را از Artifact `room-schema-v1.9.0` داخل Repository Commit کنید.
+برای Release نهایی آن فایل را از Artifact `room-schema-v1.10.0` داخل Repository Commit کنید.
 
 ## امنیت
 

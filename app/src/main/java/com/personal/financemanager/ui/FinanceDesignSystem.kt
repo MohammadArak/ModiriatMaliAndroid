@@ -52,27 +52,22 @@ private fun financeTonePalette(tone: FinanceTone): FinanceTonePalette {
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer
         )
-
         FinanceTone.SUCCESS -> FinanceTonePalette(
             semantic.successContainer,
             semantic.onSuccessContainer
         )
-
         FinanceTone.WARNING -> FinanceTonePalette(
             semantic.warningContainer,
             semantic.onWarningContainer
         )
-
         FinanceTone.ERROR -> FinanceTonePalette(
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer
         )
-
         FinanceTone.INFO -> FinanceTonePalette(
             semantic.infoContainer,
             semantic.onInfoContainer
         )
-
         FinanceTone.NEUTRAL -> FinanceTonePalette(
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -90,8 +85,9 @@ internal fun FinanceIconTile(
     val palette = financeTonePalette(tone)
     Surface(
         modifier = modifier.size(FinanceSizes.iconTile),
-        shape = MaterialTheme.shapes.small,
-        color = palette.container
+        shape = MaterialTheme.shapes.medium,
+        color = palette.container,
+        tonalElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -121,25 +117,25 @@ internal fun FinanceStatusPill(
     Surface(
         modifier = modifier
             .then(interaction)
-            .heightIn(min = FinanceSizes.minTouchTarget),
+            .heightIn(min = 40.dp),
         shape = CircleShape,
         color = palette.container
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+            modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = palette.content,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(Modifier.width(FinanceSpacing.xs))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = palette.content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -148,6 +144,12 @@ internal fun FinanceStatusPill(
     }
 }
 
+/**
+ * Default Material 3 content container.
+ *
+ * Cards are intentionally low-elevation and use shape + tonal contrast instead
+ * of heavy borders/shadows. This keeps dense financial screens calm.
+ */
 @Composable
 internal fun FinanceCard(
     modifier: Modifier = Modifier,
@@ -162,15 +164,14 @@ internal fun FinanceCard(
     } else {
         Modifier
     }
+    val border = borderColor?.let { BorderStroke(1.dp, it) }
     Surface(
         modifier = modifier.then(interaction),
         shape = MaterialTheme.shapes.large,
         color = containerColor ?: FinanceThemeTokens.colors.elevatedCard,
-        border = BorderStroke(
-            1.dp,
-            borderColor ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        ),
-        tonalElevation = 0.dp
+        border = border,
+        tonalElevation = if (containerColor == null) 1.dp else 0.dp,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),

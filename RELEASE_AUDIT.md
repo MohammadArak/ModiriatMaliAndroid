@@ -1,10 +1,10 @@
-# Release Audit — v1.9.0
+# Release Audit — v1.10.0
 
 ## Release configuration
 
 - applicationId: `com.personal.financemanager`
-- versionCode: `19`
-- versionName: `1.9.0`
+- versionCode: `20`
+- versionName: `1.10.0`
 - minSdk: `26`
 - targetSdk / compileSdk: `36`
 - AGP: `9.3.0`

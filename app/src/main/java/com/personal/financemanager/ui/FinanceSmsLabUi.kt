@@ -5,6 +5,7 @@
 
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -37,7 +39,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Rule
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Visibility
@@ -404,7 +406,7 @@ private fun SmsLabHeader(onBack: () -> Unit) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "بازگشت")
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text("مرکز پیامک و آموزش", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text("مرکز پیامک و آموزش", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 "تشخیص، علت رد و ساخت الگو از روی نمونه واقعی",
                 style = MaterialTheme.typography.bodySmall,
@@ -435,7 +437,7 @@ private fun SmsLabOverviewCard(
             FinanceIconTile(Icons.Rounded.Sms, contentDescription = null, tone = FinanceTone.PRIMARY)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("وضعیت تشخیص پیامک", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                Text("وضعیت تشخیص پیامک", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if (report == null) "برای دیدن کیفیت تشخیص، Inbox را بدون ذخیره متن جدید بررسی کن."
                     else "گزارش ${MoneyFormatter.toPersianDigits(report.daysBack.toString())} روز اخیر آماده است.",
@@ -506,7 +508,7 @@ private fun SmsMetricBox(label: String, value: Int, tone: FinanceTone, modifier:
             Text(
                 MoneyFormatter.toPersianDigits(value.toString()),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Bold
             )
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -515,30 +517,52 @@ private fun SmsMetricBox(label: String, value: Int, tone: FinanceTone, modifier:
 
 @Composable
 private fun SmsLabTabs(selected: SmsLabTab, onSelect: (SmsLabTab) -> Unit) {
-    FlowRow(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
     ) {
-        SmsLabTab.entries.forEach { tab ->
-            FilterChip(
-                selected = selected == tab,
-                onClick = { onSelect(tab) },
-                label = { Text(tab.label) },
-                leadingIcon = {
-                    Icon(
-                        when (tab) {
-                            SmsLabTab.REPORT -> Icons.Rounded.Inbox
-                            SmsLabTab.PATTERNS -> Icons.Rounded.Rule
-                            SmsLabTab.LEARNING -> Icons.Rounded.AutoAwesome
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SmsLabTab.entries.forEach { tab ->
+                val active = selected == tab
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelect(tab) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
+                    tonalElevation = if (active) 1.dp else 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            when (tab) {
+                                SmsLabTab.REPORT -> Icons.Rounded.Inbox
+                                SmsLabTab.PATTERNS -> Icons.AutoMirrored.Rounded.Rule
+                                SmsLabTab.LEARNING -> Icons.Rounded.AutoAwesome
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }
@@ -552,7 +576,7 @@ private fun SmsInboxScanIntro(
     onScan: () -> Unit
 ) {
     FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text("گزارش تشخیص", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+        Text("گزارش تشخیص", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             "فقط پیام‌های محتملِ مالی تحلیل می‌شوند. متن نمونه‌ها در حافظه موقت می‌ماند و برای این گزارش در جدول جدیدی ذخیره نمی‌شود.",
             style = MaterialTheme.typography.bodySmall,
@@ -602,7 +626,7 @@ private fun SmsReasonBreakdownCard(report: SmsInboxReport) {
             FinanceIconTile(Icons.Rounded.WarningAmber, contentDescription = null, tone = FinanceTone.WARNING)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("علت پیام‌های ناشناخته", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                Text("علت پیام‌های ناشناخته", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "ابتدا پرتکرارترین علت را اصلاح کن.",
                     style = MaterialTheme.typography.bodySmall,
@@ -696,7 +720,7 @@ private fun SmsInboxSampleCard(sample: SmsInboxSample, onCreatePattern: () -> Un
                 Text(
                     maskSensitiveSms(sample.sender).ifBlank { "فرستنده نامشخص" },
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -773,10 +797,10 @@ private fun SmsInboxSampleCard(sample: SmsInboxSample, onCreatePattern: () -> Un
 private fun SmsPatternListHeader(activeCount: Int, totalCount: Int, onAdd: () -> Unit) {
     FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FinanceIconTile(Icons.Rounded.Rule, contentDescription = null, tone = FinanceTone.INFO)
+            FinanceIconTile(Icons.AutoMirrored.Rounded.Rule, contentDescription = null, tone = FinanceTone.INFO)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("الگوهای تشخیص", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                Text("الگوهای تشخیص", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "${MoneyFormatter.toPersianDigits(activeCount.toString())} فعال از ${MoneyFormatter.toPersianDigits(totalCount.toString())} الگو",
                     style = MaterialTheme.typography.bodySmall,
@@ -807,13 +831,13 @@ private fun SmsPatternCard(
     FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FinanceIconTile(
-                icon = if (pattern.enabled) Icons.Rounded.CheckCircle else Icons.Rounded.Rule,
+                icon = if (pattern.enabled) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.Rule,
                 contentDescription = null,
                 tone = if (pattern.enabled) FinanceTone.SUCCESS else FinanceTone.NEUTRAL
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(maskSensitiveSms(pattern.name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
+                Text(maskSensitiveSms(pattern.name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                 Text(
                     "${maskSensitiveSms(pattern.bankName)} · ${smsPatternActionLabel(pattern.action)}",
                     style = MaterialTheme.typography.bodySmall,
@@ -864,7 +888,7 @@ private fun SmsLearningIntroCard(rules: List<LearningRuleEntity>) {
             FinanceIconTile(Icons.Rounded.AutoAwesome, contentDescription = null, tone = FinanceTone.SUCCESS)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("یادگیری دسته‌بندی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                Text("یادگیری دسته‌بندی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "از تأیید و اصلاح پذیرنده‌ها و مقصدهای انتقال ساخته می‌شود.",
                     style = MaterialTheme.typography.bodySmall,
@@ -901,7 +925,7 @@ private fun SmsLearningRuleCard(rule: LearningRuleEntity, onForget: () -> Unit) 
                 Text(
                     maskSensitiveSms(rule.displayValue.ifBlank { rule.matchValue }),
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -953,7 +977,7 @@ private fun SmsLabEmptyCard(title: String, subtitle: String) {
             FinanceIconTile(Icons.Rounded.Inbox, contentDescription = null, tone = FinanceTone.NEUTRAL)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Black)
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1021,6 +1045,7 @@ private fun FinancePatternEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.94f)
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
@@ -1029,7 +1054,7 @@ private fun FinancePatternEditorSheet(
             Text(
                 if (request.draft.id == null) "ساخت و آزمایش الگو" else "ویرایش و آزمایش الگو",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Bold
             )
             Text(
                 "ذخیره فقط زمانی فعال می‌شود که فرم معتبر باشد و نمونه واردشده با الگو تطبیق داشته باشد.",
@@ -1044,7 +1069,7 @@ private fun FinancePatternEditorSheet(
                     color = FinanceThemeTokens.colors.infoContainer
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("پیشنهاد اولیه از روی نمونه", fontWeight = FontWeight.Black)
+                        Text("پیشنهاد اولیه از روی نمونه", fontWeight = FontWeight.Bold)
                         request.suggestionNotes.forEach { note ->
                             Text("• $note", style = MaterialTheme.typography.bodySmall)
                         }
@@ -1137,7 +1162,7 @@ private fun FinancePatternEditorSheet(
                 FinanceIconTile(Icons.Rounded.Science, contentDescription = null, tone = FinanceTone.INFO)
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("نمونه آزمایش", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                    Text("نمونه آزمایش", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("می‌توانی نمونه پیشنهادی را ویرایش یا یک پیام دیگر جایگزین کنی.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -1209,26 +1234,26 @@ private fun PatternPreviewCard(preview: PatternTestResult?, validationError: Str
             Column(modifier = Modifier.weight(1f)) {
                 when {
                     validationError != null -> {
-                        Text("فرم الگو کامل نیست", fontWeight = FontWeight.Black)
+                        Text("فرم الگو کامل نیست", fontWeight = FontWeight.Bold)
                         Text(validationError, style = MaterialTheme.typography.bodySmall)
                     }
                     preview == null -> {
-                        Text("نمونه‌ای برای آزمایش وارد نشده", fontWeight = FontWeight.Black)
+                        Text("نمونه‌ای برای آزمایش وارد نشده", fontWeight = FontWeight.Bold)
                         Text("برای فعال‌شدن ذخیره، یک پیام واقعی وارد کن و نتیجه تطبیق را ببین.", style = MaterialTheme.typography.bodySmall)
                     }
                     preview is PatternTestResult.Transaction -> {
-                        Text("الگو با نمونه تطبیق دارد", fontWeight = FontWeight.Black)
+                        Text("الگو با نمونه تطبیق دارد", fontWeight = FontWeight.Bold)
                         Text(
                             "${smsPatternActionLabel(preview.parsed.type)} · ${MoneyFormatter.display(preview.parsed.amount, preview.parsed.amountUnit)} · ${preview.parsed.bankName.orEmpty()}",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     preview is PatternTestResult.Ignore -> {
-                        Text("پیام به‌درستی نادیده گرفته می‌شود", fontWeight = FontWeight.Black)
+                        Text("پیام به‌درستی نادیده گرفته می‌شود", fontWeight = FontWeight.Bold)
                         Text("از این نمونه تراکنشی ساخته نخواهد شد.", style = MaterialTheme.typography.bodySmall)
                     }
                     preview is PatternTestResult.NoMatch -> {
-                        Text(patternTestReasonTitle(preview.reason), fontWeight = FontWeight.Black)
+                        Text(patternTestReasonTitle(preview.reason), fontWeight = FontWeight.Bold)
                         preview.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
                 }

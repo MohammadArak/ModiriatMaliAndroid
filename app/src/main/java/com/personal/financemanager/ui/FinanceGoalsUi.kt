@@ -37,8 +37,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.TrendingDown
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1076,7 +1076,7 @@ private fun GoalDetailMetrics(
                 } else {
                     "هنوز ندارد"
                 },
-                icon = Icons.Rounded.TrendingUp,
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1151,7 +1151,7 @@ private fun GoalMovementRow(
     FinanceCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FinanceIconTile(
-                icon = if (deposit) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
+                icon = if (deposit) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
                 contentDescription = null,
                 tone = if (deposit) FinanceTone.SUCCESS else FinanceTone.WARNING
             )
@@ -1381,7 +1381,7 @@ private fun goalTimelinePresentation(progress: GoalProgress): GoalTimelinePresen
     )
     GoalTimelineState.ON_TRACK -> GoalTimelinePresentation(
         if (progress.isOnTrack) "در مسیر" else "نیاز به جبران",
-        if (progress.isOnTrack) Icons.Rounded.TrendingUp else Icons.Rounded.Schedule,
+        if (progress.isOnTrack) Icons.AutoMirrored.Rounded.TrendingUp else Icons.Rounded.Schedule,
         if (progress.isOnTrack) FinanceTone.INFO else FinanceTone.WARNING
     )
     GoalTimelineState.NO_DEADLINE -> GoalTimelinePresentation(
@@ -1430,7 +1430,7 @@ internal fun goalIcon(category: String): ImageVector = when {
     category.contains("خودرو") -> Icons.Rounded.DirectionsCar
     category.contains("خانه") -> Icons.Rounded.Home
     category.contains("سفر") -> Icons.Rounded.Flight
-    category.contains("سرمایه") -> Icons.Rounded.TrendingUp
+    category.contains("سرمایه") -> Icons.AutoMirrored.Rounded.TrendingUp
     category.contains("بدهی") -> Icons.Rounded.CreditCard
     category.contains("آموزش") -> Icons.Rounded.School
     else -> Icons.Rounded.Flag

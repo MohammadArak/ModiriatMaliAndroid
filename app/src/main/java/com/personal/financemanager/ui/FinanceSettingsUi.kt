@@ -190,10 +190,8 @@ internal fun FinanceSettingsScreen(
         return
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
-        item { PrivacySecuritySettingsEntry() }
-        item { DataPortabilitySettingsEntry() }
-        item { FinanceHeader("تنظیمات", "همگام‌سازی، دسترسی‌ها و تنظیمات هوشمند") }
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { FinanceHeader("تنظیمات", "کنترل دسترسی‌ها، پیامک، پشتیبان و همگام‌سازی") }
         item {
             SettingsOverviewCard(
                 hasSmsPermission = hasSmsPermission,
@@ -202,7 +200,23 @@ internal fun FinanceSettingsScreen(
                 lastError = lastError,
                 pendingSync = pendingSync
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
+        }
+        item {
+            FinanceSection(
+                title = "امنیت و داده",
+                subtitle = "حریم خصوصی، پشتیبان رمزگذاری‌شده و خروجی فایل"
+            )
+            PrivacySecuritySettingsEntry()
+            Spacer(Modifier.height(10.dp))
+            DataPortabilitySettingsEntry()
+            Spacer(Modifier.height(18.dp))
+        }
+        item {
+            FinanceSection(
+                title = "پیامک و اتوماسیون",
+                subtitle = "دسترسی‌ها، ورود پیامک‌های قبلی و یادگیری الگوها"
+            )
         }
 
         item {
@@ -508,37 +522,56 @@ private fun SettingsOverviewCard(
     pendingSync: Int
 ) {
     val syncHealthy = lastSyncAt > 0L && lastError == null
-    Card(
+    FinanceCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        borderColor = androidx.compose.ui.graphics.Color.Transparent
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("وضعیت برنامه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingStatusPill(
-                    label = if (hasSmsPermission) "پیامک آماده" else "پیامک غیرفعال",
-                    active = hasSmsPermission,
-                    modifier = Modifier.weight(1f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.primary
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (lastError == null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "وضعیت برنامه",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                SettingStatusPill(
-                    label = if (hasNotificationPermission) "اعلان آماده" else "اعلان غیرفعال",
-                    active = hasNotificationPermission,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    when {
+                        lastError != null -> "همگام‌سازی نیازمند بررسی است"
+                        syncHealthy && pendingSync > 0 -> "${MoneyFormatter.toPersianDigits(pendingSync.toString())} مورد منتظر همگام‌سازی"
+                        syncHealthy -> "همگام‌سازی سالم و آماده است"
+                        else -> "همگام‌سازی هنوز تنظیم نشده"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
                 )
             }
-            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingStatusPill(
-                label = when {
-                    lastError != null -> "همگام‌سازی نیازمند بررسی"
-                    syncHealthy && pendingSync > 0 -> "همگام‌سازی فعال · ${MoneyFormatter.toPersianDigits(pendingSync.toString())} در صف"
-                    syncHealthy -> "همگام‌سازی سالم"
-                    else -> "همگام‌سازی تنظیم نشده"
-                },
-                active = syncHealthy,
-                modifier = Modifier.fillMaxWidth()
+                label = if (hasSmsPermission) "پیامک آماده" else "پیامک غیرفعال",
+                active = hasSmsPermission,
+                modifier = Modifier.weight(1f)
+            )
+            SettingStatusPill(
+                label = if (hasNotificationPermission) "اعلان آماده" else "اعلان غیرفعال",
+                active = hasNotificationPermission,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -569,43 +602,29 @@ private fun FinanceSettingCard(
     content: @Composable () -> Unit
 ) {
     val icon = when {
-        title.contains("سرور") -> Icons.Rounded.CloudDone
+        title.contains("سرور") || title.contains("همگام") -> Icons.Rounded.CloudDone
         title.contains("یادگیری") -> Icons.Rounded.AutoAwesome
         title.contains("الگو") -> Icons.Rounded.Add
         title.contains("پیامک") -> Icons.Rounded.AutoAwesome
         else -> Icons.Rounded.Sync
     }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.elevatedCard),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    FinanceCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(icon = icon, contentDescription = null, tone = FinanceTone.PRIMARY)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            content()
         }
+        Spacer(Modifier.height(14.dp))
+        content()
     }
 }
 

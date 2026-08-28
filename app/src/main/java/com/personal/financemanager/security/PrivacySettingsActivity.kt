@@ -1,227 +1,661 @@
-
 package com.personal.financemanager.security
 
-import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.Switch
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.personal.financemanager.ui.theme.FinanceManagerTheme
+import com.personal.financemanager.ui.theme.FinanceSizes
+import com.personal.financemanager.ui.theme.FinanceSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
-import java.util.concurrent.Executors
 
 class PrivacySettingsActivity : FragmentActivity() {
-    private val executor = Executors.newSingleThreadExecutor()
     private lateinit var preferences: PrivacyPreferences
-    private lateinit var diagnosticsText: TextView
-    private var building = false
-
-    private val enableLock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        preferences.appLockEnabled = result.resultCode == RESULT_OK
-        if (preferences.appLockEnabled) AppSecurityCoordinator.markAuthenticated() else AppSecurityCoordinator.resetAuthentication()
-        rebuild()
-    }
+    private val refreshSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences = PrivacyPreferences.get(this)
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        rebuild()
+        setContent {
+            FinanceManagerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    PrivacySettingsScreen(
+                        onboarding = intent.getBooleanExtra(EXTRA_ONBOARDING, false),
+                        preferences = preferences,
+                        refreshKey = refreshSignal.intValue,
+                        onScreenshotPolicyChanged = ::applyScreenshotPolicy,
+                        onClose = ::finish
+                    )
+                }
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         applyScreenshotPolicy()
         SyncDiagnosticsStore.get(this).refreshWorkManagerState()
-        if (::diagnosticsText.isInitialized) diagnosticsText.postDelayed({ refreshDiagnostics() }, 250)
+        refreshSignal.intValue += 1
     }
 
-    override fun onDestroy() { executor.shutdown(); super.onDestroy() }
-
-    private fun rebuild() {
-        building = true
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(28))
-        }
-        root.addView(title(if (intent.getBooleanExtra(EXTRA_ONBOARDING, false)) "کنترل حریم خصوصی" else "امنیت و حریم خصوصی", 26f))
-        root.addView(body("این تنظیمات روی تمام صفحه‌ها، ورود پیامک و همگام‌سازی اعمال می‌شوند. متن خام پیامک به‌صورت پیش‌فرض به سرور ارسال نمی‌شود."))
-
-        root.addView(section("ورود و نمایش"))
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        val authAvailable = BiometricManager.from(this).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
-        root.addView(toggle("قفل برنامه", "بازکردن برنامه با بیومتریک یا قفل دستگاه", preferences.appLockEnabled, authAvailable) { checked ->
-            if (checked) {
-                enableLock.launch(Intent(this, PrivacyGateActivity::class.java).putExtra(PrivacyGateActivity.EXTRA_ENABLING, true))
-            } else {
-                preferences.appLockEnabled = false
-                AppSecurityCoordinator.resetAuthentication()
-            }
-        })
-        root.addView(toggle("جلوگیری از اسکرین‌شات", "اعمال FLAG_SECURE روی تمام Activityها", preferences.blockScreenshots, true) { checked ->
-            preferences.blockScreenshots = checked
-            applyScreenshotPolicy()
-        })
-        root.addView(toggle("مخفی‌کردن مبلغ‌ها", "حالت پیش‌فرض مبلغ‌ها در داشبورد و گزارش‌ها", preferences.hideAmounts, true) { checked ->
-            preferences.hideAmounts = checked
-        })
-
-        root.addView(section("متن خام پیامک"))
-        root.addView(toggle("ذخیره محلی متن خام", "برای بررسی Parser؛ با خاموش‌کردن، متن‌های قبلی نیز پاک می‌شوند", preferences.storeRawSmsLocally, true) { checked ->
-            if (!checked) confirmDisableRawSms() else preferences.storeRawSmsLocally = true
-        })
-        root.addView(toggle("ارسال نسخه پاک‌سازی‌شده در Sync", "پیش‌فرض خاموش؛ شماره‌ها، مبلغ‌ها و کدها قبل از ارسال ماسک می‌شوند", preferences.syncSanitizedRawSms, preferences.storeRawSmsLocally) { checked ->
-            preferences.syncSanitizedRawSms = checked
-        })
-        root.addView(retentionPicker())
-        root.addView(Button(this).apply {
-            text = "پاک‌سازی فوری تمام متن‌های خام"
-            setOnClickListener { confirmPurge() }
-        }, matchParams(top = 10))
-
-        root.addView(section("وضعیت همگام‌سازی"))
-        diagnosticsText = body("")
-        root.addView(diagnosticsText)
-        root.addView(Button(this).apply {
-            text = "به‌روزرسانی وضعیت Sync"
-            setOnClickListener {
-                SyncDiagnosticsStore.get(this@PrivacySettingsActivity).refreshWorkManagerState()
-                postDelayed({ refreshDiagnostics() }, 300)
-            }
-        }, matchParams(top = 8))
-        root.addView(body("سیاست تعارض: ویرایش محلی که بعد از شروع ارسال تغییر کرده، Pending باقی می‌ماند و در نوبت بعدی دوباره ارسال می‌شود؛ داده محلی بی‌صدا از دست نمی‌رود."))
-
-        root.addView(Button(this).apply {
-            text = if (intent.getBooleanExtra(EXTRA_ONBOARDING, false)) "ادامه به برنامه" else "بستن"
-            setOnClickListener { finish() }
-        }, matchParams(top = 20))
-
-        val scroll = ScrollView(this).apply { addView(root) }
-        setContentView(scroll)
-        building = false
-        refreshDiagnostics()
-        applyScreenshotPolicy()
-    }
-
-    private fun retentionPicker(): View {
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
-        container.addView(title("مدت نگهداری متن خام", 16f))
-        val labels = listOf("اصلاً نگهداری نشود", "۷ روز", "۳۰ روز", "۹۰ روز", "تا پاک‌سازی دستی")
-        val values = listOf(0, 7, 30, 90, -1)
-        val spinner = Spinner(this)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        spinner.setSelection(values.indexOf(preferences.rawSmsRetentionDays).takeIf { it >= 0 } ?: 2)
-        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (building) return
-                preferences.rawSmsRetentionDays = values[position]
-                runCleanup(values[position])
-            }
-        }
-        container.addView(spinner, LinearLayout.LayoutParams(-1, dp(52)))
-        return container
-    }
-
-    private fun confirmDisableRawSms() {
-        AlertDialog.Builder(this)
-            .setTitle("توقف ذخیره متن خام؟")
-            .setMessage("متن‌های خام موجود پاک می‌شوند. اطلاعات استخراج‌شده تراکنش‌ها باقی می‌مانند.")
-            .setPositiveButton("توقف و پاک‌سازی") { _, _ ->
-                preferences.storeRawSmsLocally = false
-                runCleanup(0)
-                rebuild()
-            }
-            .setNegativeButton("انصراف") { _, _ -> rebuild() }
-            .show()
-    }
-
-    private fun confirmPurge() {
-        AlertDialog.Builder(this)
-            .setTitle("پاک‌سازی متن خام")
-            .setMessage("این عملیات قابل بازگردانی نیست؛ تراکنش‌های استخراج‌شده حذف نمی‌شوند.")
-            .setPositiveButton("پاک‌سازی") { _, _ -> runCleanup(0) }
-            .setNegativeButton("انصراف", null)
-            .show()
-    }
-
-    private fun runCleanup(days: Int) {
-        executor.execute {
-            val result = if (days == 0) RawSmsDatabaseCleaner.purgeAll(applicationContext)
-            else RawSmsDatabaseCleaner.applyRetention(applicationContext, days)
-            runOnUiThread {
-                Toast.makeText(this, "${result.clearedRows} رکورد پاک‌سازی شد", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun refreshDiagnostics() {
-        val snapshot = SyncDiagnosticsStore.get(this).snapshot()
-        val state = when (snapshot.state) {
-            "RUNNING" -> "در حال اجرا"
-            "SUCCEEDED" -> "موفق"
-            "RETRY" -> "در انتظار تلاش مجدد"
-            "FAILED" -> "ناموفق"
-            else -> "هنوز اجرا نشده"
-        }
-        val last = if (snapshot.finishedAt > 0) DateFormat.getDateFormat(this).format(Date(snapshot.finishedAt)) + " " + DateFormat.getTimeFormat(this).format(Date(snapshot.finishedAt)) else "—"
-        diagnosticsText.text = buildString {
-            append("آخرین وضعیت: $state\n")
-            append("آخرین پایان: $last\n")
-            append("مدت اجرا: ${snapshot.durationMillis / 1000} ثانیه\n")
-            append("در صف: ${snapshot.queuedCount} | در حال اجرا: ${snapshot.runningCount} | ناموفق: ${snapshot.failedCount}\n")
-            append("تلاش مجدد: ${snapshot.retryCount} | تعارض محافظت‌شده: ${snapshot.conflictCount}")
-            if (snapshot.lastDetail.isNotBlank()) append("\nجزئیات: ${snapshot.lastDetail}")
-        }
-    }
-
-    private fun toggle(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            val text = LinearLayout(this@PrivacySettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(title(title, 16f))
-                addView(body(subtitle))
-            }
-            addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(Switch(this@PrivacySettingsActivity).apply {
-                isChecked = checked
-                isEnabled = enabled
-                setOnCheckedChangeListener { _, value -> if (!building) onChange(value) }
-            })
-        }
-
-    private fun section(value: String): TextView = title(value, 20f).apply { setPadding(0, dp(22), 0, dp(6)) }
-    private fun title(value: String, size: Float): TextView = TextView(this).apply {
-        text = value; textSize = size; setTextColor(textColor()); gravity = Gravity.START
-    }
-    private fun body(value: String): TextView = TextView(this).apply {
-        text = value; textSize = 14f; setTextColor(secondaryTextColor()); gravity = Gravity.START; setLineSpacing(0f, 1.2f)
-    }
-    private fun matchParams(top: Int = 0) = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(top) }
     private fun applyScreenshotPolicy() {
-        if (preferences.blockScreenshots) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (preferences.blockScreenshots) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
-    private fun textColor(): Int = if (isNight()) Color.WHITE else Color.rgb(28, 28, 30)
-    private fun secondaryTextColor(): Int = if (isNight()) Color.LTGRAY else Color.DKGRAY
-    private fun isNight(): Boolean = (resources.configuration.uiMode and 0x30) == 0x20
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    companion object { const val EXTRA_ONBOARDING = "privacy_onboarding" }
+    companion object {
+        const val EXTRA_ONBOARDING = "privacy_onboarding"
+    }
 }
+
+private data class PrivacyUiState(
+    val appLockEnabled: Boolean,
+    val blockScreenshots: Boolean,
+    val hideAmounts: Boolean,
+    val storeRawSmsLocally: Boolean,
+    val syncSanitizedRawSms: Boolean,
+    val rawSmsRetentionDays: Int
+)
+
+@Composable
+private fun PrivacySettingsScreen(
+    onboarding: Boolean,
+    preferences: PrivacyPreferences,
+    refreshKey: Int,
+    onScreenshotPolicyChanged: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember(refreshKey) {
+        mutableStateOf(preferences.snapshotUiState())
+    }
+    var retentionExpanded by remember { mutableStateOf(false) }
+    var showDisableRawDialog by remember { mutableStateOf(false) }
+    var showPurgeDialog by remember { mutableStateOf(false) }
+    var cleaning by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        state = preferences.snapshotUiState()
+    }
+
+    fun runCleanup(days: Int) {
+        if (cleaning) return
+        scope.launch {
+            cleaning = true
+            val result = withContext(Dispatchers.IO) {
+                if (days == 0) RawSmsDatabaseCleaner.purgeAll(context.applicationContext)
+                else RawSmsDatabaseCleaner.applyRetention(context.applicationContext, days)
+            }
+            cleaning = false
+            Toast.makeText(
+                context,
+                "${result.clearedRows} رکورد پاک‌سازی شد",
+                Toast.LENGTH_LONG
+            ).show()
+            refresh()
+        }
+    }
+
+    val gateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        preferences.appLockEnabled = result.resultCode == android.app.Activity.RESULT_OK
+        if (preferences.appLockEnabled) {
+            AppSecurityCoordinator.markAuthenticated()
+        } else {
+            AppSecurityCoordinator.resetAuthentication()
+        }
+        refresh()
+    }
+
+    val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    val authAvailable = remember(refreshKey) {
+        BiometricManager.from(context).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+    var diagnostics by remember(refreshKey) { mutableStateOf(SyncDiagnosticsStore.get(context).snapshot()) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = FinanceSizes.maxFormWidth),
+            contentPadding = PaddingValues(
+                start = FinanceSpacing.md,
+                end = FinanceSpacing.md,
+                top = FinanceSpacing.sm,
+                bottom = FinanceSpacing.xxl
+            ),
+            verticalArrangement = Arrangement.spacedBy(FinanceSpacing.md)
+        ) {
+            item {
+                PrivacyTopBar(
+                    title = if (onboarding) "کنترل حریم خصوصی" else "امنیت و حریم خصوصی",
+                    subtitle = "داده مالی حساس است؛ انتخاب کن چه چیزی نمایش، ذخیره یا همگام شود.",
+                    onBack = onClose
+                )
+            }
+            item {
+                PrivacyHeroCard(
+                    appLockEnabled = state.appLockEnabled,
+                    screenshotsBlocked = state.blockScreenshots,
+                    rawSmsStored = state.storeRawSmsLocally
+                )
+            }
+            item {
+                PrivacySectionCard(
+                    title = "ورود و نمایش",
+                    subtitle = "کنترل دسترسی به خود برنامه و اطلاعات روی صفحه",
+                    icon = Icons.Rounded.Shield
+                ) {
+                    PrivacySwitchRow(
+                        title = "قفل برنامه",
+                        subtitle = if (authAvailable) {
+                            "ورود با اثر انگشت، چهره یا قفل دستگاه"
+                        } else {
+                            "ابتدا قفل صفحه یا بیومتریک دستگاه را فعال کن"
+                        },
+                        icon = Icons.Rounded.Fingerprint,
+                        checked = state.appLockEnabled,
+                        enabled = authAvailable,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                gateLauncher.launch(
+                                    Intent(context, PrivacyGateActivity::class.java)
+                                        .putExtra(PrivacyGateActivity.EXTRA_ENABLING, true)
+                                )
+                            } else {
+                                preferences.appLockEnabled = false
+                                AppSecurityCoordinator.resetAuthentication()
+                                refresh()
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PrivacySwitchRow(
+                        title = "جلوگیری از اسکرین‌شات",
+                        subtitle = "محتوای مالی در Screenshot و Recent Apps پنهان می‌شود",
+                        icon = Icons.Rounded.Screenshot,
+                        checked = state.blockScreenshots,
+                        onCheckedChange = {
+                            preferences.blockScreenshots = it
+                            onScreenshotPolicyChanged()
+                            refresh()
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PrivacySwitchRow(
+                        title = "مخفی‌کردن مبلغ‌ها",
+                        subtitle = "انتخاب پیش‌فرض برای داشبورد، گزارش‌ها و تراکنش‌ها",
+                        icon = Icons.Rounded.VisibilityOff,
+                        checked = state.hideAmounts,
+                        onCheckedChange = {
+                            preferences.hideAmounts = it
+                            refresh()
+                        }
+                    )
+                }
+            }
+            item {
+                PrivacySectionCard(
+                    title = "پیامک بانکی",
+                    subtitle = "مدیریت متن خام بدون حذف اطلاعات استخراج‌شده",
+                    icon = Icons.Rounded.Sms
+                ) {
+                    PrivacySwitchRow(
+                        title = "ذخیره محلی متن خام",
+                        subtitle = "برای عیب‌یابی Parser؛ خاموش‌کردن آن متن‌های قبلی را هم پاک می‌کند",
+                        icon = Icons.Rounded.Sms,
+                        checked = state.storeRawSmsLocally,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                preferences.storeRawSmsLocally = true
+                                refresh()
+                            } else {
+                                showDisableRawDialog = true
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PrivacySwitchRow(
+                        title = "Sync نسخه پاک‌سازی‌شده",
+                        subtitle = "شماره‌ها، مبلغ‌ها و کدهای حساس قبل از ارسال ماسک می‌شوند",
+                        icon = Icons.Rounded.CloudSync,
+                        checked = state.syncSanitizedRawSms,
+                        enabled = state.storeRawSmsLocally,
+                        onCheckedChange = {
+                            preferences.syncSanitizedRawSms = it
+                            refresh()
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(modifier = Modifier.padding(vertical = FinanceSpacing.sm)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(FinanceSpacing.sm))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("مدت نگهداری متن خام", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    retentionLabel(state.rawSmsRetentionDays),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Box {
+                                OutlinedButton(
+                                    enabled = state.storeRawSmsLocally,
+                                    onClick = { retentionExpanded = true }
+                                ) {
+                                    Text("تغییر")
+                                }
+                                DropdownMenu(
+                                    expanded = retentionExpanded,
+                                    onDismissRequest = { retentionExpanded = false }
+                                ) {
+                                    retentionOptions().forEach { (label, days) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                retentionExpanded = false
+                                                preferences.rawSmsRetentionDays = days
+                                                refresh()
+                                                runCleanup(days)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FilledTonalButton(
+                        enabled = !cleaning,
+                        onClick = { showPurgeDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
+                        Spacer(Modifier.width(FinanceSpacing.xs))
+                        Text(if (cleaning) "در حال پاک‌سازی…" else "پاک‌سازی فوری متن‌های خام")
+                    }
+                }
+            }
+            item {
+                PrivacySectionCard(
+                    title = "وضعیت همگام‌سازی",
+                    subtitle = "وضعیت Worker و تعارض‌های محافظت‌شده",
+                    icon = Icons.Rounded.CloudSync
+                ) {
+                    SyncDiagnosticsContent(diagnostics)
+                    Spacer(Modifier.height(FinanceSpacing.sm))
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                SyncDiagnosticsStore.get(context).refreshWorkManagerState()
+                                delay(350)
+                                diagnostics = SyncDiagnosticsStore.get(context).snapshot()
+                                refresh()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(FinanceSpacing.xs))
+                        Text("به‌روزرسانی وضعیت")
+                    }
+                }
+            }
+            item {
+                Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (onboarding) "ادامه به برنامه" else "بستن")
+                }
+            }
+        }
+    }
+
+    if (showDisableRawDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableRawDialog = false },
+            title = { Text("ذخیره متن خام متوقف شود؟") },
+            text = {
+                Text("متن‌های خام موجود پاک می‌شوند؛ مبلغ، بانک، تاریخ و دسته‌بندی تراکنش‌ها باقی می‌مانند.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDisableRawDialog = false
+                        preferences.storeRawSmsLocally = false
+                        refresh()
+                        runCleanup(0)
+                    }
+                ) { Text("توقف و پاک‌سازی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisableRawDialog = false }) { Text("انصراف") }
+            }
+        )
+    }
+
+    if (showPurgeDialog) {
+        AlertDialog(
+            onDismissRequest = { showPurgeDialog = false },
+            title = { Text("پاک‌سازی متن خام") },
+            text = { Text("این عملیات قابل بازگردانی نیست؛ تراکنش‌های استخراج‌شده حذف نمی‌شوند.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPurgeDialog = false
+                        runCleanup(0)
+                    }
+                ) { Text("پاک‌سازی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPurgeDialog = false }) { Text("انصراف") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PrivacyTopBar(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = FinanceSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "بازگشت")
+        }
+        Spacer(Modifier.width(FinanceSpacing.xs))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyHeroCard(
+    appLockEnabled: Boolean,
+    screenshotsBlocked: Boolean,
+    rawSmsStored: Boolean
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer
+    ) {
+        Column(modifier = Modifier.padding(FinanceSpacing.lg)) {
+            Icon(
+                Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp)
+            )
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Text("مرکز کنترل داده‌های حساس", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(FinanceSpacing.xs))
+            Text(
+                buildString {
+                    append(if (appLockEnabled) "قفل برنامه فعال" else "قفل برنامه خاموش")
+                    append(" · ")
+                    append(if (screenshotsBlocked) "ثبت تصویر مسدود" else "ثبت تصویر مجاز")
+                    append(" · ")
+                    append(if (rawSmsStored) "متن خام محلی" else "بدون متن خام")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacySectionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(FinanceSpacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.width(FinanceSpacing.sm))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PrivacySwitchRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = FinanceSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(FinanceSpacing.sm))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(FinanceSpacing.sm))
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+private fun SyncDiagnosticsContent(snapshot: SyncDiagnosticsStore.Snapshot) {
+    val context = LocalContext.current
+    val state = when (snapshot.state) {
+        "RUNNING" -> "در حال اجرا"
+        "SUCCEEDED" -> "موفق"
+        "RETRY" -> "در انتظار تلاش مجدد"
+        "FAILED" -> "ناموفق"
+        else -> "هنوز اجرا نشده"
+    }
+    val last = if (snapshot.finishedAt > 0L) {
+        DateFormat.getDateFormat(context).format(Date(snapshot.finishedAt)) + " · " +
+            DateFormat.getTimeFormat(context).format(Date(snapshot.finishedAt))
+    } else {
+        "—"
+    }
+    val rows = listOf(
+        "آخرین وضعیت" to state,
+        "آخرین پایان" to last,
+        "مدت اجرا" to "${snapshot.durationMillis / 1000} ثانیه",
+        "در صف" to snapshot.queuedCount.toString(),
+        "در حال اجرا" to snapshot.runningCount.toString(),
+        "ناموفق" to snapshot.failedCount.toString(),
+        "تلاش مجدد" to snapshot.retryCount.toString(),
+        "تعارض محافظت‌شده" to snapshot.conflictCount.toString()
+    )
+    rows.forEachIndexed { index, (label, value) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(value, style = MaterialTheme.typography.labelLarge)
+        }
+        if (index != rows.lastIndex) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        }
+    }
+    if (snapshot.lastDetail.isNotBlank()) {
+        Spacer(Modifier.height(FinanceSpacing.xs))
+        Text(
+            "جزئیات: ${snapshot.lastDetail}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun PrivacyPreferences.snapshotUiState() = PrivacyUiState(
+    appLockEnabled = appLockEnabled,
+    blockScreenshots = blockScreenshots,
+    hideAmounts = hideAmounts,
+    storeRawSmsLocally = storeRawSmsLocally,
+    syncSanitizedRawSms = syncSanitizedRawSms,
+    rawSmsRetentionDays = rawSmsRetentionDays
+)
+
+private fun retentionOptions(): List<Pair<String, Int>> = listOf(
+    "اصلاً نگهداری نشود" to 0,
+    "۷ روز" to 7,
+    "۳۰ روز" to 30,
+    "۹۰ روز" to 90,
+    "تا پاک‌سازی دستی" to -1
+)
+
+private fun retentionLabel(days: Int): String = retentionOptions()
+    .firstOrNull { it.second == days }
+    ?.first
+    ?: "$days روز"

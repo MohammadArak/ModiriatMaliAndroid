@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,10 +32,10 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -596,26 +597,54 @@ private fun WealthSectionSelector(
     goalPortfolio: GoalPortfolio,
     onSelected: (WealthScreenSection) -> Unit
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = FinanceSpacing.pageHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
-        items(WealthScreenSection.entries) { section ->
-            val count = when (section) {
-                WealthScreenSection.OVERVIEW -> null
-                WealthScreenSection.ITEMS -> wealthItems.count { it.deletedAt == null }
-                WealthScreenSection.GOALS -> goalPortfolio.goals.size
-            }
-            FilterChip(
-                selected = selected == section,
-                onClick = { onSelected(section) },
-                label = {
-                    Text(
-                        if (count == null) section.label
-                        else "${section.label} ${MoneyFormatter.toPersianDigits(count.toString())}"
-                    )
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            WealthScreenSection.entries.forEach { section ->
+                val count = when (section) {
+                    WealthScreenSection.OVERVIEW -> null
+                    WealthScreenSection.ITEMS -> wealthItems.count { it.deletedAt == null }
+                    WealthScreenSection.GOALS -> goalPortfolio.goals.size
                 }
-            )
+                val active = selected == section
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelected(section) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
+                    tonalElevation = if (active) 1.dp else 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            section.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (count != null) {
+                            Text(
+                                MoneyFormatter.toPersianDigits(count.toString()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -707,7 +736,7 @@ private fun WealthHealthCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             FinanceIconTile(
                 icon = when (level) {
-                    WealthHealthLevel.HEALTHY -> Icons.Rounded.TrendingUp
+                    WealthHealthLevel.HEALTHY -> Icons.AutoMirrored.Rounded.TrendingUp
                     WealthHealthLevel.WATCH -> Icons.Rounded.Info
                     WealthHealthLevel.HIGH_RISK -> Icons.Rounded.WarningAmber
                 },
@@ -1073,7 +1102,7 @@ private fun WealthItemSummary(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FinanceIconTile(
-                icon = Icons.Rounded.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 contentDescription = null,
                 tone = FinanceTone.PRIMARY
             )

@@ -1,8 +1,14 @@
 package com.personal.financemanager.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.CircleShape
@@ -10,13 +16,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -38,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.security.rememberPersistentAmountVisibility
+import com.personal.financemanager.ui.theme.FinanceSizes
 import kotlinx.coroutines.launch
 
 private enum class AppTab(val title: String) {
@@ -78,7 +88,7 @@ private fun FinanceManagerContent(
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
     var importSmsRequested by rememberSaveable { mutableStateOf(false) }
-    var amountsVisible by rememberSaveable { mutableStateOf(true) }
+    var amountsVisible by rememberPersistentAmountVisibility()
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -155,158 +165,186 @@ private fun FinanceManagerContent(
         onTransactionRequestHandled()
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            if (selected == null && tab != AppTab.WEALTH) {
-                SnackbarHost(hostState = snackbarHostState)
-            }
-        },
-        bottomBar = {
-            FinanceBottomBar(
-                current = tab,
-                pendingCount = pending.size,
-                onSelect = {
-                    tab = it
-                    if (it == AppTab.TRANSACTIONS) reviewOnly = false
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 840.dp
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                if (selected == null && tab != AppTab.WEALTH) {
+                    SnackbarHost(hostState = snackbarHostState)
                 }
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
-            when (tab) {
-                AppTab.HOME -> FinanceHomeScreen(
-                    snapshot = snapshot,
-                    transactions = transactions,
-                    pendingCount = pending.size,
-                    onReview = {
-                        reviewOnly = pending.isNotEmpty()
-                        tab = AppTab.TRANSACTIONS
-                    },
-                    onImportSms = {
-                        importSmsRequested = true
-                        tab = AppTab.SETTINGS
-                    },
-                    onOpenWealth = { tab = AppTab.WEALTH },
-                    onOpenAnalytics = { tab = AppTab.ANALYTICS },
-                    onOpenTransactions = {
-                        reviewOnly = false
-                        tab = AppTab.TRANSACTIONS
-                    },
-                    onOpenTransaction = { transaction ->
-                        reviewOnly = transaction.status == "PENDING"
-                        tab = AppTab.TRANSACTIONS
-                        selected = transaction
-                    },
-                    goalPortfolio = goalPortfolio,
-                    syncConfigured = serverState.configured,
-                    lastSyncAt = serverState.lastSyncAt,
-                    syncError = serverState.lastError,
-                    pendingSyncCount = pendingSync,
-                    onOpenSettings = { tab = AppTab.SETTINGS },
-                    amountsVisible = amountsVisible,
-                    onAmountsVisibilityChange = { amountsVisible = it }
-                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    FinanceBottomBar(
+                        current = tab,
+                        pendingCount = pending.size,
+                        onSelect = {
+                            tab = it
+                            if (it == AppTab.TRANSACTIONS) reviewOnly = false
+                        }
+                    )
+                }
+            }
+        ) { padding ->
+            Row(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+            ) {
+                if (useRail) {
+                    FinanceNavigationRail(
+                        current = tab,
+                        pendingCount = pending.size,
+                        onSelect = {
+                            tab = it
+                            if (it == AppTab.TRANSACTIONS) reviewOnly = false
+                        }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = FinanceSizes.maxContentWidth)
+                    ) {
+                        when (tab) {
+                            AppTab.HOME -> FinanceHomeScreen(
+                                snapshot = snapshot,
+                                transactions = transactions,
+                                pendingCount = pending.size,
+                                onReview = {
+                                    reviewOnly = pending.isNotEmpty()
+                                    tab = AppTab.TRANSACTIONS
+                                },
+                                onImportSms = {
+                                    importSmsRequested = true
+                                    tab = AppTab.SETTINGS
+                                },
+                                onOpenWealth = { tab = AppTab.WEALTH },
+                                onOpenAnalytics = { tab = AppTab.ANALYTICS },
+                                onOpenTransactions = {
+                                    reviewOnly = false
+                                    tab = AppTab.TRANSACTIONS
+                                },
+                                onOpenTransaction = { transaction ->
+                                    reviewOnly = transaction.status == "PENDING"
+                                    tab = AppTab.TRANSACTIONS
+                                    selected = transaction
+                                },
+                                goalPortfolio = goalPortfolio,
+                                syncConfigured = serverState.configured,
+                                lastSyncAt = serverState.lastSyncAt,
+                                syncError = serverState.lastError,
+                                pendingSyncCount = pendingSync,
+                                onOpenSettings = { tab = AppTab.SETTINGS },
+                                amountsVisible = amountsVisible,
+                                onAmountsVisibilityChange = { amountsVisible = it }
+                            )
 
-                AppTab.WEALTH -> FinanceWealthScreen(
-                    snapshot = snapshot,
-                    wealthItems = wealthItems,
-                    goalPortfolio = goalPortfolio,
-                    goalMovements = goalMovements,
-                    amountsVisible = amountsVisible,
-                    onAmountsVisibilityChange = { amountsVisible = it },
-                    snackbarHostState = snackbarHostState,
-                    onSaveItem = { id, kind, title, category, amount, note, include, done ->
-                        vm.saveWealthItem(
-                            id = id,
-                            kind = kind,
-                            title = title,
-                            category = category,
-                            amountToman = amount,
-                            note = note,
-                            includeInNetWorth = include,
-                            onComplete = done
-                        )
-                    },
-                    onDeleteItem = { item, done -> vm.deleteWealthItem(item, done) },
-                    onRestoreItem = vm::restoreWealthItem,
-                    onSaveGoal = { id, title, category, target, targetDate, priority, done ->
-                        vm.saveGoal(
-                            id = id,
-                            title = title,
-                            category = category,
-                            targetAmountToman = target,
-                            targetDateAt = targetDate,
-                            priority = priority,
-                            onComplete = done
-                        )
-                    },
-                    onDeleteGoal = { goal, done -> vm.deleteGoal(goal, done) },
-                    onRestoreDeletedGoal = vm::restoreDeletedGoal,
-                    onRestoreGoalSnapshot = vm::restoreGoalSnapshot,
-                    onSetGoalStatus = { goal, status, done ->
-                        vm.setGoalStatus(goal, status, done)
-                    },
-                    onGoalMovement = { goalId, amount, note, done ->
-                        vm.addGoalMovement(goalId, amount, note, done)
-                    },
-                    onDeleteGoalMovement = { movement, done ->
-                        vm.deleteGoalMovement(movement, done)
-                    },
-                    onRestoreGoalMovement = vm::restoreGoalMovement
-                )
+                            AppTab.WEALTH -> FinanceWealthScreen(
+                                snapshot = snapshot,
+                                wealthItems = wealthItems,
+                                goalPortfolio = goalPortfolio,
+                                goalMovements = goalMovements,
+                                amountsVisible = amountsVisible,
+                                onAmountsVisibilityChange = { amountsVisible = it },
+                                snackbarHostState = snackbarHostState,
+                                onSaveItem = { id, kind, title, category, amount, note, include, done ->
+                                    vm.saveWealthItem(
+                                        id = id,
+                                        kind = kind,
+                                        title = title,
+                                        category = category,
+                                        amountToman = amount,
+                                        note = note,
+                                        includeInNetWorth = include,
+                                        onComplete = done
+                                    )
+                                },
+                                onDeleteItem = { item, done -> vm.deleteWealthItem(item, done) },
+                                onRestoreItem = vm::restoreWealthItem,
+                                onSaveGoal = { id, title, category, target, targetDate, priority, done ->
+                                    vm.saveGoal(
+                                        id = id,
+                                        title = title,
+                                        category = category,
+                                        targetAmountToman = target,
+                                        targetDateAt = targetDate,
+                                        priority = priority,
+                                        onComplete = done
+                                    )
+                                },
+                                onDeleteGoal = { goal, done -> vm.deleteGoal(goal, done) },
+                                onRestoreDeletedGoal = vm::restoreDeletedGoal,
+                                onRestoreGoalSnapshot = vm::restoreGoalSnapshot,
+                                onSetGoalStatus = { goal, status, done ->
+                                    vm.setGoalStatus(goal, status, done)
+                                },
+                                onGoalMovement = { goalId, amount, note, done ->
+                                    vm.addGoalMovement(goalId, amount, note, done)
+                                },
+                                onDeleteGoalMovement = { movement, done ->
+                                    vm.deleteGoalMovement(movement, done)
+                                },
+                                onRestoreGoalMovement = vm::restoreGoalMovement
+                            )
 
-                AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
-                    rows = transactions,
-                    reviewOnly = reviewOnly,
-                    onReviewModeChange = { reviewOnly = it },
-                    amountsVisible = amountsVisible,
-                    onAmountsVisibilityChange = { amountsVisible = it },
-                    onClick = { selected = it },
-                    onQuickConfirm = ::quickConfirmWithUndo,
-                    onDelete = { transaction -> deleteWithUndo(transaction) }
-                )
+                            AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
+                                rows = transactions,
+                                reviewOnly = reviewOnly,
+                                onReviewModeChange = { reviewOnly = it },
+                                amountsVisible = amountsVisible,
+                                onAmountsVisibilityChange = { amountsVisible = it },
+                                onClick = { selected = it },
+                                onQuickConfirm = ::quickConfirmWithUndo,
+                                onDelete = { transaction -> deleteWithUndo(transaction) }
+                            )
 
-                AppTab.ANALYTICS -> FinanceAnalyticsScreen(
-                    snapshot = snapshot,
-                    transactions = transactions,
-                    budgets = budgets,
-                    amountsVisible = amountsVisible,
-                    onAmountsVisibilityChange = { amountsVisible = it },
-                    snackbarHostState = snackbarHostState,
-                    onOpenTransaction = { transaction ->
-                        reviewOnly = transaction.status == "PENDING"
-                        selected = transaction
-                    },
-                    onSetBudget = { category, limit, done ->
-                        vm.setBudget(category, limit, done)
-                    },
-                    onToggleBudget = { category, enabled, done ->
-                        vm.toggleBudget(category, enabled, done)
-                    },
-                    onDeleteBudget = { budget, done ->
-                        vm.deleteBudget(budget, done)
-                    },
-                    onRestoreBudget = vm::restoreBudget
-                )
+                            AppTab.ANALYTICS -> FinanceAnalyticsScreen(
+                                snapshot = snapshot,
+                                transactions = transactions,
+                                budgets = budgets,
+                                amountsVisible = amountsVisible,
+                                onAmountsVisibilityChange = { amountsVisible = it },
+                                snackbarHostState = snackbarHostState,
+                                onOpenTransaction = { transaction ->
+                                    reviewOnly = transaction.status == "PENDING"
+                                    selected = transaction
+                                },
+                                onSetBudget = { category, limit, done ->
+                                    vm.setBudget(category, limit, done)
+                                },
+                                onToggleBudget = { category, enabled, done ->
+                                    vm.toggleBudget(category, enabled, done)
+                                },
+                                onDeleteBudget = { budget, done ->
+                                    vm.deleteBudget(budget, done)
+                                },
+                                onRestoreBudget = vm::restoreBudget
+                            )
 
-                AppTab.SETTINGS -> FinanceSettingsScreen(
-                    vm = vm,
-                    patterns = patterns,
-                    learningRules = learningRules,
-                    initialUrl = serverState.baseUrl,
-                    hasSavedKey = serverState.hasApiKey,
-                    lastSyncAt = serverState.lastSyncAt,
-                    lastError = serverState.lastError,
-                    pendingSync = pendingSync,
-                    importRequested = importSmsRequested,
-                    onImportRequestHandled = { importSmsRequested = false }
-                )
+                            AppTab.SETTINGS -> FinanceSettingsScreen(
+                                vm = vm,
+                                patterns = patterns,
+                                learningRules = learningRules,
+                                initialUrl = serverState.baseUrl,
+                                hasSavedKey = serverState.hasApiKey,
+                                lastSyncAt = serverState.lastSyncAt,
+                                lastError = serverState.lastError,
+                                pendingSync = pendingSync,
+                                importRequested = importSmsRequested,
+                                onImportRequestHandled = { importSmsRequested = false }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -364,6 +402,63 @@ private fun FinanceManagerContent(
 }
 
 @Composable
+private fun FinanceNavigationRail(
+    current: AppTab,
+    pendingCount: Int,
+    onSelect: (AppTab) -> Unit
+) {
+    NavigationRail(
+        modifier = Modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        AppTab.entries.forEach { item ->
+            NavigationRailItem(
+                selected = current == item,
+                onClick = { onSelect(item) },
+                icon = {
+                    NavigationIcon(item = item, pendingCount = pendingCount)
+                },
+                label = { Text(item.title, style = MaterialTheme.typography.labelMedium) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavigationIcon(item: AppTab, pendingCount: Int) {
+    Box {
+        val icon = when (item) {
+            AppTab.HOME -> Icons.Rounded.Home
+            AppTab.WEALTH -> Icons.Rounded.AccountBalanceWallet
+            AppTab.TRANSACTIONS -> Icons.AutoMirrored.Rounded.ReceiptLong
+            AppTab.ANALYTICS -> Icons.Rounded.BarChart
+            AppTab.SETTINGS -> Icons.Rounded.Settings
+        }
+        Icon(icon, contentDescription = item.title)
+        if (item == AppTab.TRANSACTIONS && pendingCount > 0) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .size(17.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.error
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        MoneyFormatter.toPersianDigits(pendingCount.coerceAtMost(9).toString()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onError
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FinanceBottomBar(
     current: AppTab,
     pendingCount: Int,
@@ -371,8 +466,8 @@ private fun FinanceBottomBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp
+        tonalElevation = 2.dp,
+        shadowElevation = 0.dp
     ) {
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -382,37 +477,7 @@ private fun FinanceBottomBar(
                 NavigationBarItem(
                     selected = current == item,
                     onClick = { onSelect(item) },
-                    icon = {
-                        Box {
-                            val icon = when (item) {
-                                AppTab.HOME -> Icons.Rounded.Home
-                                AppTab.WEALTH -> Icons.Rounded.AccountBalanceWallet
-                                AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
-                                AppTab.ANALYTICS -> Icons.Rounded.BarChart
-                                AppTab.SETTINGS -> Icons.Rounded.Settings
-                            }
-                            Icon(icon, contentDescription = item.title)
-                            if (item == AppTab.TRANSACTIONS && pendingCount > 0) {
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .size(17.dp),
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.error
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            MoneyFormatter.toPersianDigits(
-                                                pendingCount.coerceAtMost(9).toString()
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onError
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    icon = { NavigationIcon(item = item, pendingCount = pendingCount) },
                     label = { Text(item.title, style = MaterialTheme.typography.labelSmall) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,

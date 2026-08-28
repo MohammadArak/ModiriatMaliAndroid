@@ -1,9 +1,14 @@
-# ModiriatMali 1.9.0
+# ModiriatMali 1.10.0
 
-نسخه 1.9.0 مرحله آماده‌سازی Release را کامل می‌کند.
+نسخه 1.10.0 علاوه بر آماده‌سازی Release، بازطراحی سراسری Material 3 و اصلاح تجربه Review تراکنش و حریم خصوصی را ارائه می‌کند.
 
 ## مهم‌ترین تغییرات
 
+- بازطراحی سراسری Material 3 با Design System یکپارچه، رنگ‌های semantic، spacing و shape مشترک
+- ناوبری Adaptive با NavigationBar در موبایل و NavigationRail در نمایشگرهای بزرگ
+- اصلاح اسکرول صفحه تراکنش و Review با LazyColumn واحد و Bottom Sheet تقریباً تمام‌قد
+- بازنویسی Security & Privacy و Privacy Gate با Compose و عرض Responsive
+- بازطراحی Home، Settings، Reports، Wealth و SMS Lab برای سلسله‌مراتب و خوانایی بهتر
 - Backup کامل داده‌های مالی با AES-256-GCM و Password کاربر
 - Restore اتمیک و محافظت در برابر Backup خراب/رمز اشتباه
 - حذف متن خام SMS و API Key از Backup
@@ -22,9 +27,9 @@
 در اجرای `Android CI & Release` با `build_mode=release`:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
-ModiriatMali-v1.9.0.aab
-ModiriatMaliAndroid-v1.9.0-source.zip
+ModiriatMali-v1.10.0-release.apk
+ModiriatMali-v1.10.0.aab
+ModiriatMaliAndroid-v1.10.0-source.zip
 SHA256SUMS.txt
 ```
 
