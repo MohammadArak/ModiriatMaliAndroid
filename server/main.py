@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from secrets import compare_digest
+from security_hardening import install_security_hardening
 import os
 import secrets
 import sqlite3
@@ -23,6 +25,9 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Modiriat Mali Sync API", version="1.3.0")
+
+install_security_hardening(app)
+
 
 
 @contextmanager
@@ -157,9 +162,9 @@ def require_admin_key(x_admin_api_key: Annotated[str | None, Header()] = None) -
 class TransactionIn(BaseModel):
     id: str
     dedupe_key: str | None = None
-    type: Literal["EXPENSE", "INCOME", "TRANSFER"] | str
+    type: Literal["EXPENSE", "INCOME", "TRANSFER"]
     amount: int = Field(ge=0)
-    amount_unit: Literal["RIAL", "TOMAN", "UNKNOWN"] | str
+    amount_unit: Literal["RIAL", "TOMAN", "UNKNOWN"]
     balance_after: int | None = None
     balance_unit: str | None = None
     bank_name: str | None = None
@@ -214,7 +219,7 @@ class BudgetIn(BaseModel):
 
 class WealthItemIn(BaseModel):
     id: str
-    kind: Literal["ASSET", "LIABILITY", "RECEIVABLE"] | str
+    kind: Literal["ASSET", "LIABILITY", "RECEIVABLE"]
     title: str
     category: str
     amount_toman: int = Field(gt=0)

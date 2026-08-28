@@ -1,5 +1,69 @@
 # Changelog
 
+## 1.9.0 — release readiness, encrypted backup and migration gates
+- Added password-protected AES-256-GCM backups with PBKDF2-HMAC-SHA256 key derivation and atomic restore.
+- Excluded raw SMS text and server API keys from user backups; restored transactions are queued for safe re-sync.
+- Added UTF-8 CSV transaction export through Android Storage Access Framework without broad storage permissions.
+- Added an Android instrumentation test that creates a real database v1 and validates the full migration chain through v8.
+- Added a dedicated CI emulator job for database migration testing and uploaded generated Room schema snapshots as artifacts.
+- Signed Release now requires a committed Room v8 schema and verifies that compilation does not change it.
+- Updated GitHub Actions release gates, artifact naming and v1.9.0 release documentation.
+- Fixed server sanitization so downstream FastAPI/Pydantic handlers receive the sanitized request body, and aligned pagination smoke tests with the 500-item security batch limit.
+- Enabled Gradle build caching/parallel execution and increased CI/local Gradle heap for the larger Compose project.
+
+## 1.7.0 — reviewed UI/UX, SMS diagnostics and learning
+- Added a dedicated SMS diagnostics and learning center with Inbox quality metrics, masked samples, outcome filters and actionable rejection reasons.
+- Replaced silent parser `null` results with a shared inspection model used by live ingest, history import, diagnostics and pattern testing.
+- Added pattern drafts generated from real SMS samples, editable test sender/body, detailed mismatch reasons and save gating until a real sample passes.
+- Prevented custom transaction patterns from overriding OTP and non-transactional bank-message safety classifications.
+- Added rich import counters for duplicates, context messages, ignored/security messages, unknown financial candidates and rejection reasons.
+- Added edit/restore flows for SMS patterns and learning rules with Snackbar Undo while preserving existing transaction history.
+- Kept diagnostic SMS samples in transient screen state only, masked sensitive numbers by default and required explicit action to reveal full text.
+- Extended default masking to grouped Persian/English amounts and reduced false-positive financial reports for personal-card and similar non-banking notices.
+- Added JVM coverage for diagnostic reasons, secure OTP precedence, generated pattern drafts, filtering and sensitive-number masking.
+- Rebuilt Reports into focused Overview, Budgets and Smart-analysis workspaces while preserving one shared privacy state across the app.
+- Added exact Persian-month current/previous comparisons, same-elapsed-day spending pace, savings-rate deltas and a six-month income/expense trend.
+- Added category drill-down with share, average transaction, month-over-month change, related budget health and direct access to source transactions.
+- Upgraded budgets from static progress bars to actual-versus-projected month-end planning with on-track, watch and likely-overrun states.
+- Added data-driven budget suggestions from the current pace and three completed Persian months, with reusable editor flows and Room-backed Snackbar Undo.
+- Expanded forecasting with confidence, probable low/high ranges, expected remaining spend, recurring-payment impact and projected budget overrun.
+- Added actionable recurring-payment and anomaly views, including severity, baseline explanations and direct opening of the flagged transaction.
+- Ensured hidden-money mode masks report cards, charts, forecasts, budget suggestions, category details, monetary insight text and accessibility descriptions.
+- Added JVM coverage for Persian-month comparison, category deltas, budget projection/suggestions, anomaly severity, recurring detection and forecast safety.
+- Rebuilt Wealth into separate overview, assets/liabilities and goals workspaces with shared privacy controls and responsive cards.
+- Corrected net-worth analysis so negative bank balances are counted as overdraft liabilities instead of disappearing from both sides of the balance sheet.
+- Added explicit filters and totals for assets, receivables, liabilities and items excluded from net worth.
+- Added financial-health indicators, debt ratios, account summaries, wealth composition and a clearer next-goal view.
+- Reworked goal analytics with deadline states, overdue/due-soon filters, monthly saving guidance, net contribution pace and projected completion.
+- Added goal detail and movement flows with quick amounts, withdrawal limits, pause/resume, full history and safe deletion dialogs.
+- Added Room-backed Snackbar Undo for wealth items, goals, goal status changes and goal movements, including restoration of a deleted goal with all its movements.
+- Made goal completion derive from actual movement balance and recalculated status transactionally after movement edits, deletes and restores.
+- Added JVM coverage for overdrafts, excluded wealth items, negative net worth, goal timelines, withdrawals, filters and repository restore behavior.
+- Rebuilt Transactions with normalized Persian search, composable filters, Persian-calendar ranges, amount sorting, responsive summaries and sticky daily groups.
+- Added a dedicated review queue with safe quick confirmation, confidence gating, automatic next-item flow and a richer edit sheet for type, category, amount unit and notes.
+- Added swipe actions for confirm/edit and soft delete, plus sync-aware Snackbar Undo that restores the exact local transaction snapshot.
+- Prevented an in-flight sync from marking a newer edit or Undo as synced by acknowledging only the exact pushed `updatedAt` version.
+- Kept low-confidence suggestions in manual review instead of exposing them to one-gesture confirmation.
+- Added pure JVM coverage for search normalization, Persian date boundaries, transfer-safe totals, unknown units, sort/filter composition and quick-confirm safety.
+- Added the first dashboard-focused UI/UX milestone with shared spacing, sizing, tone, card, icon-tile and status-pill components.
+- Rebuilt Home around a clearer financial hierarchy: balance hero, cash-flow progress, responsive income/expense cards, action center, attention center and grouped recent transactions.
+- Added a Home privacy toggle that masks monetary values across the hero, metrics, goals, alerts and recent transactions while remaining stable across tab changes.
+- Added compact server-sync health on Home with disabled, error, pending, ready and last-synced states linked to Settings.
+- Improved the next-goal card with saved/remaining amounts, monthly recommendation and safer compact-screen wrapping.
+- Added pure JVM checks for balance-source selection, expense-to-income progress and sync-state priority.
+- Fixed monthly income, expense, budgets, forecasts and account summaries to use exact Persian-calendar month boundaries instead of Gregorian months with Persian labels.
+- Prevented empty custom SMS matchers from matching every message and added reusable pattern validation plus deletion controls.
+- Expanded generic OTP/security-code filtering so financial-looking one-time-password messages are not imported as transactions.
+- Made goal movements atomic with Room transactions, prevented concurrent over-withdrawal and kept goal completion state in sync after deposits or deletions.
+- Moved analytics work off the main thread and made money formatting thread-safe.
+- Separated `READ_SMS` from `RECEIVE_SMS`, added Inbox import progress/error feedback and preserved coroutine cancellation.
+- Added an explicit option to disconnect the sync server and remove its encrypted API key and local sync cursor.
+- Improved compact-screen layouts across Home, Forecast, Wealth and transaction cards; long amounts and labels now wrap or truncate safely.
+- Reworked quick actions into a mobile-friendly 2×2 layout, clarified the Wealth tab label and made recent Home transactions open directly.
+- Added contextual header icons, accessible chart/transaction descriptions, clearer empty states and a branded notification icon.
+- Added/expanded JVM safety tests for Persian month boundaries, SMS pattern validation and OTP rejection.
+- Removed unused bundled Vazir font binaries; the app continues to use the system Persian-capable sans-serif family.
+
 ## 1.6.0
 - Production release build type now enables R8 optimization and resource shrinking.
 - Release signing can be supplied safely through environment variables, Gradle properties or ignored local `keystore.properties`.

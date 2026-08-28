@@ -238,15 +238,17 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+        )
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 FinanceDatabase::class.java,
                 "finance_manager.db"
-            ).addMigrations(
-                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
-                )
+            ).addMigrations(*ALL_MIGRATIONS)
                 .build()
                 .also { INSTANCE = it }
         }

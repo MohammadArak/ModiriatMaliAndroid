@@ -37,7 +37,12 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 if (pushed.accepted != pending.size) {
                     error("سرور فقط ${pushed.accepted} از ${pending.size} تراکنش را پذیرفت")
                 }
-                transactionDao.markSynced(pending.map { it.id })
+                pending.forEach { pushedSnapshot ->
+                    transactionDao.markSyncedIfUnchanged(
+                        id = pushedSnapshot.id,
+                        expectedUpdatedAt = pushedSnapshot.updatedAt
+                    )
+                }
 
                 // If both canonical and legacy random IDs already exist locally, the
                 // legacy row can be removed immediately. Otherwise pull below will

@@ -5,36 +5,122 @@ import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.parser.GenericBankSmsParser
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 
-data class CategorySlice(val name: String, val amountToman: Long)
-data class DayPoint(val label: String, val expenseToman: Long, val incomeToman: Long)
-data class FinanceInsight(val title: String, val body: String, val tone: InsightTone)
-enum class InsightTone { GOOD, WARNING, INFO }
+internal data class CategorySlice(
+    val name: String,
+    val amountToman: Long,
+    val previousAmountToman: Long = 0L,
+    val transactionCount: Int = 0,
+    val averageAmountToman: Long = 0L,
+    val sharePercent: Double = 0.0,
+    val changePercent: Double? = null
+)
 
-data class BudgetProgress(
+internal data class DayPoint(val label: String, val expenseToman: Long, val incomeToman: Long)
+internal data class FinanceInsight(val title: String, val body: String, val tone: InsightTone)
+internal enum class InsightTone { GOOD, WARNING, INFO }
+
+internal enum class BudgetHealth { ON_TRACK, WATCH, EXCEEDED }
+
+internal data class BudgetProgress(
     val category: String,
     val spentToman: Long,
     val limitToman: Long,
     val ratio: Double,
-    val remainingToman: Long
+    val remainingToman: Long,
+    val projectedToman: Long = spentToman,
+    val projectedRatio: Double = ratio,
+    val health: BudgetHealth = BudgetHealth.ON_TRACK,
+    val recommendedLimitToman: Long = limitToman
 )
 
-data class ForecastSummary(
+internal data class BudgetOverview(
+    val totalLimitToman: Long,
+    val spentToman: Long,
+    val remainingToman: Long,
+    val projectedToman: Long,
+    val projectedOverrunToman: Long,
+    val activeCount: Int,
+    val onTrackCount: Int,
+    val watchCount: Int,
+    val exceededCount: Int
+)
+
+internal data class BudgetSuggestion(
+    val category: String,
+    val recommendedLimitToman: Long,
+    val averageMonthlyExpenseToman: Long,
+    val currentProjectedToman: Long,
+    val monthsObserved: Int,
+    val basisLabel: String
+)
+
+internal data class MonthSummary(
+    val label: String,
+    val startAt: Long,
+    val endAt: Long,
+    val incomeToman: Long,
+    val expenseToman: Long,
+    val netToman: Long,
+    val savingsRate: Double,
+    val transactionCount: Int,
+    val pendingCount: Int
+)
+
+internal data class MetricDelta(
+    val currentToman: Long,
+    val previousToman: Long,
+    val deltaToman: Long,
+    val changePercent: Double?
+)
+
+internal data class MonthComparison(
+    val current: MonthSummary,
+    val previous: MonthSummary,
+    val income: MetricDelta,
+    val expense: MetricDelta,
+    val net: MetricDelta,
+    val currentComparableExpenseToman: Long,
+    val previousComparableExpenseToman: Long,
+    val expensePaceChangePercent: Double?
+)
+
+internal data class MonthlyTrendPoint(
+    val label: String,
+    val incomeToman: Long,
+    val expenseToman: Long,
+    val netToman: Long,
+    val isCurrent: Boolean
+)
+
+internal data class ForecastSummary(
     val spentSoFarToman: Long,
+    val incomeSoFarToman: Long,
     val projectedMonthExpenseToman: Long,
+    val projectedMonthNetToman: Long,
+    val lowEstimateToman: Long,
+    val highEstimateToman: Long,
     val expectedRecurringToman: Long,
     val remainingProjectedToman: Long,
+    val previousMonthExpenseToman: Long,
+    val historicalBaselineToman: Long,
+    val paceChangePercent: Double?,
+    val dailyAverageExpenseToman: Long,
+    val projectedBudgetOverrunToman: Long,
     val daysElapsed: Int,
+    val daysRemaining: Int,
     val daysInMonth: Int,
     val confidence: Double
 )
 
-data class RecurringExpensePrediction(
+internal data class RecurringExpensePrediction(
     val identity: String,
     val category: String?,
     val averageAmountToman: Long,
@@ -45,17 +131,21 @@ data class RecurringExpensePrediction(
     val confidence: Double
 )
 
-data class AnomalyExpense(
+internal enum class AnomalySeverity { MEDIUM, HIGH }
+
+internal data class AnomalyExpense(
     val transactionId: String,
     val identity: String,
     val category: String?,
     val amountToman: Long,
     val baselineToman: Long,
     val multiplier: Double,
-    val transactionAt: Long
+    val transactionAt: Long,
+    val severity: AnomalySeverity = AnomalySeverity.MEDIUM,
+    val reason: String = ""
 )
 
-data class FinanceSnapshot(
+internal data class FinanceSnapshot(
     val incomeToman: Long,
     val expenseToman: Long,
     val netToman: Long,
@@ -63,6 +153,10 @@ data class FinanceSnapshot(
     val categories: List<CategorySlice>,
     val days: List<DayPoint>,
     val budgets: List<BudgetProgress>,
+    val budgetOverview: BudgetOverview,
+    val budgetSuggestions: List<BudgetSuggestion>,
+    val comparison: MonthComparison,
+    val monthlyTrend: List<MonthlyTrendPoint>,
     val forecast: ForecastSummary,
     val recurringExpenses: List<RecurringExpensePrediction>,
     val anomalies: List<AnomalyExpense>,
@@ -79,167 +173,735 @@ private data class RecurringInternal(
     val stableTransactionIds: Set<String>
 )
 
-object FinanceAnalytics {
+private data class MonthPeriod(
+    val range: PersianMonthRange,
+    val startAt: Long,
+    val endAt: Long,
+    val rows: List<TransactionEntity>,
+    val summary: MonthSummary
+)
+
+internal object FinanceAnalytics {
     fun build(
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity> = emptyList(),
         wealthItems: List<WealthItemEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis()
     ): FinanceSnapshot {
+        val zone = ZoneId.systemDefault()
+        val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
         val rawReal = transactions.filter { !it.source.startsWith("DEMO") }
         val accountAnalysis = AccountAnalytics.build(rawReal, nowMillis)
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems)
         val real = rawReal.filter { it.id !in accountAnalysis.internalTransferTransactionIds }
-        val now = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
-        val monthStartZoned = now.withDayOfMonth(1).toLocalDate().atStartOfDay(now.zone)
-        val monthEndZoned = monthStartZoned.plusMonths(1)
-        val monthStart = monthStartZoned.toInstant().toEpochMilli()
-        val monthEnd = monthEndZoned.toInstant().toEpochMilli()
-        val month = real.filter { it.transactionAt in monthStart until monthEnd }
 
-        val income = month.filter { it.type == "INCOME" }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
-        val expense = month.filter { it.type == "EXPENSE" }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
-        val net = income - expense
-        val savingsRate = if (income > 0) (net.toDouble() / income.toDouble() * 100.0).coerceIn(-999.0, 100.0) else 0.0
+        val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
+        val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
+        val current = buildPeriod(real, currentRange, zone)
+        val previous = buildPeriod(real, previousRange, zone)
+        val month = current.rows
+        val income = current.summary.incomeToman
+        val expense = current.summary.expenseToman
+        val net = current.summary.netToman
+        val savingsRate = current.summary.savingsRate
+        val daysElapsed = PersianDateFormatter.jalaliDayOfMonth(now.toLocalDate())
+            .coerceIn(1, currentRange.lengthInDays)
 
-        val categories = month
+        val previousComparableEnd = previousRange.startInclusive
+            .plusDays(min(daysElapsed, previousRange.lengthInDays).toLong())
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+        val currentComparableExpense = month
+            .asSequence()
+            .filter { it.type == "EXPENSE" && it.transactionAt <= nowMillis }
+            .sumOf(::amountToman)
+        val previousComparableExpense = previous.rows
+            .asSequence()
+            .filter { it.type == "EXPENSE" && it.transactionAt < previousComparableEnd }
+            .sumOf(::amountToman)
+        val comparison = MonthComparison(
+            current = current.summary,
+            previous = previous.summary,
+            income = metricDelta(income, previous.summary.incomeToman),
+            expense = metricDelta(expense, previous.summary.expenseToman),
+            net = metricDelta(net, previous.summary.netToman),
+            currentComparableExpenseToman = currentComparableExpense,
+            previousComparableExpenseToman = previousComparableExpense,
+            expensePaceChangePercent = percentChange(currentComparableExpense, previousComparableExpense)
+        )
+
+        val previousExpenseByCategory = previous.rows
+            .asSequence()
             .filter { it.type == "EXPENSE" }
-            .groupBy { it.category ?: it.suggestedCategory ?: "بدون دسته" }
-            .map { (name, rows) -> CategorySlice(name, rows.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }) }
+            .groupBy(::effectiveCategory)
+            .mapValues { (_, rows) -> rows.sumOf(::amountToman) }
+        val currentExpenseRows = month.filter { it.type == "EXPENSE" && amountToman(it) > 0L }
+        val categories = currentExpenseRows
+            .groupBy(::effectiveCategory)
+            .map { (name, rows) ->
+                val amount = rows.sumOf(::amountToman)
+                val oldAmount = previousExpenseByCategory[name] ?: 0L
+                CategorySlice(
+                    name = name,
+                    amountToman = amount,
+                    previousAmountToman = oldAmount,
+                    transactionCount = rows.size,
+                    averageAmountToman = if (rows.isEmpty()) 0L else amount / rows.size,
+                    sharePercent = if (expense > 0L) amount.toDouble() / expense * 100.0 else 0.0,
+                    changePercent = percentChange(amount, oldAmount)
+                )
+            }
             .sortedByDescending { it.amountToman }
+
+        val days = (6 downTo 0).map { offset ->
+            val date = now.toLocalDate().minusDays(offset.toLong())
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val rows = real.filter { it.transactionAt in start until end }
+            DayPoint(
+                label = MoneyFormatter.toPersianDigits(PersianDateFormatter.jalaliDayOfMonth(date).toString()),
+                expenseToman = rows.filter { it.type == "EXPENSE" }.sumOf(::amountToman),
+                incomeToman = rows.filter { it.type == "INCOME" }.sumOf(::amountToman)
+            )
+        }
+
+        val trendPeriods = monthRangesEndingAt(currentRange, 6)
+        val monthlyTrend = trendPeriods.mapIndexed { index, range ->
+            val period = buildPeriod(real, range, zone)
+            MonthlyTrendPoint(
+                label = period.summary.label,
+                incomeToman = period.summary.incomeToman,
+                expenseToman = period.summary.expenseToman,
+                netToman = period.summary.netToman,
+                isCurrent = index == trendPeriods.lastIndex
+            )
+        }
+
+        val recurringInternal = detectRecurring(real, nowMillis, current.endAt)
+        val recurring = recurringInternal
+            .map { it.prediction }
+            .sortedWith(compareBy<RecurringExpensePrediction> { it.nextExpectedAt }.thenByDescending { it.confidence })
+
+        val historyPeriods = monthRangesEndingAt(previousRange, 3)
+        val historyCategoryMaps = historyPeriods.map { range ->
+            buildPeriod(real, range, zone).rows
+                .asSequence()
+                .filter { it.type == "EXPENSE" }
+                .groupBy(::effectiveCategory)
+                .mapValues { (_, rows) -> rows.sumOf(::amountToman) }
+        }
+        val historyExpenseTotals = historyPeriods.map { range ->
+            buildPeriod(real, range, zone).summary.expenseToman
+        }
 
         val spentByCategory = categories.associate { it.name to it.amountToman }
         val budgetProgress = budgets
             .filter { it.enabled && it.monthlyLimitToman > 0L && it.deletedAt == null }
             .map { budget ->
                 val spent = spentByCategory[budget.category] ?: 0L
-                BudgetProgress(budget.category, spent, budget.monthlyLimitToman, spent.toDouble() / budget.monthlyLimitToman.toDouble(), budget.monthlyLimitToman - spent)
-            }.sortedByDescending { it.ratio }
+                val projected = projectCategoryExpense(
+                    category = budget.category,
+                    currentRows = currentExpenseRows,
+                    recurring = recurringInternal,
+                    nowMillis = nowMillis,
+                    monthEnd = current.endAt,
+                    daysElapsed = daysElapsed,
+                    daysInMonth = currentRange.lengthInDays,
+                    historyCategoryMaps = historyCategoryMaps
+                ).coerceAtLeast(spent)
+                val ratio = spent.toDouble() / budget.monthlyLimitToman.toDouble()
+                val projectedRatio = projected.toDouble() / budget.monthlyLimitToman.toDouble()
+                val health = when {
+                    ratio >= 1.0 || projectedRatio >= 1.0 -> BudgetHealth.EXCEEDED
+                    ratio >= 0.85 || projectedRatio >= 0.90 -> BudgetHealth.WATCH
+                    else -> BudgetHealth.ON_TRACK
+                }
+                BudgetProgress(
+                    category = budget.category,
+                    spentToman = spent,
+                    limitToman = budget.monthlyLimitToman,
+                    ratio = ratio,
+                    remainingToman = budget.monthlyLimitToman - spent,
+                    projectedToman = projected,
+                    projectedRatio = projectedRatio,
+                    health = health,
+                    recommendedLimitToman = roundBudget(max(projected, budget.monthlyLimitToman))
+                )
+            }
+            .sortedWith(compareByDescending<BudgetProgress> { it.health.ordinal }.thenByDescending { it.projectedRatio })
 
-        val days = (6 downTo 0).map { offset ->
-            val date = now.toLocalDate().minusDays(offset.toLong())
-            val start = date.atStartOfDay(now.zone).toInstant().toEpochMilli()
-            val end = date.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli()
-            val rows = real.filter { it.transactionAt in start until end }
-            DayPoint(
-                MoneyFormatter.toPersianDigits(date.dayOfMonth.toString()),
-                rows.filter { it.type == "EXPENSE" }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) },
-                rows.filter { it.type == "INCOME" }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
+        val budgetOverview = BudgetOverview(
+            totalLimitToman = budgetProgress.sumOf { it.limitToman },
+            spentToman = budgetProgress.sumOf { it.spentToman },
+            remainingToman = budgetProgress.sumOf { it.remainingToman }.coerceAtLeast(0L),
+            projectedToman = budgetProgress.sumOf { it.projectedToman },
+            projectedOverrunToman = budgetProgress.sumOf { (it.projectedToman - it.limitToman).coerceAtLeast(0L) },
+            activeCount = budgetProgress.size,
+            onTrackCount = budgetProgress.count { it.health == BudgetHealth.ON_TRACK },
+            watchCount = budgetProgress.count { it.health == BudgetHealth.WATCH },
+            exceededCount = budgetProgress.count { it.health == BudgetHealth.EXCEEDED }
+        )
+
+        // Keep a soft-deleted category suppressed from suggestions. The user can still
+        // recreate it explicitly, but deleting a budget must not make the same suggestion
+        // reappear immediately.
+        val existingBudgetCategories = budgets
+            .map { it.category }
+            .toSet()
+        val candidateCategories = (spentByCategory.keys + historyCategoryMaps.flatMap { it.keys })
+            .filterNot { it == "انتقال" || it == "بدون دسته" }
+            .distinct()
+        val budgetSuggestions = candidateCategories.mapNotNull { category ->
+            if (category in existingBudgetCategories) return@mapNotNull null
+            val historyValues = historyCategoryMaps.map { it[category] ?: 0L }
+            val observed = historyValues.count { it > 0L }
+            val historicalAverage = if (historyValues.isEmpty()) 0L else historyValues.average().roundToLong()
+            val projected = projectCategoryExpense(
+                category = category,
+                currentRows = currentExpenseRows,
+                recurring = recurringInternal,
+                nowMillis = nowMillis,
+                monthEnd = current.endAt,
+                daysElapsed = daysElapsed,
+                daysInMonth = currentRange.lengthInDays,
+                historyCategoryMaps = historyCategoryMaps
             )
+            val base = max(projected, historicalAverage)
+            if (base < MIN_BUDGET_SUGGESTION_TOMAN) return@mapNotNull null
+            val basis = when {
+                observed >= 2 && projected > historicalAverage * 1.20 -> "روند این ماه و سابقه قبلی"
+                observed >= 2 -> "میانگین سه ماه گذشته"
+                else -> "روند ماه جاری"
+            }
+            BudgetSuggestion(
+                category = category,
+                recommendedLimitToman = roundBudget((base * 1.10).roundToLong()),
+                averageMonthlyExpenseToman = historicalAverage,
+                currentProjectedToman = projected,
+                monthsObserved = observed,
+                basisLabel = basis
+            )
+        }.sortedByDescending { it.recommendedLimitToman }.take(5)
+
+        val forecast = buildForecast(
+            month = month,
+            monthIncome = income,
+            monthExpense = expense,
+            recurring = recurringInternal,
+            nowMillis = nowMillis,
+            monthEnd = current.endAt,
+            daysElapsed = daysElapsed,
+            daysInMonth = currentRange.lengthInDays,
+            historyExpenseTotals = historyExpenseTotals,
+            previousMonthExpense = previous.summary.expenseToman,
+            paceChangePercent = comparison.expensePaceChangePercent,
+            projectedBudgetOverrun = budgetOverview.projectedOverrunToman
+        )
+        val anomalies = detectAnomalies(real, current.startAt, nowMillis)
+        val insights = buildInsights(
+            transactions = transactions,
+            accountAnalysis = accountAnalysis,
+            wealth = wealth,
+            categories = categories,
+            budgetProgress = budgetProgress,
+            comparison = comparison,
+            forecast = forecast,
+            recurring = recurring,
+            anomalies = anomalies,
+            income = income,
+            expense = expense,
+            savingsRate = savingsRate
+        )
+
+        return FinanceSnapshot(
+            incomeToman = income,
+            expenseToman = expense,
+            netToman = net,
+            savingsRate = savingsRate,
+            categories = categories,
+            days = days,
+            budgets = budgetProgress,
+            budgetOverview = budgetOverview,
+            budgetSuggestions = budgetSuggestions,
+            comparison = comparison,
+            monthlyTrend = monthlyTrend,
+            forecast = forecast,
+            recurringExpenses = recurring.take(8),
+            anomalies = anomalies.take(6),
+            accounts = accountAnalysis.accounts,
+            totalLiquidityToman = accountAnalysis.totalLiquidityToman,
+            internalTransfers = accountAnalysis.internalTransfers.take(20),
+            wealth = wealth,
+            insights = insights
+        )
+    }
+
+    private fun buildPeriod(
+        transactions: List<TransactionEntity>,
+        range: PersianMonthRange,
+        zone: ZoneId
+    ): MonthPeriod {
+        val start = range.startInclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = range.endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+        val rows = transactions.filter { it.transactionAt in start until end }
+        val income = rows.filter { it.type == "INCOME" }.sumOf(::amountToman)
+        val expense = rows.filter { it.type == "EXPENSE" }.sumOf(::amountToman)
+        val net = income - expense
+        val savingsRate = if (income > 0L) {
+            (net.toDouble() / income.toDouble() * 100.0).coerceIn(-999.0, 100.0)
+        } else 0.0
+        return MonthPeriod(
+            range = range,
+            startAt = start,
+            endAt = end,
+            rows = rows,
+            summary = MonthSummary(
+                label = PersianDateFormatter.monthLabel(range.startInclusive),
+                startAt = start,
+                endAt = end,
+                incomeToman = income,
+                expenseToman = expense,
+                netToman = net,
+                savingsRate = savingsRate,
+                transactionCount = rows.count { amountToman(it) > 0L && it.type in setOf("INCOME", "EXPENSE") },
+                pendingCount = rows.count { it.status == "PENDING" }
+            )
+        )
+    }
+
+    private fun monthRangesEndingAt(lastRange: PersianMonthRange, count: Int): List<PersianMonthRange> {
+        val result = mutableListOf<PersianMonthRange>()
+        var range = lastRange
+        repeat(count.coerceAtLeast(0)) {
+            result += range
+            range = PersianDateFormatter.monthRange(range.startInclusive.minusDays(1))
         }
+        return result.asReversed()
+    }
 
-        val recurringInternal = detectRecurring(real, nowMillis, monthEnd)
-        val recurring = recurringInternal.map { it.prediction }.sortedWith(compareBy<RecurringExpensePrediction> { it.nextExpectedAt }.thenByDescending { it.confidence })
-        val forecast = buildForecast(month, expense, recurringInternal, nowMillis, monthEnd, now.dayOfMonth, now.toLocalDate().lengthOfMonth())
-        val anomalies = detectAnomalies(real, monthStart, nowMillis)
+    private fun projectCategoryExpense(
+        category: String,
+        currentRows: List<TransactionEntity>,
+        recurring: List<RecurringInternal>,
+        nowMillis: Long,
+        monthEnd: Long,
+        daysElapsed: Int,
+        daysInMonth: Int,
+        historyCategoryMaps: List<Map<String, Long>>
+    ): Long {
+        val rows = currentRows.filter { effectiveCategory(it) == category }
+        val spent = rows.sumOf(::amountToman)
+        val recurringIds = recurring
+            .filter { it.prediction.category == category }
+            .flatMap { it.stableTransactionIds }
+            .toSet()
+        val recurringSpent = rows.filter { it.id in recurringIds }.sumOf(::amountToman)
+        val variableSpent = (spent - recurringSpent).coerceAtLeast(0L)
+        val paceProjection = if (daysElapsed <= 2) {
+            variableSpent
+        } else {
+            (variableSpent.toDouble() / daysElapsed.toDouble() * daysInMonth.toDouble()).roundToLong()
+        }
+        val expectedRecurring = recurring
+            .filter { it.prediction.category == category && it.prediction.nextExpectedAt in nowMillis until monthEnd }
+            .sumOf { it.prediction.averageAmountToman }
+        val currentProjection = recurringSpent + paceProjection + expectedRecurring
+        val historyAverage = if (historyCategoryMaps.isEmpty()) 0L else {
+            historyCategoryMaps.map { it[category] ?: 0L }.average().roundToLong()
+        }
+        val historyWeight = when {
+            historyAverage <= 0L -> 0.0
+            daysElapsed <= 5 -> 0.55
+            daysElapsed <= 10 -> 0.35
+            else -> 0.15
+        }
+        return (currentProjection * (1.0 - historyWeight) + historyAverage * historyWeight)
+            .roundToLong()
+            .coerceAtLeast(spent)
+    }
+
+    private fun buildForecast(
+        month: List<TransactionEntity>,
+        monthIncome: Long,
+        monthExpense: Long,
+        recurring: List<RecurringInternal>,
+        nowMillis: Long,
+        monthEnd: Long,
+        daysElapsed: Int,
+        daysInMonth: Int,
+        historyExpenseTotals: List<Long>,
+        previousMonthExpense: Long,
+        paceChangePercent: Double?,
+        projectedBudgetOverrun: Long
+    ): ForecastSummary {
+        val recurringIds = recurring.flatMap { it.stableTransactionIds }.toSet()
+        val recurringSpent = month
+            .filter { it.type == "EXPENSE" && it.id in recurringIds }
+            .sumOf(::amountToman)
+        val variableSpent = (monthExpense - recurringSpent).coerceAtLeast(0L)
+        val projectedVariable = if (daysElapsed <= 2) {
+            variableSpent
+        } else {
+            (variableSpent.toDouble() / daysElapsed.toDouble() * daysInMonth.toDouble()).roundToLong()
+        }
+        val expectedRecurring = recurring
+            .filter { it.prediction.nextExpectedAt in nowMillis until monthEnd }
+            .sumOf { it.prediction.averageAmountToman }
+        val paceProjection = recurringSpent + projectedVariable + expectedRecurring
+        val validHistory = historyExpenseTotals.filter { it > 0L }
+        val historicalBaseline = validHistory.medianLong()
+        val historyWeight = when {
+            historicalBaseline <= 0L -> 0.0
+            daysElapsed <= 4 -> 0.45
+            daysElapsed <= 8 -> 0.30
+            daysElapsed <= 14 -> 0.15
+            else -> 0.0
+        }
+        val projected = (
+            paceProjection * (1.0 - historyWeight) + historicalBaseline * historyWeight
+        ).roundToLong().coerceAtLeast(monthExpense)
+        val coverage = (daysElapsed.toDouble() / daysInMonth.toDouble()).coerceIn(0.0, 1.0)
+        val sampleScore = (month.count { it.type == "EXPENSE" && amountToman(it) > 0L } / 20.0)
+            .coerceIn(0.0, 1.0)
+        val historyScore = (validHistory.size / 3.0).coerceIn(0.0, 1.0)
+        val confidence = (
+            0.32 + coverage * 0.32 + sampleScore * 0.18 + historyScore * 0.10 +
+                if (recurring.isNotEmpty()) 0.06 else 0.0
+        ).coerceIn(0.35, 0.95)
+        val marginRate = 0.07 + (1.0 - confidence) * 0.30
+        val low = (projected * (1.0 - marginRate)).roundToLong().coerceAtLeast(monthExpense)
+        val high = (projected * (1.0 + marginRate)).roundToLong().coerceAtLeast(projected)
+        return ForecastSummary(
+            spentSoFarToman = monthExpense,
+            incomeSoFarToman = monthIncome,
+            projectedMonthExpenseToman = projected,
+            projectedMonthNetToman = monthIncome - projected,
+            lowEstimateToman = low,
+            highEstimateToman = high,
+            expectedRecurringToman = expectedRecurring,
+            remainingProjectedToman = (projected - monthExpense).coerceAtLeast(0L),
+            previousMonthExpenseToman = previousMonthExpense,
+            historicalBaselineToman = historicalBaseline,
+            paceChangePercent = paceChangePercent,
+            dailyAverageExpenseToman = if (daysElapsed > 0) monthExpense / daysElapsed else 0L,
+            projectedBudgetOverrunToman = projectedBudgetOverrun,
+            daysElapsed = daysElapsed,
+            daysRemaining = (daysInMonth - daysElapsed).coerceAtLeast(0),
+            daysInMonth = daysInMonth,
+            confidence = confidence
+        )
+    }
+
+    private fun detectRecurring(
+        transactions: List<TransactionEntity>,
+        nowMillis: Long,
+        monthEnd: Long
+    ): List<RecurringInternal> {
+        val historyStart = nowMillis - 220L * DAY_MILLIS
+        return transactions.asSequence()
+            .filter {
+                it.type == "EXPENSE" &&
+                    amountToman(it) > 0L &&
+                    it.transactionAt >= historyStart &&
+                    it.transactionAt <= nowMillis
+            }
+            .mapNotNull { tx -> identityKey(tx)?.let { key -> key to tx } }
+            .groupBy({ it.first }, { it.second })
+            .mapNotNull { (key, rawRows) ->
+                val rows = rawRows.sortedBy { it.transactionAt }
+                if (rows.size < 2) return@mapNotNull null
+                val intervals = rows.zipWithNext().map { (a, b) ->
+                    ChronoUnit.DAYS.between(
+                        Instant.ofEpochMilli(a.transactionAt).atZone(ZoneId.systemDefault()).toLocalDate(),
+                        Instant.ofEpochMilli(b.transactionAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                    ).toInt()
+                }.filter { it >= 4 }
+                if (intervals.isEmpty()) return@mapNotNull null
+                val cadence = intervals.medianInt()
+                val tolerance = cadenceTolerance(cadence) ?: return@mapNotNull null
+                val intervalConsistency = intervals.count { abs(it - cadence) <= tolerance }.toDouble() / intervals.size
+                if (intervalConsistency < if (rows.size == 2) 1.0 else 0.60) return@mapNotNull null
+                val amounts = rows.map(::amountToman).filter { it > 0L }
+                if (amounts.size < 2) return@mapNotNull null
+                val medianAmount = amounts.medianLong().coerceAtLeast(1L)
+                val amountTolerance = max(30_000L, (medianAmount * 0.28).toLong())
+                val stableRows = rows.filter { abs(amountToman(it) - medianAmount) <= amountTolerance }
+                val amountConsistency = stableRows.size.toDouble() / rows.size
+                if (amountConsistency < 0.55) return@mapNotNull null
+                val average = stableRows.map(::amountToman).average().roundToLong().coerceAtLeast(1L)
+                val lastAt = stableRows.maxOfOrNull { it.transactionAt } ?: rows.last().transactionAt
+                var nextAt = lastAt + cadence * DAY_MILLIS
+                var guard = 0
+                while (nextAt < nowMillis - DAY_MILLIS && guard < 8) {
+                    nextAt += cadence * DAY_MILLIS
+                    guard++
+                }
+                if (nextAt > monthEnd + 45L * DAY_MILLIS) return@mapNotNull null
+                val confidence = (
+                    0.62 + min(0.16, (rows.size - 2).coerceAtLeast(0) * 0.04) +
+                        intervalConsistency * 0.10 + amountConsistency * 0.10
+                ).coerceIn(0.68, 0.98)
+                val category = stableRows
+                    .map { effectiveCategory(it) }
+                    .groupingBy { it }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key
+                val daysUntil = ChronoUnit.DAYS.between(
+                    Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalDate(),
+                    Instant.ofEpochMilli(nextAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                )
+                RecurringInternal(
+                    key = key,
+                    prediction = RecurringExpensePrediction(
+                        identity = identityLabel(stableRows.last()),
+                        category = category,
+                        averageAmountToman = average,
+                        occurrenceCount = stableRows.size,
+                        cadenceDays = cadence,
+                        nextExpectedAt = nextAt,
+                        daysUntilNext = daysUntil,
+                        confidence = confidence
+                    ),
+                    stableTransactionIds = stableRows.map { it.id }.toSet()
+                )
+            }
+    }
+
+    private fun detectAnomalies(
+        transactions: List<TransactionEntity>,
+        monthStart: Long,
+        nowMillis: Long
+    ): List<AnomalyExpense> {
+        val expenses = transactions
+            .filter {
+                it.type == "EXPENSE" &&
+                    amountToman(it) > 0L &&
+                    it.transactionAt >= nowMillis - 240L * DAY_MILLIS &&
+                    it.transactionAt <= nowMillis
+            }
+            .sortedBy { it.transactionAt }
+        val result = mutableListOf<AnomalyExpense>()
+        for (tx in expenses.filter { it.transactionAt >= monthStart }) {
+            val amount = amountToman(tx)
+            if (amount < 250_000L) continue
+            val key = identityKey(tx)
+            var baseline: Long? = null
+            var threshold = 2.2
+            var baselineKind = "سابقه همین پذیرنده"
+            if (key != null) {
+                val peers = expenses
+                    .filter { it.transactionAt < tx.transactionAt && identityKey(it) == key }
+                    .takeLast(12)
+                    .map(::amountToman)
+                    .filter { it > 0L }
+                if (peers.size >= 2) baseline = peers.medianLong()
+            }
+            if (baseline == null) {
+                val category = effectiveCategory(tx)
+                val peers = expenses
+                    .filter { it.transactionAt < tx.transactionAt && effectiveCategory(it) == category }
+                    .takeLast(24)
+                    .map(::amountToman)
+                    .filter { it > 0L }
+                if (peers.size >= 6) {
+                    baseline = peers.medianLong()
+                    threshold = 3.0
+                    baselineKind = "میانه دسته $category"
+                }
+            }
+            val base = baseline?.coerceAtLeast(1L) ?: continue
+            val multiplier = amount.toDouble() / base
+            val difference = amount - base
+            if (multiplier >= threshold && difference >= 400_000L) {
+                val severity = if (multiplier >= 4.0 || difference >= 2_000_000L) {
+                    AnomalySeverity.HIGH
+                } else {
+                    AnomalySeverity.MEDIUM
+                }
+                result += AnomalyExpense(
+                    transactionId = tx.id,
+                    identity = identityLabel(tx),
+                    category = effectiveCategory(tx),
+                    amountToman = amount,
+                    baselineToman = base,
+                    multiplier = multiplier,
+                    transactionAt = tx.transactionAt,
+                    severity = severity,
+                    reason = "$baselineKind حدود ${MoneyFormatter.fullToman(base)} بوده است"
+                )
+            }
+        }
+        return result.sortedWith(
+            compareByDescending<AnomalyExpense> { it.severity.ordinal }
+                .thenByDescending { it.transactionAt }
+                .thenByDescending { it.multiplier }
+        )
+    }
+
+    private fun buildInsights(
+        transactions: List<TransactionEntity>,
+        accountAnalysis: AccountAnalysis,
+        wealth: WealthSummary,
+        categories: List<CategorySlice>,
+        budgetProgress: List<BudgetProgress>,
+        comparison: MonthComparison,
+        forecast: ForecastSummary,
+        recurring: List<RecurringExpensePrediction>,
+        anomalies: List<AnomalyExpense>,
+        income: Long,
+        expense: Long,
+        savingsRate: Double
+    ): List<FinanceInsight> {
         val insights = mutableListOf<FinanceInsight>()
-
         if (wealth.grossAssetsToman > 0L) {
             when {
-                wealth.debtToAssetsRatio >= 0.50 -> insights += FinanceInsight("نسبت بدهی بالاست", "حدود ${MoneyFormatter.percent(wealth.debtToAssetsRatio * 100.0)} از دارایی‌هایت معادل بدهی ثبت‌شده است؛ کاهش بدهی می‌تواند ریسک مالی را کمتر کند.", InsightTone.WARNING)
-                wealth.debtToAssetsRatio in 0.25..0.499999 -> insights += FinanceInsight("بدهی را زیر نظر داشته باش", "نسبت بدهی به دارایی حدود ${MoneyFormatter.percent(wealth.debtToAssetsRatio * 100.0)} است.", InsightTone.INFO)
+                wealth.debtToAssetsRatio >= 0.50 -> insights += FinanceInsight(
+                    "نسبت بدهی بالاست",
+                    "حدود ${MoneyFormatter.percent(wealth.debtToAssetsRatio * 100.0)} از دارایی‌هایت معادل بدهی ثبت‌شده است؛ کاهش بدهی می‌تواند ریسک مالی را کمتر کند.",
+                    InsightTone.WARNING
+                )
+                wealth.debtToAssetsRatio in 0.25..0.499999 -> insights += FinanceInsight(
+                    "بدهی را زیر نظر داشته باش",
+                    "نسبت بدهی به دارایی حدود ${MoneyFormatter.percent(wealth.debtToAssetsRatio * 100.0)} است.",
+                    InsightTone.INFO
+                )
             }
         }
         if (wealth.receivablesToman > wealth.bankLiquidityToman && wealth.receivablesToman > 0L) {
-            insights += FinanceInsight("طلب‌ها از نقدینگی بیشترند", "${MoneyFormatter.fullToman(wealth.receivablesToman)} طلب ثبت شده؛ وصول بخشی از آن می‌تواند نقدینگی در دسترس را بهتر کند.", InsightTone.INFO)
+            insights += FinanceInsight(
+                "طلب‌ها از نقدینگی بیشترند",
+                "${MoneyFormatter.fullToman(wealth.receivablesToman)} طلب ثبت شده؛ وصول بخشی از آن می‌تواند نقدینگی در دسترس را بهتر کند.",
+                InsightTone.INFO
+            )
         }
         if (accountAnalysis.internalTransfers.isNotEmpty()) {
-            val count = accountAnalysis.internalTransfers.size
-            insights += FinanceInsight("انتقال داخلی شناسایی شد", "${MoneyFormatter.toPersianDigits(count.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده تا گزارش دوباره‌شماری نشود.", InsightTone.GOOD)
+            insights += FinanceInsight(
+                "انتقال داخلی شناسایی شد",
+                "${MoneyFormatter.toPersianDigits(accountAnalysis.internalTransfers.size.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده تا گزارش دوباره‌شماری نشود.",
+                InsightTone.GOOD
+            )
         }
         anomalies.firstOrNull()?.let { anomaly ->
-            insights += FinanceInsight("خرج غیرعادی در ${anomaly.identity}", "${MoneyFormatter.fullToman(anomaly.amountToman)} خرج شده؛ حدود ${MoneyFormatter.oneDecimal(anomaly.multiplier)} برابر الگوی معمول ${MoneyFormatter.fullToman(anomaly.baselineToman)} است.", InsightTone.WARNING)
+            insights += FinanceInsight(
+                "خرج غیرعادی در ${anomaly.identity}",
+                "${MoneyFormatter.fullToman(anomaly.amountToman)} خرج شده؛ حدود ${MoneyFormatter.oneDecimal(anomaly.multiplier)} برابر الگوی معمول است.",
+                InsightTone.WARNING
+            )
         }
         recurring.firstOrNull { it.daysUntilNext in 0..7 }?.let { item ->
-            insights += FinanceInsight("پرداخت تکرارشونده نزدیک", "احتمالاً تا ${relativeDays(item.daysUntilNext)} حدود ${MoneyFormatter.fullToman(item.averageAmountToman)} برای ${item.identity} پرداخت می‌کنی.", InsightTone.INFO)
+            insights += FinanceInsight(
+                "پرداخت تکرارشونده نزدیک",
+                "احتمالاً تا ${relativeDays(item.daysUntilNext)} حدود ${MoneyFormatter.fullToman(item.averageAmountToman)} برای ${item.identity} پرداخت می‌کنی.",
+                InsightTone.INFO
+            )
+        }
+        comparison.expensePaceChangePercent?.let { delta ->
+            when {
+                delta >= 20.0 -> insights += FinanceInsight(
+                    "سرعت خرج بیشتر شده",
+                    "تا همین روز از ماه، هزینه‌ها ${MoneyFormatter.percent(delta)} بیشتر از ماه قبل است.",
+                    InsightTone.WARNING
+                )
+                delta <= -20.0 -> insights += FinanceInsight(
+                    "سرعت خرج کمتر شده",
+                    "تا همین روز از ماه، هزینه‌ها ${MoneyFormatter.percent(abs(delta))} کمتر از ماه قبل است.",
+                    InsightTone.GOOD
+                )
+            }
         }
         if (forecast.daysElapsed >= 4 && forecast.projectedMonthExpenseToman > 0L) {
             val remaining = forecast.remainingProjectedToman.coerceAtLeast(0L)
-            val body = if (remaining > 0L) "با روند فعلی، هزینه ماه حدود ${MoneyFormatter.fullToman(forecast.projectedMonthExpenseToman)} می‌شود؛ تقریباً ${MoneyFormatter.fullToman(remaining)} دیگر تا پایان ماه محتمل است." else "برآورد فعلی هزینه ماه حدود ${MoneyFormatter.fullToman(forecast.projectedMonthExpenseToman)} است."
+            val body = if (remaining > 0L) {
+                "با روند فعلی، هزینه ماه حدود ${MoneyFormatter.fullToman(forecast.projectedMonthExpenseToman)} می‌شود؛ تقریباً ${MoneyFormatter.fullToman(remaining)} دیگر تا پایان ماه محتمل است."
+            } else {
+                "برآورد فعلی هزینه ماه حدود ${MoneyFormatter.fullToman(forecast.projectedMonthExpenseToman)} است."
+            }
             insights += FinanceInsight("پیش‌بینی پایان ماه", body, InsightTone.INFO)
         }
-        budgetProgress.firstOrNull { it.ratio >= 1.0 }?.let { budget -> insights += FinanceInsight("بودجه ${budget.category} رد شد", "این ماه ${MoneyFormatter.compactToman(budget.spentToman)} تومان خرج کرده‌ای؛ سقف این دسته ${MoneyFormatter.compactToman(budget.limitToman)} تومان بوده است.", InsightTone.WARNING) }
-        budgetProgress.firstOrNull { it.ratio in 0.85..0.999999 }?.let { budget -> insights += FinanceInsight("نزدیک سقف بودجه ${budget.category}", "${MoneyFormatter.percent(budget.ratio * 100.0)} از بودجه مصرف شده و حدود ${MoneyFormatter.compactToman(budget.remainingToman.coerceAtLeast(0L))} تومان باقی مانده است.", InsightTone.WARNING) }
-        if (income > 0) {
+        budgetProgress.firstOrNull { it.health == BudgetHealth.EXCEEDED }?.let { budget ->
+            insights += FinanceInsight(
+                "بودجه ${budget.category} در خطر عبور است",
+                "خرج فعلی ${MoneyFormatter.compactToman(budget.spentToman)} و پیش‌بینی پایان ماه ${MoneyFormatter.compactToman(budget.projectedToman)} تومان است؛ سقف ${MoneyFormatter.compactToman(budget.limitToman)} تومان تعیین شده.",
+                InsightTone.WARNING
+            )
+        }
+        budgetProgress.firstOrNull { it.health == BudgetHealth.WATCH }?.let { budget ->
+            insights += FinanceInsight(
+                "بودجه ${budget.category} نیازمند توجه است",
+                "با روند فعلی حدود ${MoneyFormatter.percent(budget.projectedRatio * 100.0)} از سقف این دسته مصرف می‌شود.",
+                InsightTone.WARNING
+            )
+        }
+        if (income > 0L) {
             when {
-                savingsRate >= 30 -> insights += FinanceInsight("پس‌انداز خوب", "این ماه ${MoneyFormatter.percent(savingsRate)} از درآمدت را نگه داشته‌ای.", InsightTone.GOOD)
-                savingsRate in 0.0..15.0 -> insights += FinanceInsight("حاشیه پس‌انداز کم", "نرخ پس‌اندازت این ماه ${MoneyFormatter.percent(savingsRate)} است؛ هزینه‌های قابل کاهش را بررسی کن.", InsightTone.WARNING)
-                savingsRate < 0 -> insights += FinanceInsight("هزینه بیشتر از درآمد", "هزینه‌های این ماه از درآمد ثبت‌شده بیشتر شده است.", InsightTone.WARNING)
+                savingsRate >= 30.0 -> insights += FinanceInsight(
+                    "پس‌انداز خوب",
+                    "این ماه ${MoneyFormatter.percent(savingsRate)} از درآمدت را نگه داشته‌ای.",
+                    InsightTone.GOOD
+                )
+                savingsRate in 0.0..15.0 -> insights += FinanceInsight(
+                    "حاشیه پس‌انداز کم",
+                    "نرخ پس‌اندازت این ماه ${MoneyFormatter.percent(savingsRate)} است؛ هزینه‌های قابل کاهش را بررسی کن.",
+                    InsightTone.WARNING
+                )
+                savingsRate < 0.0 -> insights += FinanceInsight(
+                    "هزینه بیشتر از درآمد",
+                    "هزینه‌های این ماه از درآمد ثبت‌شده بیشتر شده است.",
+                    InsightTone.WARNING
+                )
             }
         }
         categories.firstOrNull()?.let { top ->
-            val share = if (expense > 0) top.amountToman.toDouble() / expense * 100.0 else 0.0
-            insights += FinanceInsight("بیشترین هزینه: ${top.name}", "حدود ${MoneyFormatter.percent(share)} از هزینه این ماه در این دسته بوده است.", InsightTone.INFO)
+            insights += FinanceInsight(
+                "بیشترین هزینه: ${top.name}",
+                "حدود ${MoneyFormatter.percent(top.sharePercent)} از هزینه این ماه در این دسته بوده است.",
+                InsightTone.INFO
+            )
         }
-        val today = now.toInstant().toEpochMilli()
-        val last7Start = now.minusDays(7).toInstant().toEpochMilli()
-        val prev7Start = now.minusDays(14).toInstant().toEpochMilli()
-        val last7 = real.filter { it.type == "EXPENSE" && it.transactionAt in last7Start..today }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
-        val prev7 = real.filter { it.type == "EXPENSE" && it.transactionAt in prev7Start until last7Start }.sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
-        if (prev7 > 0) {
-            val delta = (last7 - prev7).toDouble() / prev7 * 100.0
-            if (delta >= 20) insights += FinanceInsight("افزایش خرج هفتگی", "هزینه ۷ روز اخیر حدود ${MoneyFormatter.percent(delta)} بیشتر از ۷ روز قبل بوده است.", InsightTone.WARNING)
-            if (delta <= -20) insights += FinanceInsight("کاهش خرج هفتگی", "هزینه ۷ روز اخیر حدود ${MoneyFormatter.percent(-delta)} کمتر از ۷ روز قبل بوده است.", InsightTone.GOOD)
+        val pending = transactions.count { it.status == "PENDING" && it.deletedAt == null }
+        if (pending > 0) {
+            insights += FinanceInsight(
+                "${MoneyFormatter.toPersianDigits(pending.toString())} تراکنش نیازمند بررسی",
+                "برای دقیق شدن نمودار، مقایسه ماه‌ها و پیشنهاد بودجه، دسته این تراکنش‌ها را تأیید کن.",
+                InsightTone.INFO
+            )
         }
-        val pending = transactions.count { it.status == "PENDING" }
-        if (pending > 0) insights += FinanceInsight("${MoneyFormatter.toPersianDigits(pending.toString())} تراکنش نیازمند بررسی", "برای دقیق شدن نمودار و پیشنهادها، دلیل و دسته این تراکنش‌ها را تأیید کن.", InsightTone.INFO)
-
-        return FinanceSnapshot(income, expense, net, savingsRate, categories, days, budgetProgress, forecast, recurring.take(8), anomalies.take(5), accountAnalysis.accounts, accountAnalysis.totalLiquidityToman, accountAnalysis.internalTransfers.take(20), wealth, insights.distinctBy { it.title }.take(8))
+        if (expense == 0L && income == 0L) {
+            insights += FinanceInsight(
+                "گزارش هنوز خالی است",
+                "با ورود پیامک‌های بانکی یا ثبت چند تراکنش، روندها و پیشنهادها فعال می‌شوند.",
+                InsightTone.INFO
+            )
+        }
+        return insights.distinctBy { it.title }.take(10)
     }
 
-    private fun detectRecurring(transactions: List<TransactionEntity>, nowMillis: Long, monthEnd: Long): List<RecurringInternal> {
-        val historyStart = nowMillis - 220L * DAY_MILLIS
-        return transactions.asSequence().filter { it.type == "EXPENSE" && it.transactionAt >= historyStart && it.transactionAt <= nowMillis }.mapNotNull { tx -> identityKey(tx)?.let { key -> key to tx } }.groupBy({ it.first }, { it.second }).mapNotNull { (key, rawRows) ->
-            val rows = rawRows.sortedBy { it.transactionAt }
-            if (rows.size < 2) return@mapNotNull null
-            val intervals = rows.zipWithNext().map { (a,b) -> ChronoUnit.DAYS.between(Instant.ofEpochMilli(a.transactionAt).atZone(ZoneId.systemDefault()).toLocalDate(), Instant.ofEpochMilli(b.transactionAt).atZone(ZoneId.systemDefault()).toLocalDate()).toInt() }.filter { it >= 4 }
-            if (intervals.isEmpty()) return@mapNotNull null
-            val cadence = intervals.medianInt(); val tolerance = cadenceTolerance(cadence) ?: return@mapNotNull null
-            val intervalConsistency = intervals.count { abs(it-cadence) <= tolerance }.toDouble()/intervals.size
-            if (intervalConsistency < if (rows.size == 2) 1.0 else 0.60) return@mapNotNull null
-            val amounts = rows.map { MoneyFormatter.toToman(it.amount,it.amountUnit) }.filter { it > 0L }
-            if (amounts.size < 2) return@mapNotNull null
-            val medianAmount = amounts.medianLong().coerceAtLeast(1L); val amountTolerance=max(30_000L,(medianAmount*0.28).toLong())
-            val stableRows=rows.filter { abs(MoneyFormatter.toToman(it.amount,it.amountUnit)-medianAmount)<=amountTolerance }
-            val amountConsistency=stableRows.size.toDouble()/rows.size
-            if (amountConsistency<0.55) return@mapNotNull null
-            val average=stableRows.map { MoneyFormatter.toToman(it.amount,it.amountUnit) }.average().toLong().coerceAtLeast(1L)
-            val lastAt=stableRows.maxOfOrNull { it.transactionAt } ?: rows.last().transactionAt
-            var nextAt=lastAt+cadence*DAY_MILLIS; var guard=0
-            while(nextAt<nowMillis-DAY_MILLIS && guard<8){nextAt+=cadence*DAY_MILLIS;guard++}
-            if(nextAt>monthEnd+45L*DAY_MILLIS)return@mapNotNull null
-            val confidence=(0.62+min(0.16,(rows.size-2).coerceAtLeast(0)*0.04)+intervalConsistency*0.10+amountConsistency*0.10).coerceIn(0.68,0.98)
-            val category=stableRows.mapNotNull { it.category ?: it.suggestedCategory }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-            val daysUntil=ChronoUnit.DAYS.between(Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalDate(),Instant.ofEpochMilli(nextAt).atZone(ZoneId.systemDefault()).toLocalDate())
-            RecurringInternal(key,RecurringExpensePrediction(identityLabel(stableRows.last()),category,average,stableRows.size,cadence,nextAt,daysUntil,confidence),stableRows.map { it.id }.toSet())
-        }
+    private fun metricDelta(current: Long, previous: Long): MetricDelta = MetricDelta(
+        currentToman = current,
+        previousToman = previous,
+        deltaToman = current - previous,
+        changePercent = percentChange(current, previous)
+    )
+
+    private fun percentChange(current: Long, previous: Long): Double? = when {
+        previous > 0L -> (current - previous).toDouble() / previous.toDouble() * 100.0
+        current == 0L -> 0.0
+        else -> null
     }
 
-    private fun buildForecast(month: List<TransactionEntity>, monthExpense: Long, recurring: List<RecurringInternal>, nowMillis: Long, monthEnd: Long, daysElapsed: Int, daysInMonth: Int): ForecastSummary {
-        val recurringIds=recurring.flatMap { it.stableTransactionIds }.toSet()
-        val recurringSpent=month.filter { it.type=="EXPENSE" && it.id in recurringIds }.sumOf { MoneyFormatter.toToman(it.amount,it.amountUnit) }
-        val variableSpent=(monthExpense-recurringSpent).coerceAtLeast(0L)
-        val projectedVariable=if(daysElapsed<=2)variableSpent else (variableSpent.toDouble()/daysElapsed*daysInMonth).toLong()
-        val expectedRecurring=recurring.filter { it.prediction.nextExpectedAt in nowMillis until monthEnd }.sumOf { it.prediction.averageAmountToman }
-        val projected=(recurringSpent+projectedVariable+expectedRecurring).coerceAtLeast(monthExpense)
-        val coverage=(daysElapsed.toDouble()/daysInMonth.toDouble()).coerceIn(0.0,1.0); val sampleScore=(month.count { it.type=="EXPENSE" }/20.0).coerceIn(0.0,1.0)
-        val confidence=(0.35+coverage*0.35+sampleScore*0.20+if(recurring.isNotEmpty())0.08 else 0.0).coerceIn(0.35,0.95)
-        return ForecastSummary(monthExpense,projected,expectedRecurring,(projected-monthExpense).coerceAtLeast(0L),daysElapsed,daysInMonth,confidence)
+    private fun roundBudget(value: Long): Long {
+        if (value <= 0L) return 0L
+        return ((value + BUDGET_ROUNDING_TOMAN - 1L) / BUDGET_ROUNDING_TOMAN) * BUDGET_ROUNDING_TOMAN
     }
 
-    private fun detectAnomalies(transactions: List<TransactionEntity>, monthStart: Long, nowMillis: Long): List<AnomalyExpense> {
-        val expenses=transactions.filter { it.type=="EXPENSE" && it.transactionAt>=nowMillis-240L*DAY_MILLIS && it.transactionAt<=nowMillis }.sortedBy { it.transactionAt }
-        val result=mutableListOf<AnomalyExpense>()
-        for(tx in expenses.filter { it.transactionAt>=monthStart }){
-            val amount=MoneyFormatter.toToman(tx.amount,tx.amountUnit); if(amount<250_000L)continue
-            val key=identityKey(tx); var baseline:Long?=null; var threshold=2.2
-            if(key!=null){val peers=expenses.filter { it.transactionAt<tx.transactionAt && identityKey(it)==key }.takeLast(12).map { MoneyFormatter.toToman(it.amount,it.amountUnit) }.filter { it>0L }; if(peers.size>=2)baseline=peers.medianLong()}
-            if(baseline==null){val category=tx.category?:tx.suggestedCategory;if(!category.isNullOrBlank()){val peers=expenses.filter { it.transactionAt<tx.transactionAt && (it.category?:it.suggestedCategory)==category }.takeLast(24).map { MoneyFormatter.toToman(it.amount,it.amountUnit) }.filter { it>0L };if(peers.size>=6){baseline=peers.medianLong();threshold=3.0}}}
-            val base=baseline?.coerceAtLeast(1L)?:continue;val multiplier=amount.toDouble()/base
-            if(multiplier>=threshold && amount-base>=400_000L)result+=AnomalyExpense(tx.id,identityLabel(tx),tx.category?:tx.suggestedCategory,amount,base,multiplier,tx.transactionAt)
-        }
-        return result.sortedWith(compareByDescending<AnomalyExpense>{it.transactionAt}.thenByDescending{it.multiplier})
-    }
+    private fun amountToman(tx: TransactionEntity): Long = MoneyFormatter.toToman(tx.amount, tx.amountUnit)
+
+    private fun effectiveCategory(tx: TransactionEntity): String =
+        tx.category?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tx.suggestedCategory?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "بدون دسته"
 
     private fun identityKey(tx: TransactionEntity): String? = when {
         !tx.merchantName.isNullOrBlank() -> "M:${normalize(tx.merchantName)}"
@@ -247,11 +909,49 @@ object FinanceAnalytics {
         !tx.note.isNullOrBlank() -> "N:${normalize(tx.note)}"
         else -> null
     }
-    private fun identityLabel(tx: TransactionEntity): String = tx.merchantName?.trim()?.takeIf { it.isNotEmpty() } ?: tx.counterpartyHint?.trim()?.takeIf { it.isNotEmpty() } ?: tx.note?.trim()?.takeIf { it.isNotEmpty() } ?: tx.category ?: tx.suggestedCategory ?: "تراکنش"
-    private fun normalize(value:String?):String=GenericBankSmsParser.normalizeText(value.orEmpty()).lowercase().replace(Regex("\\s+")," ").trim()
-    private fun cadenceTolerance(cadence:Int):Int?=when(cadence){in 6..8->2;in 12..16->3;in 25..35->6;else->null}
-    private fun relativeDays(days:Long):String=when{days<=0->"امروز";days==1L->"فردا";else->"${MoneyFormatter.toPersianDigits(days.toString())} روز آینده"}
-    private fun List<Long>.medianLong():Long{if(isEmpty())return 0L;val s=sorted();val m=s.size/2;return if(s.size%2==1)s[m] else (s[m-1]+s[m])/2L}
-    private fun List<Int>.medianInt():Int{if(isEmpty())return 0;val s=sorted();val m=s.size/2;return if(s.size%2==1)s[m] else (s[m-1]+s[m])/2}
-    private const val DAY_MILLIS=86_400_000L
+
+    private fun identityLabel(tx: TransactionEntity): String =
+        tx.merchantName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tx.counterpartyHint?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tx.note?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tx.category
+            ?: tx.suggestedCategory
+            ?: "تراکنش"
+
+    private fun normalize(value: String?): String = GenericBankSmsParser
+        .normalizeText(value.orEmpty())
+        .lowercase()
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    private fun cadenceTolerance(cadence: Int): Int? = when (cadence) {
+        in 6..8 -> 2
+        in 12..16 -> 3
+        in 25..35 -> 6
+        else -> null
+    }
+
+    private fun relativeDays(days: Long): String = when {
+        days <= 0 -> "امروز"
+        days == 1L -> "فردا"
+        else -> "${MoneyFormatter.toPersianDigits(days.toString())} روز آینده"
+    }
+
+    private fun List<Long>.medianLong(): Long {
+        if (isEmpty()) return 0L
+        val sorted = sorted()
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[middle] else (sorted[middle - 1] + sorted[middle]) / 2L
+    }
+
+    private fun List<Int>.medianInt(): Int {
+        if (isEmpty()) return 0
+        val sorted = sorted()
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[middle] else (sorted[middle - 1] + sorted[middle]) / 2
+    }
+
+    private const val DAY_MILLIS = 86_400_000L
+    private const val BUDGET_ROUNDING_TOMAN = 50_000L
+    private const val MIN_BUDGET_SUGGESTION_TOMAN = 200_000L
 }

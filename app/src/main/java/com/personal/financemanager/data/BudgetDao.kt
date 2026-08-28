@@ -12,6 +12,9 @@ interface BudgetDao {
     fun observeAll(): Flow<List<BudgetEntity>>
 
     @Query("SELECT * FROM budgets ORDER BY category ASC")
+    fun observeAllIncludingDeleted(): Flow<List<BudgetEntity>>
+
+    @Query("SELECT * FROM budgets ORDER BY category ASC")
     suspend fun getAll(): List<BudgetEntity>
 
     @Query("SELECT * FROM budgets WHERE category = :category LIMIT 1")

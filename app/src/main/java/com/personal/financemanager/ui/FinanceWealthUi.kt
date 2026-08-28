@@ -1,31 +1,46 @@
 package com.personal.financemanager.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,274 +48,644 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.data.FinancialGoalEntity
-import kotlin.math.abs
+import com.personal.financemanager.data.GoalMovementEntity
+import com.personal.financemanager.data.WealthItemEntity
+import com.personal.financemanager.ui.theme.FinanceSizes
+import com.personal.financemanager.ui.theme.FinanceSpacing
+import com.personal.financemanager.ui.theme.FinanceThemeTokens
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.launch
 
-private val assetCategories = listOf("پول نقد", "سرمایه‌گذاری", "طلا و ارز", "کریپتو", "خودرو", "ملک", "سایر")
+private val assetCategories = listOf(
+    "پول نقد",
+    "سرمایه‌گذاری",
+    "طلا و ارز",
+    "کریپتو",
+    "خودرو",
+    "ملک",
+    "سایر"
+)
 private val liabilityCategories = listOf("قرض", "وام", "قسط", "بدهی کارت", "سایر")
 private val receivableCategories = listOf("طلب شخصی", "طلب کاری", "قرض داده‌شده", "سایر")
+
+internal enum class WealthScreenSection(val label: String) {
+    OVERVIEW("نمای کلی"),
+    ITEMS("دارایی و بدهی"),
+    GOALS("هدف‌ها")
+}
 
 @Composable
 internal fun FinanceWealthScreen(
     snapshot: FinanceSnapshot,
     wealthItems: List<WealthItemEntity>,
     goalPortfolio: GoalPortfolio,
-    onSaveItem: (String?, String, String, String, Long, String?, Boolean) -> Unit,
-    onDeleteItem: (String) -> Unit,
-    onSaveGoal: (String?, String, String, Long, Long?, String) -> Unit,
-    onDeleteGoal: (String) -> Unit,
-    onGoalMovement: (String, Long, String?) -> Unit
+    goalMovements: List<GoalMovementEntity>,
+    amountsVisible: Boolean,
+    onAmountsVisibilityChange: (Boolean) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onSaveItem: (
+        String?, String, String, String, Long, String?, Boolean,
+        (WealthItemEntity?) -> Unit
+    ) -> Unit,
+    onDeleteItem: (WealthItemEntity, () -> Unit) -> Unit,
+    onRestoreItem: (WealthItemEntity) -> Unit,
+    onSaveGoal: (
+        String?, String, String, Long, Long?, String,
+        (FinancialGoalEntity?) -> Unit
+    ) -> Unit,
+    onDeleteGoal: (FinancialGoalEntity, () -> Unit) -> Unit,
+    onRestoreDeletedGoal: (FinancialGoalEntity, List<GoalMovementEntity>) -> Unit,
+    onRestoreGoalSnapshot: (FinancialGoalEntity) -> Unit,
+    onSetGoalStatus: (
+        FinancialGoalEntity, String,
+        (FinancialGoalEntity?) -> Unit
+    ) -> Unit,
+    onGoalMovement: (
+        String, Long, String?,
+        (GoalMovementEntity?) -> Unit
+    ) -> Unit,
+    onDeleteGoalMovement: (GoalMovementEntity, () -> Unit) -> Unit,
+    onRestoreGoalMovement: (GoalMovementEntity) -> Unit
 ) {
-    var editorKind by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<WealthItemEntity?>(null) }
-    var pendingDelete by remember { mutableStateOf<WealthItemEntity?>(null) }
-    var goalEditor by remember { mutableStateOf<FinancialGoalEntity?>(null) }
-    var addingGoal by remember { mutableStateOf(false) }
-    var movementGoalId by remember { mutableStateOf<String?>(null) }
-    var withdrawing by remember { mutableStateOf(false) }
-    var pendingGoalDelete by remember { mutableStateOf<String?>(null) }
+    var section by rememberSaveable { mutableStateOf(WealthScreenSection.OVERVIEW) }
+    var itemFilter by rememberSaveable { mutableStateOf(WealthItemFilter.ALL) }
+    var goalFilter by rememberSaveable { mutableStateOf(GoalListFilter.ACTIVE) }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
-        item { FinanceHeader("اهداف و کیف پول", "هدف‌ها، حساب‌ها و تصویر واقعی ارزش خالص") }
+    var itemEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var itemEditorKind by rememberSaveable { mutableStateOf("ASSET") }
+    var editingItem by remember { mutableStateOf<WealthItemEntity?>(null) }
+    var pendingDeleteItem by remember { mutableStateOf<WealthItemEntity?>(null) }
 
-        item {
-            FinanceGoalsSection(
-                portfolio = goalPortfolio,
-                onAddGoal = { addingGoal = true; goalEditor = null },
-                onEditGoal = { goalEditor = it; addingGoal = true },
-                onDeleteGoal = { pendingGoalDelete = it },
-                onAddMoney = { movementGoalId = it; withdrawing = false },
-                onWithdrawMoney = { movementGoalId = it; withdrawing = true }
+    var goalEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<FinancialGoalEntity?>(null) }
+    var movementGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawing by rememberSaveable { mutableStateOf(false) }
+    var selectedGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val scope = rememberCoroutineScope()
+    val selectedGoal = selectedGoalId?.let { id ->
+        goalPortfolio.goals.firstOrNull { it.goal.id == id }
+    }
+
+    fun showUndo(message: String, undo: () -> Unit) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "بازگردانی",
+                duration = SnackbarDuration.Long
             )
-            Spacer(Modifier.height(18.dp))
+            if (result == SnackbarResult.ActionPerformed) undo()
         }
+    }
 
-        if (snapshot.accounts.isNotEmpty()) {
-            item { FinanceSection("کیف پول‌ها و حساب‌ها", "موجودی خودکار از آخرین پیامک بانکی") }
-            items(snapshot.accounts, key = { it.key }) { account -> WealthAccountCard(account) }
-            item { Spacer(Modifier.height(14.dp)) }
-        }
+    fun openNewItem(kind: String) {
+        itemEditorKind = kind
+        editingItem = null
+        itemEditorOpen = true
+    }
 
-        item {
-            FinanceSection("دارایی خالص", "آنچه داری منهای بدهی‌ها")
-            NetWorthHero(snapshot.wealth)
-            Spacer(Modifier.height(10.dp))
-            WealthMetrics(snapshot.wealth)
-            Spacer(Modifier.height(14.dp))
-        }
+    fun openGoalEditor(goal: FinancialGoalEntity? = null) {
+        selectedGoalId = null
+        editingGoal = goal
+        goalEditorOpen = true
+    }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(onClick = { editing = null; editorKind = "ASSET" }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Text(" دارایی")
-                }
-                FilledTonalButton(onClick = { editing = null; editorKind = "RECEIVABLE" }, modifier = Modifier.weight(1f)) {
-                    Text("+ طلب")
-                }
-                FilledTonalButton(onClick = { editing = null; editorKind = "LIABILITY" }, modifier = Modifier.weight(1f)) {
-                    Text("+ بدهی")
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-        }
+    fun openMovement(goalId: String, isWithdrawal: Boolean) {
+        selectedGoalId = null
+        movementGoalId = goalId
+        withdrawing = isWithdrawal
+    }
 
-        if (snapshot.wealth.breakdown.isNotEmpty()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 104.dp)
+        ) {
             item {
-                FinanceSection("ترکیب دارایی", "بانک، دارایی دستی، طلب و بدهی")
-                FinancePanel { WealthBreakdownChart(snapshot.wealth) }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-
-        if (wealthItems.isNotEmpty()) {
-            item { FinanceSection("موارد ثبت‌شده", "دارایی‌ها و تعهدات دستی") }
-            items(
-                wealthItems.sortedWith(compareBy<WealthItemEntity> { wealthKindOrder(it.kind) }.thenBy { it.title }),
-                key = { it.id }
-            ) { item ->
-                WealthItemCard(
-                    item = item,
-                    onEdit = { editing = item; editorKind = item.kind },
-                    onDelete = { pendingDelete = item }
+                FinanceHeader(
+                    title = "دارایی و هدف‌ها",
+                    subtitle = "ارزش خالص، بدهی‌ها و برنامه‌های مالی در یک نگاه",
+                    actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    actionContentDescription = if (amountsVisible) "مخفی کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+                    onAction = { onAmountsVisibilityChange(!amountsVisible) }
                 )
             }
-            item { Spacer(Modifier.height(14.dp)) }
-        } else if (snapshot.accounts.isEmpty()) {
             item {
-                FinancePanel {
-                    Column {
-                        Text("هنوز چیزی برای ارزش خالص ثبت نشده", fontWeight = FontWeight.Bold)
-                        Text(
-                            "یک دارایی، طلب یا بدهی اضافه کن؛ موجودی حساب‌های بانکی با پیامک‌های دارای مانده خودکار ظاهر می‌شود.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                WealthSectionSelector(
+                    selected = section,
+                    wealthItems = wealthItems,
+                    goalPortfolio = goalPortfolio,
+                    onSelected = { section = it }
+                )
+                Spacer(Modifier.height(FinanceSpacing.sm))
+            }
+
+            when (section) {
+                WealthScreenSection.OVERVIEW -> {
+                    item {
+                        NetWorthHero(snapshot.wealth, amountsVisible)
+                        Spacer(Modifier.height(FinanceSpacing.sm))
+                    }
+                    item {
+                        WealthHealthCard(snapshot.wealth, amountsVisible)
+                        Spacer(Modifier.height(FinanceSpacing.sm))
+                    }
+                    item {
+                        WealthMetrics(snapshot.wealth, amountsVisible)
+                        Spacer(Modifier.height(FinanceSpacing.lg))
+                    }
+
+                    goalPortfolio.nextGoal?.let { goal ->
+                        item {
+                            FinanceSection("هدف بعدی", "نزدیک‌ترین برنامه فعال برای ادامه")
+                            FinanceGoalMiniCard(
+                                goal = goal,
+                                amountsVisible = amountsVisible,
+                                onOpen = {
+                                    section = WealthScreenSection.GOALS
+                                    selectedGoalId = goal.goal.id
+                                }
+                            )
+                            Spacer(Modifier.height(FinanceSpacing.lg))
+                        }
+                    }
+
+                    if (snapshot.accounts.isNotEmpty()) {
+                        item {
+                            FinanceSection(
+                                "حساب‌های بانکی",
+                                "موجودی استخراج‌شده از آخرین پیامک دارای مانده"
+                            )
+                        }
+                        items(snapshot.accounts, key = { it.key }) { account ->
+                            WealthAccountCard(account, amountsVisible)
+                        }
+                        item { Spacer(Modifier.height(FinanceSpacing.lg)) }
+                    }
+
+                    if (snapshot.wealth.breakdown.isNotEmpty()) {
+                        item {
+                            FinanceSection("ترکیب ارزش خالص", "سهم دارایی، طلب و بدهی")
+                            FinanceCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = FinanceSpacing.pageHorizontal)
+                            ) {
+                                WealthBreakdownChart(snapshot.wealth, amountsVisible)
+                            }
+                            Spacer(Modifier.height(FinanceSpacing.lg))
+                        }
+                    }
+
+                    if (snapshot.internalTransfers.isNotEmpty()) {
+                        item {
+                            FinanceSection(
+                                "انتقال‌های داخلی اخیر",
+                                "برای جلوگیری از دوباره‌شماری از درآمد و هزینه حذف شده‌اند"
+                            )
+                        }
+                        items(snapshot.internalTransfers.take(5), key = { it.id }) { transfer ->
+                            WealthTransferCard(transfer, amountsVisible)
+                        }
+                    }
+
+                    if (
+                        snapshot.accounts.isEmpty() &&
+                        wealthItems.isEmpty() &&
+                        goalPortfolio.goals.isEmpty()
+                    ) {
+                        item {
+                            WealthOverviewEmptyState(
+                                onAddItem = { openNewItem("ASSET") },
+                                onAddGoal = { openGoalEditor() }
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+
+                WealthScreenSection.ITEMS -> {
+                    item {
+                        WealthItemSummary(
+                            items = wealthItems,
+                            amountsVisible = amountsVisible
+                        )
+                        Spacer(Modifier.height(FinanceSpacing.sm))
+                    }
+                    item {
+                        WealthAddActions(
+                            onAddAsset = { openNewItem("ASSET") },
+                            onAddReceivable = { openNewItem("RECEIVABLE") },
+                            onAddLiability = { openNewItem("LIABILITY") }
+                        )
+                        Spacer(Modifier.height(FinanceSpacing.sm))
+                    }
+                    item {
+                        WealthItemFilterRow(
+                            selected = itemFilter,
+                            items = wealthItems,
+                            onSelected = { itemFilter = it }
+                        )
+                        Spacer(Modifier.height(FinanceSpacing.xs))
+                    }
+
+                    val filteredItems = filterWealthItems(wealthItems, itemFilter)
+                    if (filteredItems.isEmpty()) {
+                        item {
+                            WealthItemsEmptyState(
+                                filter = itemFilter,
+                                onAdd = {
+                                    openNewItem(
+                                        when (itemFilter) {
+                                            WealthItemFilter.LIABILITY -> "LIABILITY"
+                                            WealthItemFilter.RECEIVABLE -> "RECEIVABLE"
+                                            else -> "ASSET"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    } else {
+                        item {
+                            FilteredItemsTotal(
+                                filter = itemFilter,
+                                items = filteredItems,
+                                amountsVisible = amountsVisible
+                            )
+                        }
+                        items(filteredItems, key = { it.id }) { item ->
+                            WealthItemCard(
+                                item = item,
+                                amountsVisible = amountsVisible,
+                                onEdit = {
+                                    editingItem = item
+                                    itemEditorKind = item.kind
+                                    itemEditorOpen = true
+                                },
+                                onDelete = { pendingDeleteItem = item }
+                            )
+                        }
+                    }
+                }
+
+                WealthScreenSection.GOALS -> {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = FinanceSpacing.pageHorizontal),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "هدف‌های مالی",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    "هر هدف را با گردش، موعد و سرعت پیشرفت مدیریت کن",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FilledTonalButton(onClick = { openGoalEditor() }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text(" هدف جدید")
+                            }
+                        }
+                        Spacer(Modifier.height(FinanceSpacing.sm))
+                    }
+
+                    if (goalPortfolio.goals.isNotEmpty()) {
+                        item {
+                            GoalPortfolioSummary(goalPortfolio, amountsVisible)
+                            Spacer(Modifier.height(FinanceSpacing.sm))
+                            GoalFilterRow(
+                                selected = goalFilter,
+                                portfolio = goalPortfolio,
+                                onSelected = { goalFilter = it }
+                            )
+                            Spacer(Modifier.height(FinanceSpacing.xs))
+                        }
+                    }
+
+                    val filteredGoals = filterGoals(goalPortfolio.goals, goalFilter)
+                    if (filteredGoals.isEmpty()) {
+                        item {
+                            GoalEmptyState(
+                                filter = goalFilter,
+                                onAddGoal = { openGoalEditor() }
+                            )
+                        }
+                    } else {
+                        items(filteredGoals, key = { it.goal.id }) { progress ->
+                            GoalCard(
+                                progress = progress,
+                                amountsVisible = amountsVisible,
+                                onOpen = { selectedGoalId = progress.goal.id },
+                                onAddMoney = { openMovement(progress.goal.id, false) }
+                            )
+                        }
+                    }
+
+                    if (goalPortfolio.insights.isNotEmpty() && amountsVisible) {
+                        item {
+                            Spacer(Modifier.height(FinanceSpacing.sm))
+                            FinanceInsights(goalPortfolio.insights)
+                        }
+                    }
+                }
             }
         }
 
-        if (snapshot.internalTransfers.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(6.dp))
-                FinanceSection("انتقال‌های داخلی", "از درآمد و هزینه واقعی حذف شده‌اند")
-            }
-            items(snapshot.internalTransfers.take(10), key = { it.id }) { transfer ->
-                WealthTransferCard(transfer)
-            }
+        if (selectedGoal == null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(FinanceSpacing.sm)
+            )
         }
     }
 
-    editorKind?.let { kind ->
-        WealthEditorDialog(
-            kind = kind,
-            existing = editing,
-            onDismiss = { editorKind = null; editing = null },
-            onSave = { id, title, category, amount, note, include ->
-                onSaveItem(id, kind, title, category, amount, note, include)
-                editorKind = null
-                editing = null
-            }
-        )
-    }
-
-    pendingDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف «${item.title}»؟") },
-            text = { Text("این مورد از محاسبه ارزش خالص حذف می‌شود ولی تراکنش‌های بانکی تغییری نمی‌کنند.") },
-            confirmButton = {
-                TextButton(onClick = { onDeleteItem(item.id); pendingDelete = null }) { Text("حذف") }
+    if (itemEditorOpen) {
+        WealthEditorSheet(
+            initialKind = itemEditorKind,
+            existing = editingItem,
+            onDismiss = {
+                itemEditorOpen = false
+                editingItem = null
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("انصراف") } }
+            onSave = { id, kind, title, category, amount, note, include ->
+                val previous = editingItem
+                onSaveItem(id, kind, title, category, amount, note, include) { saved ->
+                    if (saved != null) {
+                        itemEditorOpen = false
+                        editingItem = null
+                        showUndo(
+                            message = if (previous == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد"
+                        ) {
+                            if (previous != null) {
+                                onRestoreItem(previous)
+                            } else {
+                                onDeleteItem(saved) {}
+                            }
+                        }
+                    }
+                }
+            }
         )
     }
 
-    if (addingGoal) {
-        GoalEditorDialog(
-            existing = goalEditor,
-            onDismiss = { addingGoal = false; goalEditor = null },
+    pendingDeleteItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteItem = null },
+            title = { Text("حذف «${item.title}»؟") },
+            text = {
+                Text("این مورد از ارزش خالص حذف می‌شود و تا پایان فرصت بازگردانی قابل بازیابی است.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteItem = null
+                        onDeleteItem(item) {
+                            showUndo("مورد مالی حذف شد") { onRestoreItem(item) }
+                        }
+                    }
+                ) {
+                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteItem = null }) { Text("انصراف") }
+            }
+        )
+    }
+
+    if (goalEditorOpen) {
+        val existingProgress = editingGoal?.id?.let { id ->
+            goalPortfolio.goals.firstOrNull { it.goal.id == id }
+        }
+        GoalEditorSheet(
+            existing = editingGoal,
+            savedToman = existingProgress?.savedToman ?: 0L,
+            onDismiss = {
+                goalEditorOpen = false
+                editingGoal = null
+            },
             onSave = { id, title, category, target, targetDate, priority ->
-                onSaveGoal(id, title, category, target, targetDate, priority)
-                addingGoal = false
-                goalEditor = null
+                val previous = editingGoal
+                onSaveGoal(id, title, category, target, targetDate, priority) { saved ->
+                    if (saved != null) {
+                        goalEditorOpen = false
+                        editingGoal = null
+                        showUndo(
+                            message = if (previous == null) "هدف ساخته شد" else "هدف به‌روزرسانی شد"
+                        ) {
+                            if (previous != null) {
+                                onRestoreGoalSnapshot(previous)
+                            } else {
+                                onDeleteGoal(saved) {}
+                            }
+                        }
+                    }
+                }
             }
         )
     }
 
     movementGoalId?.let { goalId ->
-        val goalProgress = goalPortfolio.goals.firstOrNull { it.goal.id == goalId }
-        val goalTitle = goalProgress?.goal?.title ?: "هدف"
-        GoalMovementDialog(
-            title = goalTitle,
-            withdrawing = withdrawing,
-            maxAvailableToman = goalProgress?.savedToman,
-            onDismiss = { movementGoalId = null },
-            onSave = { amount, note ->
-                onGoalMovement(goalId, amount, note)
-                movementGoalId = null
-            }
-        )
+        goalPortfolio.goals.firstOrNull { it.goal.id == goalId }?.let { progress ->
+            GoalMovementSheet(
+                goal = progress,
+                withdrawing = withdrawing,
+                onDismiss = { movementGoalId = null },
+                onSave = { amount, note ->
+                    onGoalMovement(goalId, amount, note) { movement ->
+                        if (movement != null) {
+                            movementGoalId = null
+                            showUndo(
+                                if (movement.amountToman > 0L) "واریز ثبت شد" else "برداشت ثبت شد"
+                            ) {
+                                onDeleteGoalMovement(movement) {}
+                            }
+                        }
+                    }
+                }
+            )
+        }
     }
 
-    pendingGoalDelete?.let { goalId ->
-        AlertDialog(
-            onDismissRequest = { pendingGoalDelete = null },
-            title = { Text("حذف هدف مالی؟") },
-            text = { Text("خود هدف حذف می‌شود؛ سوابق آن در Sync به‌صورت امن حذف‌شده علامت می‌خورند.") },
-            confirmButton = {
-                TextButton(onClick = { onDeleteGoal(goalId); pendingGoalDelete = null }) { Text("حذف") }
+    selectedGoal?.let { progress ->
+        val movements = goalMovements.filter { it.goalId == progress.goal.id && it.deletedAt == null }
+        GoalDetailsSheet(
+            progress = progress,
+            movements = movements,
+            amountsVisible = amountsVisible,
+            snackbarHostState = snackbarHostState,
+            onDismiss = { selectedGoalId = null },
+            onAddMoney = { openMovement(progress.goal.id, false) },
+            onWithdrawMoney = { openMovement(progress.goal.id, true) },
+            onEdit = { openGoalEditor(progress.goal) },
+            onTogglePause = {
+                val previous = progress.goal
+                val nextStatus = if (previous.status == "PAUSED") "ACTIVE" else "PAUSED"
+                onSetGoalStatus(previous, nextStatus) { updated ->
+                    if (updated != null) {
+                        showUndo(
+                            if (nextStatus == "PAUSED") "هدف متوقف شد" else "هدف دوباره فعال شد"
+                        ) {
+                            onRestoreGoalSnapshot(previous)
+                        }
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { pendingGoalDelete = null }) { Text("انصراف") } }
+            onDeleteGoal = {
+                val goalSnapshot = progress.goal
+                val movementSnapshots = movements
+                selectedGoalId = null
+                onDeleteGoal(goalSnapshot) {
+                    showUndo("هدف و گردش‌های آن حذف شد") {
+                        onRestoreDeletedGoal(goalSnapshot, movementSnapshots)
+                    }
+                }
+            },
+            onDeleteMovement = { movement ->
+                onDeleteGoalMovement(movement) {
+                    showUndo("گردش هدف حذف شد") {
+                        onRestoreGoalMovement(movement)
+                    }
+                }
+            }
         )
     }
 }
 
 @Composable
-internal fun FinanceNetWorthMiniCard(wealth: WealthSummary, onOpen: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
-        onClick = onOpen
+private fun WealthSectionSelector(
+    selected: WealthScreenSection,
+    wealthItems: List<WealthItemEntity>,
+    goalPortfolio: GoalPortfolio,
+    onSelected: (WealthScreenSection) -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.pageHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
     ) {
-        Row(modifier = Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(
-                    Icons.Rounded.Savings,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(10.dp).size(21.dp)
-                )
+        items(WealthScreenSection.entries) { section ->
+            val count = when (section) {
+                WealthScreenSection.OVERVIEW -> null
+                WealthScreenSection.ITEMS -> wealthItems.count { it.deletedAt == null }
+                WealthScreenSection.GOALS -> goalPortfolio.goals.size
             }
-            Spacer(Modifier.size(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("ارزش خالص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(signedMoney(wealth.netWorthToman), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("دارایی ${MoneyFormatter.compactToman(wealth.grossAssetsToman)}", style = MaterialTheme.typography.labelSmall)
-                Text(
-                    "بدهی ${MoneyFormatter.compactToman(wealth.liabilitiesToman)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (wealth.liabilitiesToman > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            FilterChip(
+                selected = selected == section,
+                onClick = { onSelected(section) },
+                label = {
+                    Text(
+                        if (count == null) section.label
+                        else "${section.label} ${MoneyFormatter.toPersianDigits(count.toString())}"
+                    )
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun NetWorthHero(wealth: WealthSummary) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+private fun NetWorthHero(
+    wealth: WealthSummary,
+    amountsVisible: Boolean
+) {
+    val semantic = FinanceThemeTokens.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+        color = MaterialTheme.colorScheme.primary
     ) {
-        Column(modifier = Modifier.padding(22.dp)) {
-            Text("ارزش خالص فعلی", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f))
-            Text(
-                signedMoney(wealth.netWorthToman),
-                color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Black
-            )
-            Spacer(Modifier.height(13.dp))
-            Text(
-                "دارایی و طلب ${MoneyFormatter.fullToman(wealth.grossAssetsToman)} · بدهی ${MoneyFormatter.fullToman(wealth.liabilitiesToman)}",
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (wealth.grossAssetsToman > 0L) {
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(0.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = androidx.compose.ui.graphics.Color.Transparent
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(FinanceSpacing.xl)
                 ) {
                     Text(
-                        "نسبت بدهی به دارایی: ${MoneyFormatter.percent(wealth.debtToAssetsRatio * 100)}",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        "ارزش خالص فعلی",
+                        color = semantic.onHeroMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        privateSignedToman(wealth.netWorthToman, amountsVisible),
+                        color = semantic.onHero,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(FinanceSpacing.sm))
+                    Text(
+                        "دارایی و طلب ${privateCompactToman(wealth.grossAssetsToman, amountsVisible)} · بدهی ${privateCompactToman(wealth.liabilitiesToman, amountsVisible)}",
+                        color = semantic.onHeroMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(FinanceSpacing.sm))
+                    val health = WealthAnalytics.healthLevel(wealth)
+                    FinanceStatusPill(
+                        text = when (health) {
+                            WealthHealthLevel.HEALTHY -> "ساختار مالی متعادل"
+                            WealthHealthLevel.WATCH -> "بدهی نیازمند توجه"
+                            WealthHealthLevel.HIGH_RISK -> "ریسک بدهی بالا"
+                        },
+                        icon = when (health) {
+                            WealthHealthLevel.HEALTHY -> Icons.Rounded.CheckCircle
+                            WealthHealthLevel.WATCH -> Icons.Rounded.Info
+                            WealthHealthLevel.HIGH_RISK -> Icons.Rounded.WarningAmber
+                        },
+                        tone = when (health) {
+                            WealthHealthLevel.HEALTHY -> FinanceTone.SUCCESS
+                            WealthHealthLevel.WATCH -> FinanceTone.WARNING
+                            WealthHealthLevel.HIGH_RISK -> FinanceTone.ERROR
+                        }
                     )
                 }
             }
@@ -309,215 +694,890 @@ private fun NetWorthHero(wealth: WealthSummary) {
 }
 
 @Composable
-private fun WealthMetrics(wealth: WealthSummary) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+private fun WealthHealthCard(
+    wealth: WealthSummary,
+    amountsVisible: Boolean
+) {
+    val level = WealthAnalytics.healthLevel(wealth)
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WealthMetric("موجودی بانک‌ها", wealth.bankLiquidityToman, Modifier.weight(1f))
-            WealthMetric("دارایی دستی", wealth.manualAssetsToman, Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = when (level) {
+                    WealthHealthLevel.HEALTHY -> Icons.Rounded.TrendingUp
+                    WealthHealthLevel.WATCH -> Icons.Rounded.Info
+                    WealthHealthLevel.HIGH_RISK -> Icons.Rounded.WarningAmber
+                },
+                contentDescription = null,
+                tone = when (level) {
+                    WealthHealthLevel.HEALTHY -> FinanceTone.SUCCESS
+                    WealthHealthLevel.WATCH -> FinanceTone.WARNING
+                    WealthHealthLevel.HIGH_RISK -> FinanceTone.ERROR
+                }
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("سلامت ارزش خالص", fontWeight = FontWeight.Black)
+                Text(
+                    text = when (level) {
+                        WealthHealthLevel.HEALTHY -> "بدهی ثبت‌شده نسبت به دارایی‌ها در محدوده کم‌ریسک است."
+                        WealthHealthLevel.WATCH -> "حدود یک‌چهارم یا بیشتر از دارایی‌ها معادل بدهی است؛ روند را ماهانه بررسی کن."
+                        WealthHealthLevel.HIGH_RISK -> "بدهی نسبت به دارایی بالاست یا ارزش خالص منفی شده؛ کاهش تعهدات را در اولویت قرار بده."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WealthMetric("طلب‌ها", wealth.receivablesToman, Modifier.weight(1f))
-            WealthMetric("بدهی‌ها", wealth.liabilitiesToman, Modifier.weight(1f), danger = wealth.liabilitiesToman > 0)
+        Spacer(Modifier.height(FinanceSpacing.sm))
+        HorizontalDivider()
+        Spacer(Modifier.height(FinanceSpacing.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)) {
+            HealthMetric(
+                label = "نسبت بدهی به دارایی",
+                value = MoneyFormatter.percent(wealth.debtToAssetsRatio * 100),
+                modifier = Modifier.weight(1f)
+            )
+            HealthMetric(
+                label = "پوشش بدهی با بانک",
+                value = wealth.bankDebtCoverageRatio?.let { ratio ->
+                    MoneyFormatter.percent(ratio * 100)
+                } ?: "بدون بدهی",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (wealth.excludedItemCount > 0) {
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = FinanceThemeTokens.colors.softCard
+            ) {
+                Text(
+                    text = "${MoneyFormatter.toPersianDigits(wealth.excludedItemCount.toString())} مورد به ارزش ${privateFullToman(wealth.excludedAmountToman, amountsVisible)} خارج از محاسبه است.",
+                    modifier = Modifier.padding(FinanceSpacing.sm),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun WealthMetric(label: String, amount: Long, modifier: Modifier, danger: Boolean = false) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun HealthMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Black,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WealthMetrics(
+    wealth: WealthSummary,
+    amountsVisible: Boolean
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal)
+    ) {
+        val narrow = maxWidth < 340.dp
+        if (narrow) {
+            Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                WealthMetric("موجودی بانک‌ها", wealth.bankLiquidityToman, amountsVisible)
+                WealthMetric("دارایی دستی", wealth.manualAssetsToman, amountsVisible)
+                WealthMetric("طلب‌ها", wealth.receivablesToman, amountsVisible)
+                WealthMetric(
+                    "بدهی‌ها",
+                    wealth.liabilitiesToman,
+                    amountsVisible,
+                    danger = wealth.liabilitiesToman > 0L
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                    WealthMetric(
+                        "موجودی بانک‌ها",
+                        wealth.bankLiquidityToman,
+                        amountsVisible,
+                        modifier = Modifier.weight(1f)
+                    )
+                    WealthMetric(
+                        "دارایی دستی",
+                        wealth.manualAssetsToman,
+                        amountsVisible,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                    WealthMetric(
+                        "طلب‌ها",
+                        wealth.receivablesToman,
+                        amountsVisible,
+                        modifier = Modifier.weight(1f)
+                    )
+                    WealthMetric(
+                        "بدهی‌ها",
+                        wealth.liabilitiesToman,
+                        amountsVisible,
+                        modifier = Modifier.weight(1f),
+                        danger = wealth.liabilitiesToman > 0L
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WealthMetric(
+    label: String,
+    amount: Long,
+    amountsVisible: Boolean,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = FinanceThemeTokens.colors.softCard
+    ) {
+        Column(modifier = Modifier.padding(FinanceSpacing.sm)) {
             Text(
-                MoneyFormatter.compactToman(amount),
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                privateCompactToman(amount, amountsVisible),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.Black,
+                color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 @Composable
-internal fun WealthBreakdownChart(wealth: WealthSummary) {
-    val positive = wealth.breakdown.filter { it.kind != "LIABILITY" }
-    val maxValue = (positive.maxOfOrNull { it.amountToman } ?: 1L).coerceAtLeast(1L)
-    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        positive.take(7).forEach { item ->
+private fun WealthAccountCard(
+    account: AccountSummary,
+    amountsVisible: Boolean
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal, vertical = FinanceSpacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = Icons.Rounded.AccountBalance,
+                contentDescription = null,
+                tone = FinanceTone.PRIMARY
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(account.bankName, fontWeight = FontWeight.Black)
+                Text(
+                    "${account.maskedAccount} · به‌روزرسانی ${PersianDateFormatter.dayLabel(
+                        Instant.ofEpochMilli(account.balanceUpdatedAt)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                    )}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                privateSignedToman(account.balanceToman, amountsVisible),
+                modifier = Modifier.widthIn(max = 150.dp),
+                fontWeight = FontWeight.Black,
+                color = if (account.balanceToman < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(FinanceSpacing.xs))
+        Text(
+            "این ماه ورودی ${privateCompactToman(account.monthIncomeToman, amountsVisible)} · خروجی ${privateCompactToman(account.monthExpenseToman, amountsVisible)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun WealthBreakdownChart(
+    wealth: WealthSummary,
+    amountsVisible: Boolean = true
+) {
+    val maxValue = (wealth.breakdown.maxOfOrNull { it.amountToman } ?: 1L).coerceAtLeast(1L)
+    Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)) {
+        wealth.breakdown.take(10).forEach { item ->
+            val liability = item.kind == "LIABILITY"
             Column {
-                Row {
-                    Text(item.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    Text(MoneyFormatter.fullToman(item.amountToman), style = MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.label,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (liability) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        privateFullToman(item.amountToman, amountsVisible),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (liability) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(FinanceSpacing.xxs))
                 LinearProgressIndicator(
-                    progress = { (item.amountToman.toDouble() / maxValue).coerceIn(0.0, 1.0).toFloat() },
-                    modifier = Modifier.fillMaxWidth().height(7.dp),
+                    progress = {
+                        (item.amountToman.toDouble() / maxValue.toDouble())
+                            .coerceIn(0.0, 1.0)
+                            .toFloat()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(FinanceSizes.progressHeight),
+                    color = if (liability) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }
         }
-        if (wealth.liabilitiesToman > 0L) {
-            HorizontalDivider()
-            Row {
-                Text("بدهی‌ها", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                Text(MoneyFormatter.fullToman(wealth.liabilitiesToman), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-            }
-        }
     }
 }
 
 @Composable
-private fun WealthItemCard(item: WealthItemEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val kindLabel = when (item.kind) {
-        "ASSET" -> "دارایی"
-        "LIABILITY" -> "بدهی"
-        "RECEIVABLE" -> "طلب"
-        else -> item.kind
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        shape = RoundedCornerShape(21.dp)
+private fun WealthTransferCard(
+    transfer: InternalTransferMatch,
+    amountsVisible: Boolean
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal, vertical = FinanceSpacing.xs)
     ) {
-        Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = Icons.Rounded.SwapHoriz,
+                contentDescription = null,
+                tone = FinanceTone.INFO
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.title, fontWeight = FontWeight.ExtraBold)
-                Text("$kindLabel · ${item.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                item.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text("${transfer.fromBank} ← ${transfer.toBank}", fontWeight = FontWeight.Black)
+                Text(
+                    "انتقال داخلی · اطمینان ${MoneyFormatter.percent(transfer.confidence * 100)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    MoneyFormatter.fullToman(item.amountToman),
+                    privateFullToman(transfer.amountToman, amountsVisible),
                     fontWeight = FontWeight.Black,
-                    color = if (item.kind == "LIABILITY") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (!item.includeInNetWorth) Text("خارج از ارزش خالص", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "ویرایش") }
-            IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف") }
-        }
-    }
-}
-
-@Composable
-private fun WealthAccountCard(account: AccountSummary) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        shape = RoundedCornerShape(21.dp)
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(9.dp).size(20.dp))
-            }
-            Spacer(Modifier.size(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(account.bankName, fontWeight = FontWeight.ExtraBold)
-                Text(account.maskedAccount, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(MoneyFormatter.fullToman(account.balanceToman), fontWeight = FontWeight.Black)
-        }
-    }
-}
-
-@Composable
-private fun WealthTransferCard(transfer: InternalTransferMatch) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("${transfer.fromBank} ← ${transfer.toBank}", fontWeight = FontWeight.Bold)
-                Text("انتقال داخلی · اطمینان ${MoneyFormatter.percent(transfer.confidence * 100)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(MoneyFormatter.fullToman(transfer.amountToman), fontWeight = FontWeight.Black)
-                if (transfer.feeToman > 0) Text("کارمزد ${MoneyFormatter.fullToman(transfer.feeToman)}", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WealthEditorDialog(
-    kind: String,
-    existing: WealthItemEntity?,
-    onDismiss: () -> Unit,
-    onSave: (String?, String, String, Long, String?, Boolean) -> Unit
-) {
-    val categories = when (kind) {
-        "LIABILITY" -> liabilityCategories
-        "RECEIVABLE" -> receivableCategories
-        else -> assetCategories
-    }
-    var title by remember(existing?.id, kind) { mutableStateOf(existing?.title.orEmpty()) }
-    var category by remember(existing?.id, kind) { mutableStateOf(existing?.category ?: categories.first()) }
-    var amount by remember(existing?.id, kind) { mutableStateOf(existing?.amountToman?.toString().orEmpty()) }
-    var note by remember(existing?.id, kind) { mutableStateOf(existing?.note.orEmpty()) }
-    var include by remember(existing?.id, kind) { mutableStateOf(existing?.includeInNetWorth ?: true) }
-    val parsedAmount = MoneyFormatter.parseTomanInput(amount)
-    val titleText = when (kind) {
-        "LIABILITY" -> if (existing == null) "ثبت بدهی" else "ویرایش بدهی"
-        "RECEIVABLE" -> if (existing == null) "ثبت طلب" else "ویرایش طلب"
-        else -> if (existing == null) "ثبت دارایی" else "ویرایش دارایی"
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(titleText, fontWeight = FontWeight.Black) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (kind == "ASSET") {
-                    Text("موجودی حساب بانکی را اینجا دوباره وارد نکن؛ بانک‌ها آن را خودکار از پیامک محاسبه می‌کنند.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (transfer.feeToman > 0L) {
+                    Text(
+                        "کارمزد ${privateFullToman(transfer.feeToman, amountsVisible)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(categories) { item ->
-                        FilterChip(
-                            selected = category == item,
-                            onClick = { category = item },
-                            label = { Text(item) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WealthOverviewEmptyState(
+    onAddItem: () -> Unit,
+    onAddGoal: () -> Unit
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            FinanceIconTile(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                contentDescription = null,
+                tone = FinanceTone.PRIMARY
+            )
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Text("تصویر مالی هنوز کامل نیست", fontWeight = FontWeight.Black)
+            Text(
+                "یک دارایی یا هدف اضافه کن؛ حساب‌های بانکی با پیامک دارای مانده به‌صورت خودکار ظاهر می‌شوند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                Button(onClick = onAddItem, modifier = Modifier.weight(1f)) {
+                    Text("ثبت دارایی")
+                }
+                OutlinedButton(onClick = onAddGoal, modifier = Modifier.weight(1f)) {
+                    Text("ساخت هدف")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WealthItemSummary(
+    items: List<WealthItemEntity>,
+    amountsVisible: Boolean
+) {
+    val included = items.filter { it.deletedAt == null && it.includeInNetWorth }
+    val net = wealthItemsNetTotal(included)
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        containerColor = MaterialTheme.colorScheme.primaryContainer
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = Icons.Rounded.ReceiptLong,
+                contentDescription = null,
+                tone = FinanceTone.PRIMARY
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "خالص موارد دستی",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                )
+                Text(
+                    privateSignedToman(net, amountsVisible),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                "${MoneyFormatter.toPersianDigits(included.size.toString())} مورد فعال",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun WealthAddActions(
+    onAddAsset: () -> Unit,
+    onAddReceivable: () -> Unit,
+    onAddLiability: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+    ) {
+        Button(onClick = onAddAsset, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(" افزودن دارایی")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+            FilledTonalButton(onClick = onAddReceivable, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.AttachMoney, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(" ثبت طلب")
+            }
+            FilledTonalButton(onClick = onAddLiability, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(" ثبت بدهی")
+            }
+        }
+    }
+}
+
+@Composable
+private fun WealthItemFilterRow(
+    selected: WealthItemFilter,
+    items: List<WealthItemEntity>,
+    onSelected: (WealthItemFilter) -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.pageHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+    ) {
+        items(WealthItemFilter.entries) { filter ->
+            val count = filterWealthItems(items, filter).size
+            FilterChip(
+                selected = selected == filter,
+                onClick = { onSelected(filter) },
+                label = { Text("${filter.label} ${MoneyFormatter.toPersianDigits(count.toString())}") }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilteredItemsTotal(
+    filter: WealthItemFilter,
+    items: List<WealthItemEntity>,
+    amountsVisible: Boolean
+) {
+    val total = when (filter) {
+        WealthItemFilter.ALL -> wealthItemsNetTotal(items)
+        WealthItemFilter.EXCLUDED -> wealthItemsNetTotal(items, includeExcluded = true)
+        else -> items.sumOf { it.amountToman }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal, vertical = FinanceSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "${MoneyFormatter.toPersianDigits(items.size.toString())} مورد",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (filter == WealthItemFilter.ALL || filter == WealthItemFilter.EXCLUDED) {
+                val prefix = if (filter == WealthItemFilter.EXCLUDED) "خالص خارج از محاسبه" else "خالص"
+                "$prefix ${privateSignedToman(total, amountsVisible)}"
+            } else {
+                "جمع ${privateFullToman(total, amountsVisible)}"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Black,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WealthItemsEmptyState(
+    filter: WealthItemFilter,
+    onAdd: () -> Unit
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            FinanceIconTile(
+                icon = when (filter) {
+                    WealthItemFilter.LIABILITY -> Icons.Rounded.CreditCard
+                    WealthItemFilter.RECEIVABLE -> Icons.Rounded.AttachMoney
+                    WealthItemFilter.EXCLUDED -> Icons.Rounded.VisibilityOff
+                    else -> Icons.Rounded.AccountBalanceWallet
+                },
+                contentDescription = null,
+                tone = FinanceTone.NEUTRAL
+            )
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Text(
+                when (filter) {
+                    WealthItemFilter.ASSET -> "دارایی دستی ثبت نشده"
+                    WealthItemFilter.RECEIVABLE -> "طلبی ثبت نشده"
+                    WealthItemFilter.LIABILITY -> "بدهی ثبت‌شده‌ای نداری"
+                    WealthItemFilter.EXCLUDED -> "مورد خارج از محاسبه‌ای نیست"
+                    WealthItemFilter.ALL -> "هنوز مورد مالی ثبت نشده"
+                },
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                if (filter == WealthItemFilter.EXCLUDED) {
+                    "مواردی که در فرم از ارزش خالص خارج شوند اینجا دیده می‌شوند."
+                } else {
+                    "ارزش فعلی را ثبت کن تا تصویر ارزش خالص دقیق‌تر شود."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (filter != WealthItemFilter.EXCLUDED) {
+                Spacer(Modifier.height(FinanceSpacing.sm))
+                OutlinedButton(onClick = onAdd) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" ثبت مورد")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WealthItemCard(
+    item: WealthItemEntity,
+    amountsVisible: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val presentation = wealthKindPresentation(item.kind)
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal, vertical = FinanceSpacing.xs),
+        onClick = onEdit
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            FinanceIconTile(
+                icon = presentation.icon,
+                contentDescription = null,
+                tone = presentation.tone
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${presentation.label} · ${item.category}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                item.note?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(FinanceSpacing.xs))
+                FinanceStatusPill(
+                    text = if (item.includeInNetWorth) "داخل ارزش خالص" else "خارج از محاسبه",
+                    icon = if (item.includeInNetWorth) Icons.Rounded.CheckCircle else Icons.Rounded.VisibilityOff,
+                    tone = if (item.includeInNetWorth) FinanceTone.SUCCESS else FinanceTone.NEUTRAL
+                )
+            }
+            Spacer(Modifier.width(FinanceSpacing.xs))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    privateFullToman(item.amountToman, amountsVisible),
+                    modifier = Modifier.widthIn(max = 145.dp),
+                    fontWeight = FontWeight.Black,
+                    color = if (item.kind == "LIABILITY") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row {
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .size(FinanceSizes.minTouchTarget)
+                            .semantics { contentDescription = "ویرایش ${item.title}" }
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null)
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier
+                            .size(FinanceSizes.minTouchTarget)
+                            .semantics { contentDescription = "حذف ${item.title}" }
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("مبلغ / ارزش فعلی (تومان)") },
-                    supportingText = { parsedAmount?.let { Text(MoneyFormatter.fullToman(it)) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WealthEditorSheet(
+    initialKind: String,
+    existing: WealthItemEntity?,
+    onDismiss: () -> Unit,
+    onSave: (String?, String, String, String, Long, String?, Boolean) -> Unit
+) {
+    var kind by rememberSaveable(existing?.id) { mutableStateOf(existing?.kind ?: initialKind) }
+    var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
+    var category by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.category ?: categoriesForKind(kind).first())
+    }
+    var amount by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.amountToman?.toString().orEmpty())
+    }
+    var note by rememberSaveable(existing?.id) { mutableStateOf(existing?.note.orEmpty()) }
+    var include by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.includeInNetWorth ?: true)
+    }
+    val categories = categoriesForKind(kind)
+    val parsedAmount = MoneyFormatter.parseTomanInput(amount)
+    val presentation = wealthKindPresentation(kind)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = FinanceSpacing.sectionHorizontal),
+            verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
+        ) {
+            Text(
+                if (existing == null) "ثبت مورد مالی" else "ویرایش مورد مالی",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                "ارزش فعلی یا مانده واقعی را وارد کن؛ حساب بانکی را دوباره به‌عنوان دارایی ثبت نکن.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text("نوع مورد", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                listOf(
+                    "ASSET" to "دارایی",
+                    "RECEIVABLE" to "طلب",
+                    "LIABILITY" to "بدهی"
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = kind == value,
+                        onClick = {
+                            if (kind != value) {
+                                kind = value
+                                category = categoriesForKind(value).first()
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = {
+                    Text(
+                        when (kind) {
+                            "LIABILITY" -> "عنوان بدهی"
+                            "RECEIVABLE" -> "عنوان طلب"
+                            else -> "عنوان دارایی"
+                        }
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("دسته‌بندی", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                items(categories) { item ->
+                    FilterChip(
+                        selected = category == item,
+                        onClick = { category = item },
+                        label = { Text(item) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = {
+                    Text(
+                        when (kind) {
+                            "LIABILITY" -> "مانده بدهی (تومان)"
+                            "RECEIVABLE" -> "مبلغ قابل وصول (تومان)"
+                            else -> "ارزش فعلی (تومان)"
+                        }
+                    )
+                },
+                supportingText = {
+                    parsedAmount?.let { Text(MoneyFormatter.fullToman(it)) }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("یادداشت (اختیاری)") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = FinanceThemeTokens.colors.softCard
+            ) {
+                Row(
+                    modifier = Modifier.padding(FinanceSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FinanceIconTile(
+                        icon = presentation.icon,
+                        contentDescription = null,
+                        tone = presentation.tone
+                    )
+                    Spacer(Modifier.width(FinanceSpacing.sm))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("محاسبه ارزش خالص", fontWeight = FontWeight.Black)
+                        Text(
+                            if (include) {
+                                "این مبلغ در دارایی یا بدهی کل محاسبه می‌شود."
+                            } else {
+                                "مورد نگهداری می‌شود اما روی ارزش خالص اثر ندارد."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = include, onCheckedChange = { include = it })
+                }
+            }
+
+            Button(
+                enabled = title.isNotBlank() && parsedAmount != null,
+                onClick = {
+                    parsedAmount?.let { value ->
+                        onSave(
+                            existing?.id,
+                            kind,
+                            title,
+                            category,
+                            value,
+                            note.trim().takeIf { it.isNotEmpty() },
+                            include
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (existing == null) "ثبت مورد" else "ذخیره تغییرات")
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("انصراف")
+            }
+            Spacer(Modifier.height(FinanceSpacing.xs))
+        }
+    }
+}
+
+@Composable
+internal fun FinanceNetWorthMiniCard(
+    wealth: WealthSummary,
+    onOpen: () -> Unit,
+    amountsVisible: Boolean = true
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        onClick = onOpen
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = Icons.Rounded.Savings,
+                contentDescription = null,
+                tone = FinanceTone.PRIMARY
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "ارزش خالص",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                FilterChip(
-                    selected = include,
-                    onClick = { include = !include },
-                    label = { Text(if (include) "داخل محاسبه ارزش خالص" else "خارج از محاسبه ارزش خالص") }
+                Text(
+                    privateSignedToman(wealth.netWorthToman, amountsVisible),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { parsedAmount?.let { onSave(existing?.id, title, category, it, note, include) } },
-                enabled = title.isNotBlank() && parsedAmount != null
-            ) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    "دارایی ${privateCompactToman(wealth.grossAssetsToman, amountsVisible)}",
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Text(
+                    "بدهی ${privateCompactToman(wealth.liabilitiesToman, amountsVisible)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (wealth.liabilitiesToman > 0L) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+    }
 }
 
-private fun wealthKindOrder(kind: String): Int = when (kind) {
-    "ASSET" -> 0
-    "RECEIVABLE" -> 1
-    "LIABILITY" -> 2
-    else -> 3
+private data class WealthKindPresentation(
+    val label: String,
+    val icon: ImageVector,
+    val tone: FinanceTone
+)
+
+private fun wealthKindPresentation(kind: String): WealthKindPresentation = when (kind) {
+    "LIABILITY" -> WealthKindPresentation("بدهی", Icons.Rounded.CreditCard, FinanceTone.ERROR)
+    "RECEIVABLE" -> WealthKindPresentation("طلب", Icons.Rounded.AttachMoney, FinanceTone.INFO)
+    else -> WealthKindPresentation("دارایی", Icons.Rounded.AccountBalanceWallet, FinanceTone.SUCCESS)
 }
 
-private fun signedMoney(value: Long): String =
-    (if (value < 0L) "− " else "") + MoneyFormatter.fullToman(abs(value))
+private fun categoriesForKind(kind: String): List<String> = when (kind) {
+    "LIABILITY" -> liabilityCategories
+    "RECEIVABLE" -> receivableCategories
+    else -> assetCategories
+}

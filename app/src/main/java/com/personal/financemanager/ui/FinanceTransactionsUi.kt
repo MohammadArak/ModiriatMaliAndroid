@@ -1,7 +1,10 @@
 package com.personal.financemanager.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,34 +12,53 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,167 +66,307 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun FinanceTransactionListScreen(
     rows: List<TransactionEntity>,
-    pendingRows: List<TransactionEntity>,
     reviewOnly: Boolean,
     onReviewModeChange: (Boolean) -> Unit,
-    onClick: (TransactionEntity) -> Unit
+    amountsVisible: Boolean,
+    onAmountsVisibilityChange: (Boolean) -> Unit,
+    onClick: (TransactionEntity) -> Unit,
+    onQuickConfirm: (TransactionEntity) -> Unit,
+    onDelete: (TransactionEntity) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var typeFilter by rememberSaveable { mutableStateOf("ALL") }
-    val baseRows = if (reviewOnly) pendingRows else rows
-    val visibleRows = remember(baseRows, query, typeFilter) {
-        val normalizedQuery = query.trim()
-        baseRows.filter { tx ->
-            val isTransfer = tx.type == "TRANSFER" || tx.contextKind == "TRANSFER"
-            val typeMatches = when (typeFilter) {
-                "EXPENSE" -> tx.type == "EXPENSE" && !isTransfer
-                "INCOME" -> tx.type == "INCOME" && !isTransfer
-                "TRANSFER" -> isTransfer
-                else -> true
-            }
-            val queryMatches = normalizedQuery.isBlank() || listOfNotNull(
-                tx.merchantName,
-                tx.bankName,
-                tx.category,
-                tx.suggestedCategory,
-                tx.note,
-                tx.accountHint,
-                tx.rawSms
-            ).any { it.contains(normalizedQuery, ignoreCase = true) }
-            typeMatches && queryMatches
+    var typeName by rememberSaveable { mutableStateOf(TransactionTypeFilter.ALL.name) }
+    var statusName by rememberSaveable { mutableStateOf(TransactionStatusFilter.ALL.name) }
+    var dateName by rememberSaveable { mutableStateOf(TransactionDateFilter.ALL.name) }
+    var sortName by rememberSaveable { mutableStateOf(TransactionSort.NEWEST.name) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var bank by rememberSaveable { mutableStateOf<String?>(null) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+
+    val pendingCount = remember(rows) { rows.count { it.deletedAt == null && it.status == "PENDING" } }
+    val categories = remember(rows) { transactionCategories(rows) }
+    val banks = remember(rows) { transactionBanks(rows) }
+
+    LaunchedEffect(reviewOnly) {
+        if (reviewOnly) {
+            statusName = TransactionStatusFilter.PENDING.name
+        } else if (statusName == TransactionStatusFilter.PENDING.name) {
+            statusName = TransactionStatusFilter.ALL.name
         }
     }
-    val grouped = visibleRows.groupBy { transactionDayKey(it.transactionAt) }
-    val visibleIncome = visibleRows
-        .filter { it.type == "INCOME" && it.contextKind != "TRANSFER" }
-        .sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
-    val visibleExpense = visibleRows
-        .filter { it.type == "EXPENSE" && it.contextKind != "TRANSFER" }
-        .sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
+
+    val filterState = remember(query, typeName, statusName, dateName, sortName, category, bank) {
+        TransactionFilterState(
+            query = query,
+            type = enumValueOrDefault(typeName, TransactionTypeFilter.ALL),
+            status = enumValueOrDefault(statusName, TransactionStatusFilter.ALL),
+            date = enumValueOrDefault(dateName, TransactionDateFilter.ALL),
+            category = category,
+            bank = bank,
+            sort = enumValueOrDefault(sortName, TransactionSort.NEWEST)
+        )
+    }
+    val result = remember(rows, filterState) { filterTransactions(rows, filterState) }
+    val groupedRows = remember(result.rows, filterState.sort) {
+        if (filterState.sort == TransactionSort.NEWEST || filterState.sort == TransactionSort.OLDEST) {
+            result.rows.groupBy { transactionLocalDate(it.transactionAt) }
+        } else {
+            emptyMap()
+        }
+    }
+
+    fun applyFilterState(next: TransactionFilterState) {
+        typeName = next.type.name
+        statusName = next.status.name
+        dateName = next.date.name
+        sortName = next.sort.name
+        category = next.category
+        bank = next.bank
+        onReviewModeChange(next.status == TransactionStatusFilter.PENDING)
+    }
+
+    fun clearFilters(keepQuery: Boolean = true) {
+        if (!keepQuery) query = ""
+        applyFilterState(TransactionFilterState(query = if (keepQuery) query else ""))
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         FinanceHeader(
-            if (reviewOnly) "بررسی تراکنش‌ها" else "تراکنش‌ها",
-            if (reviewOnly) "مواردی که هنوز به تأیید تو نیاز دارند" else "همه ورود و خروج‌ها، مرتب و قابل جست‌وجو"
+            title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
+            subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
+                "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
+            } else {
+                "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
+            },
+            actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+            onAction = { onAmountsVisibilityChange(!amountsVisible) }
         )
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = { Text("جست‌وجوی تراکنش، بانک یا دسته...") },
-            shape = RoundedCornerShape(18.dp)
+        TransactionSearchBar(
+            query = query,
+            onQueryChange = { query = it },
+            activeFilterCount = filterState.activeFilterCount,
+            onOpenFilters = { showFilters = true }
         )
 
-        Spacer(Modifier.height(8.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            item {
-                FilterChip(
-                    selected = typeFilter == "ALL",
-                    onClick = { typeFilter = "ALL" },
-                    label = { Text("همه نوع‌ها") }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = reviewOnly,
-                    onClick = { onReviewModeChange(!reviewOnly) },
-                    label = { Text("نیازمند بررسی · ${MoneyFormatter.toPersianDigits(pendingRows.size.toString())}") },
-                    leadingIcon = if (reviewOnly) {
-                        { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                    } else null
-                )
-            }
-            item {
-                FilterChip(
-                    selected = typeFilter == "EXPENSE",
-                    onClick = { typeFilter = if (typeFilter == "EXPENSE") "ALL" else "EXPENSE" },
-                    label = { Text("هزینه") }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = typeFilter == "INCOME",
-                    onClick = { typeFilter = if (typeFilter == "INCOME") "ALL" else "INCOME" },
-                    label = { Text("درآمد") }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = typeFilter == "TRANSFER",
-                    onClick = { typeFilter = if (typeFilter == "TRANSFER") "ALL" else "TRANSFER" },
-                    label = { Text("انتقال") }
-                )
-            }
+        if (pendingCount > 0) {
+            TransactionReviewBanner(
+                pendingCount = pendingCount,
+                active = filterState.status == TransactionStatusFilter.PENDING,
+                onClick = {
+                    query = ""
+                    applyFilterState(
+                        TransactionFilterState(status = TransactionStatusFilter.PENDING)
+                    )
+                }
+            )
         }
 
-        TransactionSummaryStrip(visibleIncome, visibleExpense)
+        TransactionQuickFilters(
+            state = filterState,
+            pendingCount = pendingCount,
+            onStateChange = ::applyFilterState,
+            onClear = { clearFilters(keepQuery = true) }
+        )
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "${MoneyFormatter.toPersianDigits(visibleRows.size.toString())} مورد",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            if (query.isNotBlank() || typeFilter != "ALL" || reviewOnly) {
-                Text(
-                    "پاک کردن فیلترها",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable {
-                        query = ""
-                        typeFilter = "ALL"
-                        onReviewModeChange(false)
+        TransactionSummaryCard(
+            result = result,
+            amountsVisible = amountsVisible
+        )
+
+        TransactionListToolbar(
+            visibleCount = result.rows.size,
+            totalCount = rows.count { it.deletedAt == null },
+            sort = filterState.sort,
+            hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
+            onOpenFilters = { showFilters = true },
+            onClear = { clearFilters(keepQuery = false) }
+        )
+
+        if (result.rows.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                FinanceEmptyState(
+                    title = when {
+                        filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 -> "همه تراکنش‌ها بررسی شده‌اند"
+                        query.isNotBlank() || filterState.activeFilterCount > 0 -> "تراکنشی با این فیلتر پیدا نشد"
+                        else -> "هنوز تراکنشی ثبت نشده"
+                    },
+                    description = when {
+                        filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 ->
+                            "صف بررسی خالی است و همه موارد موجود تأیید شده‌اند."
+                        query.isNotBlank() || filterState.activeFilterCount > 0 ->
+                            "عبارت جست‌وجو یا یکی از فیلترها را تغییر بده."
+                        else -> "پس از ورود پیامک بانکی، تراکنش‌ها اینجا نمایش داده می‌شوند."
+                    },
+                    icon = if (filterState.status == TransactionStatusFilter.PENDING) {
+                        Icons.Rounded.CheckCircle
+                    } else {
+                        Icons.Rounded.ReceiptLong
+                    },
+                    actionLabel = if (query.isNotBlank() || filterState.activeFilterCount > 0) "پاک‌کردن فیلترها" else null,
+                    onAction = if (query.isNotBlank() || filterState.activeFilterCount > 0) {
+                        { clearFilters(keepQuery = false) }
+                    } else {
+                        null
                     }
                 )
             }
-        }
-
-        if (visibleRows.isEmpty()) {
-            FinanceEmptyState(
-                when {
-                    query.isNotBlank() || typeFilter != "ALL" -> "تراکنشی با این فیلتر پیدا نشد"
-                    reviewOnly -> "همه تراکنش‌ها بررسی شده‌اند"
-                    else -> "هنوز تراکنشی نداریم"
-                }
-            )
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
             ) {
-                grouped.forEach { (dayKey, dayRows) ->
-                    item(key = "day-$dayKey") {
-                        Text(
-                            transactionDayLabel(dayKey),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (groupedRows.isNotEmpty()) {
+                    groupedRows.forEach { (day, dayRows) ->
+                        stickyHeader {
+                            TransactionDayHeader(
+                                summary = transactionDaySummary(day, dayRows),
+                                amountsVisible = amountsVisible
+                            )
+                        }
+                        items(dayRows, key = { it.id }) { transaction ->
+                            SwipeableTransactionCard(
+                                transaction = transaction,
+                                amountsVisible = amountsVisible,
+                                onClick = { onClick(transaction) },
+                                onQuickConfirm = { onQuickConfirm(transaction) },
+                                onDelete = { onDelete(transaction) }
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "amount-sort-info") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(FinanceSpacing.xs))
+                                Text(
+                                    "فهرست بر اساس ${filterState.sort.label} مرتب شده است",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    items(result.rows, key = { it.id }) { transaction ->
+                        SwipeableTransactionCard(
+                            transaction = transaction,
+                            amountsVisible = amountsVisible,
+                            onClick = { onClick(transaction) },
+                            onQuickConfirm = { onQuickConfirm(transaction) },
+                            onDelete = { onDelete(transaction) }
                         )
                     }
-                    items(dayRows, key = { it.id }) { tx ->
-                        FinanceTransactionRow(tx, Modifier.clickable { onClick(tx) })
+                }
+            }
+        }
+    }
+
+    if (showFilters) {
+        TransactionFilterSheet(
+            current = filterState,
+            categories = categories,
+            banks = banks,
+            onDismiss = { showFilters = false },
+            onApply = {
+                applyFilterState(it.copy(query = query))
+                showFilters = false
+            },
+            onReset = {
+                clearFilters(keepQuery = true)
+                showFilters = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun TransactionSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    activeFilterCount: Int,
+    onOpenFilters: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.sectionHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotBlank()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "پاک‌کردن جست‌وجو")
+                    }
+                }
+            } else {
+                null
+            },
+            placeholder = { Text("بانک، دسته، مبلغ یا توضیح...") },
+            shape = RoundedCornerShape(18.dp)
+        )
+        FilledTonalIconButton(
+            modifier = Modifier.size(52.dp),
+            onClick = onOpenFilters
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.FilterAlt, contentDescription = "فیلترهای پیشرفته")
+                if (activeFilterCount > 0) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(18.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.error
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                MoneyFormatter.toPersianDigits(activeFilterCount.coerceAtMost(9).toString()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onError,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -213,128 +375,501 @@ internal fun FinanceTransactionListScreen(
 }
 
 @Composable
-private fun TransactionSummaryStrip(incomeToman: Long, expenseToman: Long) {
-    val semantic = FinanceThemeTokens.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium,
-            color = semantic.successContainer
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                Text(
-                    "ورودی فیلترشده",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = semantic.onSuccessContainer.copy(alpha = 0.78f)
-                )
-                Text(
-                    MoneyFormatter.compactToman(incomeToman),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = semantic.onSuccessContainer
-                )
-            }
-        }
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.errorContainer
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                Text(
-                    "خروجی فیلترشده",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.78f)
-                )
-                Text(
-                    MoneyFormatter.compactToman(expenseToman),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-        }
+private fun TransactionReviewBanner(
+    pendingCount: Int,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val container = if (active) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        FinanceThemeTokens.colors.infoContainer
     }
-}
-
-private fun transactionDayKey(timestamp: Long): LocalDate =
-    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-
-private fun transactionDayLabel(date: LocalDate): String {
-    val today = LocalDate.now(ZoneId.systemDefault())
-    return when (date) {
-        today -> "امروز"
-        today.minusDays(1) -> "دیروز"
-        else -> PersianDateFormatter.format(date)
+    val content = if (active) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        FinanceThemeTokens.colors.onInfoContainer
+    }
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+        containerColor = container,
+        borderColor = content.copy(alpha = 0.12f),
+        onClick = onClick
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(
+                icon = if (active) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tone = if (active) FinanceTone.PRIMARY else FinanceTone.INFO
+            )
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (active) "صف بررسی فعال است" else "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر بررسی",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = content
+                )
+                Text(
+                    if (active) {
+                        "برای تأیید سریع به سمت تیک بکش یا برای جزئیات روی کارت بزن."
+                    } else {
+                        "پیشنهادهای برنامه را یک‌جا تأیید یا اصلاح کن."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content.copy(alpha = 0.82f)
+                )
+            }
+            Text(
+                if (active) "در حال بررسی" else "شروع",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = content
+            )
+        }
     }
 }
 
 @Composable
-internal fun FinanceReviewListScreen(
-    rows: List<TransactionEntity>,
-    onClick: (TransactionEntity) -> Unit
+private fun TransactionQuickFilters(
+    state: TransactionFilterState,
+    pendingCount: Int,
+    onStateChange: (TransactionFilterState) -> Unit,
+    onClear: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        FinanceHeader("بررسی", "حدس برنامه را تأیید یا اصلاح کن")
-        if (rows.isEmpty()) {
-            FinanceEmptyState("همه تراکنش‌ها بررسی شده‌اند")
-        } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(rows, key = { it.id }) { tx ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 5.dp)
-                            .clickable { onClick(tx) },
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        MoneyFormatter.display(tx.amount, tx.amountUnit),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                    Text(
-                                        tx.merchantName ?: tx.bankName ?: "تراکنش بانکی",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                AssistChip(
-                                    onClick = { onClick(tx) },
-                                    label = { Text("بررسی") }
-                                )
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.sectionHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        item {
+            FilterChip(
+                selected = state.activeFilterCount == 0,
+                onClick = onClear,
+                label = { Text("همه") }
+            )
+        }
+        item {
+            FilterChip(
+                selected = state.status == TransactionStatusFilter.PENDING,
+                onClick = {
+                    onStateChange(
+                        state.copy(
+                            status = if (state.status == TransactionStatusFilter.PENDING) {
+                                TransactionStatusFilter.ALL
+                            } else {
+                                TransactionStatusFilter.PENDING
                             }
-                            tx.suggestedReason?.let { reason ->
-                                Spacer(Modifier.height(10.dp))
-                                HorizontalDivider()
-                                Spacer(Modifier.height(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        "حدس: $reason",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Text(
-                                    "${tx.suggestedCategory.orEmpty()} · اطمینان ${MoneyFormatter.percent((tx.suggestionConfidence ?: 0.0) * 100)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                        )
+                    )
+                },
+                label = {
+                    Text("بررسی · ${MoneyFormatter.toPersianDigits(pendingCount.toString())}")
+                },
+                leadingIcon = if (state.status == TransactionStatusFilter.PENDING) {
+                    { Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else {
+                    null
+                }
+            )
+        }
+        item {
+            TypeQuickChip(TransactionTypeFilter.EXPENSE, state, onStateChange)
+        }
+        item {
+            TypeQuickChip(TransactionTypeFilter.INCOME, state, onStateChange)
+        }
+        item {
+            TypeQuickChip(TransactionTypeFilter.TRANSFER, state, onStateChange)
+        }
+        item {
+            FilterChip(
+                selected = state.date == TransactionDateFilter.CURRENT_PERSIAN_MONTH,
+                onClick = {
+                    onStateChange(
+                        state.copy(
+                            date = if (state.date == TransactionDateFilter.CURRENT_PERSIAN_MONTH) {
+                                TransactionDateFilter.ALL
+                            } else {
+                                TransactionDateFilter.CURRENT_PERSIAN_MONTH
                             }
-                        }
+                        )
+                    )
+                },
+                label = { Text("ماه جاری") },
+                leadingIcon = {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TypeQuickChip(
+    type: TransactionTypeFilter,
+    state: TransactionFilterState,
+    onStateChange: (TransactionFilterState) -> Unit
+) {
+    FilterChip(
+        selected = state.type == type,
+        onClick = {
+            onStateChange(
+                state.copy(type = if (state.type == type) TransactionTypeFilter.ALL else type)
+            )
+        },
+        label = { Text(type.label) }
+    )
+}
+
+@Composable
+private fun TransactionSummaryCard(
+    result: TransactionFilterResult,
+    amountsVisible: Boolean
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+        contentPadding = PaddingValues(FinanceSpacing.sm)
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 345.dp
+            if (narrow) {
+                Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                    TransactionSummaryMetric(
+                        label = "ورودی",
+                        valueToman = result.incomeToman,
+                        amountsVisible = amountsVisible,
+                        tone = FinanceTone.SUCCESS,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TransactionSummaryMetric(
+                        label = "خروجی",
+                        valueToman = result.expenseToman,
+                        amountsVisible = amountsVisible,
+                        tone = FinanceTone.ERROR,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TransactionSummaryMetric(
+                        label = "خالص",
+                        valueToman = result.netToman,
+                        amountsVisible = amountsVisible,
+                        tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+                ) {
+                    TransactionSummaryMetric(
+                        label = "ورودی",
+                        valueToman = result.incomeToman,
+                        amountsVisible = amountsVisible,
+                        tone = FinanceTone.SUCCESS,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TransactionSummaryMetric(
+                        label = "خروجی",
+                        valueToman = result.expenseToman,
+                        amountsVisible = amountsVisible,
+                        tone = FinanceTone.ERROR,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TransactionSummaryMetric(
+                        label = "خالص",
+                        valueToman = result.netToman,
+                        amountsVisible = amountsVisible,
+                        tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        if (result.transferToman > 0L || result.unknownUnitCount > 0) {
+            Spacer(Modifier.height(FinanceSpacing.xs))
+            HorizontalDivider()
+            Spacer(Modifier.height(FinanceSpacing.xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (result.transferToman > 0L) {
+                    Icon(
+                        Icons.Rounded.SwapHoriz,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = FinanceThemeTokens.colors.transfer
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "انتقال‌ها: ${if (amountsVisible) "${MoneyFormatter.compactToman(result.transferToman)} تومان" else MoneyFormatter.maskedToman()}",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (result.unknownUnitCount > 0) {
+                    Text(
+                        "${MoneyFormatter.toPersianDigits(result.unknownUnitCount.toString())} مبلغ با واحد نامشخص",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionSummaryMetric(
+    label: String,
+    valueToman: Long,
+    amountsVisible: Boolean,
+    tone: FinanceTone,
+    modifier: Modifier = Modifier
+) {
+    val semantic = FinanceThemeTokens.colors
+    val color = when (tone) {
+        FinanceTone.SUCCESS -> semantic.income
+        FinanceTone.ERROR -> semantic.expense
+        FinanceTone.WARNING -> semantic.onWarningContainer
+        FinanceTone.INFO -> semantic.onInfoContainer
+        FinanceTone.PRIMARY -> MaterialTheme.colorScheme.primary
+        FinanceTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = modifier.heightIn(min = 66.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = color.copy(alpha = 0.08f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                if (amountsVisible) "${MoneyFormatter.compactToman(valueToman)} تومان" else MoneyFormatter.maskedToman(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransactionListToolbar(
+    visibleCount: Int,
+    totalCount: Int,
+    sort: TransactionSort,
+    hasFilters: Boolean,
+    onOpenFilters: () -> Unit,
+    onClear: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "${MoneyFormatter.toPersianDigits(visibleCount.toString())} از ${MoneyFormatter.toPersianDigits(totalCount.toString())} مورد",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "مرتب‌سازی: ${sort.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (hasFilters) {
+            TextButton(onClick = onClear) { Text("پاک‌کردن") }
+        }
+        IconButton(onClick = onOpenFilters) {
+            Icon(Icons.Rounded.Sort, contentDescription = "مرتب‌سازی و فیلتر")
+        }
+    }
+}
+
+@Composable
+private fun TransactionDayHeader(
+    summary: TransactionDaySummary,
+    amountsVisible: Boolean
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = FinanceSpacing.sectionHorizontal,
+                vertical = FinanceSpacing.xs
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    PersianDateFormatter.dayLabel(summary.date),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "${MoneyFormatter.toPersianDigits(summary.count.toString())} تراکنش",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            val compact = buildList {
+                if (summary.incomeToman > 0L) {
+                    add("+${if (amountsVisible) MoneyFormatter.compactToman(summary.incomeToman) else "••••"}")
+                }
+                if (summary.expenseToman > 0L) {
+                    add("−${if (amountsVisible) MoneyFormatter.compactToman(summary.expenseToman) else "••••"}")
+                }
+                if (summary.transferToman > 0L) {
+                    add("انتقال ${if (amountsVisible) MoneyFormatter.compactToman(summary.transferToman) else "••••"}")
+                }
+            }.joinToString(" · ")
+            if (compact.isNotBlank()) {
+                Text(
+                    compact,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableTransactionCard(
+    transaction: TransactionEntity,
+    amountsVisible: Boolean,
+    onClick: () -> Unit,
+    onQuickConfirm: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val quickConfirm = canQuickConfirm(transaction)
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    if (quickConfirm) onQuickConfirm() else onClick()
+                    false
+                }
+
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+    val shape = MaterialTheme.shapes.large
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = 4.dp)
+            .clip(shape),
+        backgroundContent = {
+            val deleting = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            val actionColor = if (deleting) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                FinanceThemeTokens.colors.successContainer
+            }
+            val actionContent = if (deleting) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                FinanceThemeTokens.colors.onSuccessContainer
+            }
+            val alignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(actionColor)
+                    .wrapContentSize(alignment)
+                    .padding(horizontal = FinanceSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+            ) {
+                Icon(
+                    imageVector = if (deleting) Icons.Rounded.Delete else if (quickConfirm) Icons.Rounded.Check else Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = actionContent
+                )
+                Text(
+                    if (deleting) "حذف" else if (quickConfirm) "تأیید" else "ویرایش",
+                    color = actionContent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    ) {
+        FinanceCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(0.dp),
+            onClick = onClick
+        ) {
+            FinanceTransactionRow(
+                tx = transaction,
+                amountsVisible = amountsVisible,
+                embedded = true
+            )
+            if (transaction.status == "PENDING") {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = FinanceSpacing.sm))
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = FinanceSpacing.sm,
+                        vertical = FinanceSpacing.xs
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        transaction.suggestedCategory?.let { "پیشنهاد: $it" } ?: "نیازمند دسته‌بندی",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (quickConfirm) {
+                        AssistChip(
+                            onClick = onQuickConfirm,
+                            label = { Text("تأیید سریع") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        )
+                    } else {
+                        TextButton(onClick = onClick) { Text("بررسی") }
                     }
                 }
             }
@@ -344,21 +879,20 @@ internal fun FinanceReviewListScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FinanceReviewSheet(
-    transaction: TransactionEntity,
+private fun TransactionFilterSheet(
+    current: TransactionFilterState,
+    categories: List<String>,
+    banks: List<String>,
     onDismiss: () -> Unit,
-    onAcceptSuggestion: (String?) -> Unit,
-    onSave: (String, String?, String?) -> Unit
+    onApply: (TransactionFilterState) -> Unit,
+    onReset: () -> Unit
 ) {
-    var category by remember(transaction.id) {
-        mutableStateOf(transaction.suggestedCategory ?: transaction.category.orEmpty())
-    }
-    var reason by remember(transaction.id) {
-        mutableStateOf(transaction.suggestedReason ?: transaction.note.orEmpty())
-    }
-    var amountUnit by remember(transaction.id) {
-        mutableStateOf(transaction.amountUnit.takeIf { it == "RIAL" || it == "TOMAN" }.orEmpty())
-    }
+    var typeName by remember(current) { mutableStateOf(current.type.name) }
+    var statusName by remember(current) { mutableStateOf(current.status.name) }
+    var dateName by remember(current) { mutableStateOf(current.date.name) }
+    var sortName by remember(current) { mutableStateOf(current.sort.name) }
+    var category by remember(current) { mutableStateOf(current.category) }
+    var bank by remember(current) { mutableStateOf(current.bank) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -366,157 +900,149 @@ internal fun FinanceReviewSheet(
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp)
-                .imePadding()
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = FinanceSpacing.lg)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                "این تراکنش بابت چی بود؟",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black
-            )
-            Text(
-                MoneyFormatter.display(transaction.amount, transaction.amountUnit),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                transaction.merchantName
-                    ?: transaction.counterpartyHint
-                    ?: transaction.bankName.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                buildString {
-                    transaction.bankName?.takeIf { it.isNotBlank() }?.let { append(it).append(" · ") }
-                    append(PersianDateFormatter.format(transactionDayKey(transaction.transactionAt)))
-                    append(" · ")
-                    append(PersianDateFormatter.timeLabel(transaction.transactionAt))
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (transaction.suggestedCategory != null) {
-                Spacer(Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text("پیشنهاد هوشمند", fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            transaction.suggestionConfidence?.let {
-                                Text(
-                                    MoneyFormatter.percent(it * 100),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Text(
-                            "${transaction.suggestedCategory} · ${transaction.suggestedReason.orEmpty()}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        FilledTonalButton(onClick = { onAcceptSuggestion(amountUnit.takeIf { it.isNotBlank() }) }, enabled = amountUnit.isNotBlank()) {
-                            Text("همین درسته")
-                        }
-                    }
+            Row(
+                modifier = Modifier.padding(horizontal = FinanceSpacing.sectionHorizontal),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "فیلتر و مرتب‌سازی",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "نتیجه را بر اساس نوع، وضعیت، تاریخ، بانک یا دسته محدود کن.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                TextButton(onClick = onReset) { Text("بازنشانی") }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Text("واحد مبلغ", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                FilterChip(
-                    selected = amountUnit == "RIAL",
-                    onClick = { amountUnit = "RIAL" },
-                    label = { Text("ریال") }
-                )
-                FilterChip(
-                    selected = amountUnit == "TOMAN",
-                    onClick = { amountUnit = "TOMAN" },
-                    label = { Text("تومان") }
-                )
-            }
-            if (transaction.amountUnit == "UNKNOWN" && amountUnit.isBlank()) {
-                Text(
-                    "برای ورود این تراکنش به محاسبات مالی، واحد مبلغ را مشخص کن.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(CategoryCatalog.forTransaction(transaction)) { item ->
+            FilterSheetSection("نوع تراکنش") {
+                items(TransactionTypeFilter.entries) { item ->
                     FilterChip(
-                        selected = category == item,
-                        onClick = { category = item },
-                        label = { Text(item) },
-                        leadingIcon = if (category == item) {
-                            {
-                                Icon(
-                                    Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        } else null
+                        selected = typeName == item.name,
+                        onClick = { typeName = item.name },
+                        label = { Text(item.label) }
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("دسته‌بندی (یا دسته جدید)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = reason,
-                onValueChange = { reason = it },
-                label = { Text("علت / توضیح") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    if (category.isNotBlank() && amountUnit.isNotBlank()) {
-                        onSave(
-                            category,
-                            reason.takeIf { it.isNotBlank() },
-                            amountUnit
+            FilterSheetSection("وضعیت") {
+                items(TransactionStatusFilter.entries) { item ->
+                    FilterChip(
+                        selected = statusName == item.name,
+                        onClick = { statusName = item.name },
+                        label = { Text(item.label) }
+                    )
+                }
+            }
+            FilterSheetSection("بازه زمانی") {
+                items(TransactionDateFilter.entries) { item ->
+                    FilterChip(
+                        selected = dateName == item.name,
+                        onClick = { dateName = item.name },
+                        label = { Text(item.label) }
+                    )
+                }
+            }
+            FilterSheetSection("مرتب‌سازی") {
+                items(TransactionSort.entries) { item ->
+                    FilterChip(
+                        selected = sortName == item.name,
+                        onClick = { sortName = item.name },
+                        label = { Text(item.label) }
+                    )
+                }
+            }
+            if (categories.isNotEmpty()) {
+                FilterSheetSection("دسته‌بندی") {
+                    item {
+                        FilterChip(
+                            selected = category == null,
+                            onClick = { category = null },
+                            label = { Text("همه دسته‌ها") }
                         )
                     }
+                    items(categories) { item ->
+                        FilterChip(
+                            selected = category == item,
+                            onClick = { category = if (category == item) null else item },
+                            label = { Text(item) }
+                        )
+                    }
+                }
+            }
+            if (banks.isNotEmpty()) {
+                FilterSheetSection("بانک") {
+                    item {
+                        FilterChip(
+                            selected = bank == null,
+                            onClick = { bank = null },
+                            label = { Text("همه بانک‌ها") }
+                        )
+                    }
+                    items(banks) { item ->
+                        FilterChip(
+                            selected = bank == item,
+                            onClick = { bank = if (bank == item) null else item },
+                            label = { Text(item) }
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    onApply(
+                        current.copy(
+                            type = enumValueOrDefault(typeName, TransactionTypeFilter.ALL),
+                            status = enumValueOrDefault(statusName, TransactionStatusFilter.ALL),
+                            date = enumValueOrDefault(dateName, TransactionDateFilter.ALL),
+                            category = category,
+                            bank = bank,
+                            sort = enumValueOrDefault(sortName, TransactionSort.NEWEST)
+                        )
+                    )
                 },
-                enabled = category.isNotBlank() && amountUnit.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FinanceSpacing.sectionHorizontal)
+                    .height(52.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Text("ثبت و تأیید", fontWeight = FontWeight.Bold)
+                Text("اعمال فیلترها", fontWeight = FontWeight.Bold)
             }
-            Text(
-                "اگر دسته را اصلاح کنی، برنامه این انتخاب را برای تراکنش‌های مشابه یاد می‌گیرد.",
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
+
+@Composable
+private fun FilterSheetSection(
+    title: String,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
+) {
+    Spacer(Modifier.height(FinanceSpacing.sm))
+    Text(
+        title,
+        modifier = Modifier.padding(horizontal = FinanceSpacing.sectionHorizontal),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.ExtraBold
+    )
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.sectionHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        content = content
+    )
+}
+
+private inline fun <reified T : Enum<T>> enumValueOrDefault(
+    name: String,
+    default: T
+): T = enumValues<T>().firstOrNull { it.name == name } ?: default

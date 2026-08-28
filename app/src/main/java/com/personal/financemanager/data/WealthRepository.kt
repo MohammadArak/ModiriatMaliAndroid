@@ -18,29 +18,40 @@ class WealthRepository(context: Context) {
         amountToman: Long,
         note: String?,
         includeInNetWorth: Boolean = true
-    ) {
-        if (title.isBlank() || amountToman <= 0L) return
-        val cleanKind = kind.uppercase().takeIf { it in setOf("ASSET", "LIABILITY", "RECEIVABLE") } ?: return
+    ): WealthItemEntity? {
+        if (title.isBlank() || amountToman <= 0L) return null
+        val cleanKind = kind.uppercase()
+            .takeIf { it in setOf("ASSET", "LIABILITY", "RECEIVABLE") }
+            ?: return null
         val now = System.currentTimeMillis()
         val existing = id?.let { dao.findById(it) }
-        dao.upsert(
-            WealthItemEntity(
-                id = existing?.id ?: UUID.randomUUID().toString(),
-                kind = cleanKind,
-                title = title.trim(),
-                category = category.trim().ifBlank { "سایر" },
-                amountToman = amountToman,
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-                includeInNetWorth = includeInNetWorth,
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now,
-                deletedAt = null
-            )
+        val item = WealthItemEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            kind = cleanKind,
+            title = title.trim(),
+            category = category.trim().ifBlank { "سایر" },
+            amountToman = amountToman,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            includeInNetWorth = includeInNetWorth,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+            deletedAt = null
         )
+        dao.upsert(item)
+        return item
     }
 
     suspend fun delete(id: String) {
         val now = System.currentTimeMillis()
         dao.markDeleted(id, now, now)
+    }
+
+    suspend fun restore(snapshot: WealthItemEntity): WealthItemEntity {
+        val restored = snapshot.copy(
+            updatedAt = System.currentTimeMillis(),
+            deletedAt = null
+        )
+        dao.upsert(restored)
+        return restored
     }
 }

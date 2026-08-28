@@ -2,11 +2,9 @@ name: Android CI & Release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_mode:
@@ -14,16 +12,18 @@ on:
         required: true
         default: debug
         type: choice
-        options:
-          - debug
-          - release
+        options: [debug, release]
 
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
-    name: Verify and build test APK
+    name: Unit tests, lint and debug APK
     runs-on: ubuntu-latest
     outputs:
       app_version: ${{ steps.app_version.outputs.version }}
@@ -42,8 +42,9 @@ jobs:
 
       - name: Test SQLite server
         run: |
-          pip install -r server/requirements.txt
+          pip install -r server/requirements-dev.txt
           python server/smoke_test.py
+          python -m pytest -q server/tests
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -58,10 +59,7 @@ jobs:
       - name: Install Android SDK 36
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Verify Gradle Wrapper
         run: ./gradlew --version
@@ -83,6 +81,11 @@ jobs:
       - name: Build installable debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
+      - name: Verify Room schema was generated
+        shell: bash
+        run: |
+          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+
       - name: Prepare test artifact
         shell: bash
         run: |
@@ -97,10 +100,84 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload generated Room schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-v${{ steps.app_version.outputs.version }}
+          path: app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+          if-no-files-found: error
+          retention-days: 30
+
+  migration_test:
+    name: Database migration 1 to 8
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Grant execute permission for Gradle Wrapper
+        run: chmod +x ./gradlew
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install emulator and API 35 image
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager \
+            "platform-tools" \
+            "emulator" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "system-images;android-35;google_apis;x86_64"
+
+      - name: Create emulator
+        shell: bash
+        run: |
+          echo no | avdmanager create avd \
+            --force \
+            --name ci-api35 \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_6"
+
+      - name: Boot emulator
+        shell: bash
+        run: |
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nohup emulator -avd ci-api35 \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          adb shell input keyevent 82 || true
+
+      - name: Run migration instrumentation test
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            :app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest
+
+      - name: Upload emulator log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-emulator-log
+          path: ${{ runner.temp }}/emulator.log
+          if-no-files-found: warn
+          retention-days: 7
+
   release:
     name: Build signed release APK and AAB
     if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'release'
-    needs: verify
+    needs: [verify, migration_test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -116,6 +193,15 @@ jobs:
 
       - name: Checkout release source
         uses: actions/checkout@v4
+
+      - name: Require committed Room schema snapshot
+        shell: bash
+        run: |
+          SCHEMA="app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json"
+          if [ ! -f "$SCHEMA" ]; then
+            echo "Missing committed Room schema. Run debug workflow, download room-schema artifact, commit 8.json, then retry release." >&2
+            exit 1
+          fi
 
       - name: Grant execute permission for Gradle Wrapper
         run: chmod +x ./gradlew
@@ -133,10 +219,7 @@ jobs:
       - name: Install Android SDK 36
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Validate signing secrets
         shell: bash
@@ -169,9 +252,13 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
             :app:lintRelease \
             :app:assembleRelease \
             :app:bundleRelease
+
+      - name: Verify committed Room schema is current
+        run: git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 
       - name: Verify APK and AAB signatures
         shell: bash
@@ -179,8 +266,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
             --verbose --print-certs \
             app/build/outputs/apk/release/app-release.apk
-          jarsigner -verify \
-            app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 
       - name: Prepare release assets
         shell: bash
@@ -206,6 +292,7 @@ jobs:
             -x "keystore.properties" \
             -x "*.jks" \
             -x "*.keystore" \
+            -x "*.mfb" \
             -x "*.zip" \
             -x "*.apk" \
             -x "*.aab"

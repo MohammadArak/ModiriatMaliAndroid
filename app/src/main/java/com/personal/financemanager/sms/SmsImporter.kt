@@ -2,11 +2,25 @@ package com.personal.financemanager.sms
 
 import android.content.Context
 import android.net.Uri
+import com.personal.financemanager.data.SmsIngestResult
 import com.personal.financemanager.data.TransactionRepository
+import com.personal.financemanager.parser.SmsProcessingOutcome
+import com.personal.financemanager.parser.SmsProcessingReason
 import com.personal.financemanager.sync.SyncScheduler
 
 object SmsImporter {
-    data class Result(val scanned: Int, val imported: Int, val ignored: Int)
+    data class Result(
+        val scanned: Int,
+        val imported: Int,
+        val duplicates: Int,
+        val contextMessages: Int,
+        val ignoredByRuleOrSafety: Int,
+        val unrecognizedFinancial: Int,
+        val skippedNonFinancial: Int,
+        val rejectionReasons: Map<SmsProcessingReason, Int>
+    ) {
+        val notImported: Int get() = scanned - imported
+    }
 
     suspend fun importInbox(
         context: Context,
@@ -19,6 +33,12 @@ object SmsImporter {
         val since = System.currentTimeMillis() - daysBack.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
         var scanned = 0
         var imported = 0
+        var duplicates = 0
+        var contexts = 0
+        var ignored = 0
+        var unrecognized = 0
+        var nonFinancial = 0
+        val reasons = linkedMapOf<SmsProcessingReason, Int>()
 
         context.contentResolver.query(
             uri,
@@ -35,17 +55,42 @@ object SmsImporter {
                 val sender = cursor.getString(addressIndex).orEmpty()
                 val body = cursor.getString(bodyIndex).orEmpty()
                 val date = cursor.getLong(dateIndex)
-                val saved = repo.ingestSms(
-                    sender = sender,
-                    body = body,
-                    smsTimestamp = date,
-                    source = "SMS_IMPORT",
-                    scheduleSync = false
-                )
-                if (saved != null) imported++
+                when (
+                    val result = repo.ingestSmsDetailed(
+                        sender = sender,
+                        body = body,
+                        smsTimestamp = date,
+                        source = "SMS_IMPORT",
+                        scheduleSync = false
+                    )
+                ) {
+                    is SmsIngestResult.Inserted -> imported++
+                    is SmsIngestResult.Duplicate -> duplicates++
+                    is SmsIngestResult.ContextHandled -> contexts++
+                    is SmsIngestResult.Skipped -> when (result.inspection.outcome) {
+                        SmsProcessingOutcome.IGNORED -> ignored++
+                        SmsProcessingOutcome.UNRECOGNIZED -> {
+                            unrecognized++
+                            val reason = result.inspection.reason
+                            reasons[reason] = (reasons[reason] ?: 0) + 1
+                        }
+                        SmsProcessingOutcome.NOT_FINANCIAL -> nonFinancial++
+                        SmsProcessingOutcome.TRANSACTION,
+                        SmsProcessingOutcome.CONTEXT -> Unit
+                    }
+                }
             }
         }
         if (imported > 0) SyncScheduler.enqueueNow(context)
-        return Result(scanned, imported, scanned - imported)
+        return Result(
+            scanned = scanned,
+            imported = imported,
+            duplicates = duplicates,
+            contextMessages = contexts,
+            ignoredByRuleOrSafety = ignored,
+            unrecognizedFinancial = unrecognized,
+            skippedNonFinancial = nonFinancial,
+            rejectionReasons = reasons.toList().sortedByDescending { it.second }.toMap(linkedMapOf())
+        )
     }
 }

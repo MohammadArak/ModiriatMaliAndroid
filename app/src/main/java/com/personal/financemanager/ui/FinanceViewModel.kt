@@ -10,6 +10,7 @@ import com.personal.financemanager.data.LearningRuleRepository
 import com.personal.financemanager.data.FinancialGoalEntity
 import com.personal.financemanager.data.FinancialGoalRepository
 import com.personal.financemanager.data.GoalMovementEntity
+import com.personal.financemanager.data.SmsPatternDraft
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.data.SmsPatternRepository
 import com.personal.financemanager.data.TransactionEntity
@@ -20,15 +21,17 @@ import com.personal.financemanager.sync.ServerPreferences
 import com.personal.financemanager.sync.ServerState
 import com.personal.financemanager.sync.SyncApiClient
 import com.personal.financemanager.sync.SyncScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class FinanceViewModel(application: Application) : AndroidViewModel(application) {
+internal class FinanceViewModel(application: Application) : AndroidViewModel(application) {
     private val transactionsRepo = TransactionRepository(application)
     private val patternRepo = SmsPatternRepository(application)
     private val learningRepo = LearningRuleRepository(application)
@@ -52,6 +55,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val budgets: StateFlow<List<BudgetEntity>> = budgetRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val allBudgets: StateFlow<List<BudgetEntity>> = budgetRepo.observeAllIncludingDeleted()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val wealthItems: StateFlow<List<WealthItemEntity>> = wealthRepo.observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -67,9 +73,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val pendingSync: StateFlow<Int> = transactionsRepo.observePendingSyncCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val snapshot: StateFlow<FinanceSnapshot> = combine(transactions, budgets, wealthItems) { rows, limits, wealth ->
+    val snapshot: StateFlow<FinanceSnapshot> = combine(transactions, allBudgets, wealthItems) { rows, limits, wealth ->
         FinanceAnalytics.build(rows, limits, wealth)
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         FinanceAnalytics.build(emptyList(), emptyList(), emptyList())
@@ -77,41 +83,151 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     val goalPortfolio: StateFlow<GoalPortfolio> = combine(financialGoals, goalMovements, snapshot) { goals, movements, finance ->
         GoalAnalytics.build(goals, movements, finance.incomeToman)
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         GoalAnalytics.build(emptyList(), emptyList())
     )
 
-    fun confirm(transaction: TransactionEntity, category: String, reason: String?, amountUnit: String? = null) {
-        viewModelScope.launch { transactionsRepo.confirmReview(transaction.id, category, reason, amountUnit) }
+    fun updateTransaction(
+        transaction: TransactionEntity,
+        type: String,
+        category: String,
+        reason: String?,
+        amountUnit: String? = null,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            transactionsRepo.updateTransaction(transaction, type, category, reason, amountUnit)
+            onComplete()
+        }
     }
 
-    fun acceptSuggestion(transaction: TransactionEntity, amountUnit: String? = null) {
+    fun acceptSuggestion(
+        transaction: TransactionEntity,
+        amountUnit: String? = null,
+        onComplete: () -> Unit = {}
+    ) {
         val category = transaction.suggestedCategory ?: return
-        confirm(transaction, category, transaction.suggestedReason, amountUnit)
+        updateTransaction(
+            transaction = transaction,
+            type = transaction.type,
+            category = category,
+            reason = transaction.suggestedReason,
+            amountUnit = amountUnit,
+            onComplete = onComplete
+        )
     }
 
-
-
-    fun saveGoal(id: String?, title: String, category: String, targetAmountToman: Long, targetDateAt: Long?, priority: String) {
+    fun deleteTransaction(transaction: TransactionEntity, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            goalRepo.saveGoal(id, title, category, targetAmountToman, targetDateAt, priority)
+            transactionsRepo.deleteTransaction(transaction)
+            onComplete()
+        }
+    }
+
+    fun restoreTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch { transactionsRepo.restoreTransaction(transaction) }
+    }
+
+    fun learnFromTransactionEdit(
+        transaction: TransactionEntity,
+        type: String,
+        category: String,
+        reason: String?
+    ) {
+        viewModelScope.launch {
+            transactionsRepo.learnFromConfirmedEdit(transaction, type, category, reason)
+        }
+    }
+
+    fun saveGoal(
+        id: String?,
+        title: String,
+        category: String,
+        targetAmountToman: Long,
+        targetDateAt: Long?,
+        priority: String,
+        onComplete: (FinancialGoalEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val saved = goalRepo.saveGoal(id, title, category, targetAmountToman, targetDateAt, priority)
+            if (saved != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(saved)
+        }
+    }
+
+    fun restoreGoalSnapshot(goal: FinancialGoalEntity) {
+        viewModelScope.launch {
+            if (goalRepo.restoreGoalSnapshot(goal) != null) {
+                SyncScheduler.enqueueNow(getApplication())
+            }
+        }
+    }
+
+    fun setGoalStatus(
+        goal: FinancialGoalEntity,
+        status: String,
+        onComplete: (FinancialGoalEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val updated = goalRepo.setStatus(goal.id, status)
+            if (updated != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(updated)
+        }
+    }
+
+    fun deleteGoal(
+        goal: FinancialGoalEntity,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            goalRepo.deleteGoal(goal.id)
+            SyncScheduler.enqueueNow(getApplication())
+            onComplete()
+        }
+    }
+
+    fun restoreDeletedGoal(
+        goal: FinancialGoalEntity,
+        movements: List<GoalMovementEntity>
+    ) {
+        viewModelScope.launch {
+            goalRepo.restoreDeletedGoal(goal, movements)
             SyncScheduler.enqueueNow(getApplication())
         }
     }
 
-    fun deleteGoal(id: String) {
+    fun addGoalMovement(
+        goalId: String,
+        amountToman: Long,
+        note: String?,
+        onComplete: (GoalMovementEntity?) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            goalRepo.deleteGoal(id)
-            SyncScheduler.enqueueNow(getApplication())
+            val movement = goalRepo.addMovement(goalId, amountToman, note)
+            if (movement != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(movement)
         }
     }
 
-    fun addGoalMovement(goalId: String, amountToman: Long, note: String?) {
+    fun deleteGoalMovement(
+        movement: GoalMovementEntity,
+        onComplete: () -> Unit = {}
+    ) {
         viewModelScope.launch {
-            goalRepo.addMovement(goalId, amountToman, note)
-            SyncScheduler.enqueueNow(getApplication())
+            if (goalRepo.deleteMovement(movement.id) != null) {
+                SyncScheduler.enqueueNow(getApplication())
+            }
+            onComplete()
+        }
+    }
+
+    fun restoreGoalMovement(movement: GoalMovementEntity) {
+        viewModelScope.launch {
+            if (goalRepo.restoreMovement(movement) != null) {
+                SyncScheduler.enqueueNow(getApplication())
+            }
         }
     }
 
@@ -122,38 +238,72 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         category: String,
         amountToman: Long,
         note: String?,
-        includeInNetWorth: Boolean = true
+        includeInNetWorth: Boolean = true,
+        onComplete: (WealthItemEntity?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            wealthRepo.save(id, kind, title, category, amountToman, note, includeInNetWorth)
+            val saved = wealthRepo.save(id, kind, title, category, amountToman, note, includeInNetWorth)
+            if (saved != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(saved)
+        }
+    }
+
+    fun deleteWealthItem(
+        item: WealthItemEntity,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            wealthRepo.delete(item.id)
+            SyncScheduler.enqueueNow(getApplication())
+            onComplete()
+        }
+    }
+
+    fun restoreWealthItem(item: WealthItemEntity) {
+        viewModelScope.launch {
+            wealthRepo.restore(item)
             SyncScheduler.enqueueNow(getApplication())
         }
     }
 
-    fun deleteWealthItem(id: String) {
+    fun setBudget(
+        category: String,
+        monthlyLimitToman: Long,
+        onComplete: (BudgetEntity?) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            wealthRepo.delete(id)
-            SyncScheduler.enqueueNow(getApplication())
+            val saved = budgetRepo.set(category, monthlyLimitToman)
+            if (saved != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(saved)
         }
     }
 
-    fun setBudget(category: String, monthlyLimitToman: Long) {
+    fun toggleBudget(
+        category: String,
+        enabled: Boolean,
+        onComplete: (BudgetEntity?) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            budgetRepo.set(category, monthlyLimitToman)
-            SyncScheduler.enqueueNow(getApplication())
+            val saved = budgetRepo.setEnabled(category, enabled)
+            if (saved != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(saved)
         }
     }
 
-    fun toggleBudget(category: String, enabled: Boolean) {
+    fun deleteBudget(
+        budget: BudgetEntity,
+        onComplete: () -> Unit = {}
+    ) {
         viewModelScope.launch {
-            budgetRepo.setEnabled(category, enabled)
-            SyncScheduler.enqueueNow(getApplication())
+            val deleted = budgetRepo.delete(budget.category)
+            if (deleted != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete()
         }
     }
 
-    fun deleteBudget(category: String) {
+    fun restoreBudget(snapshot: BudgetEntity) {
         viewModelScope.launch {
-            budgetRepo.delete(category)
+            budgetRepo.restore(snapshot)
             SyncScheduler.enqueueNow(getApplication())
         }
     }
@@ -162,6 +312,33 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             learningRepo.delete(id)
             SyncScheduler.enqueueNow(getApplication())
+        }
+    }
+
+    fun deleteLearningRule(
+        rule: LearningRuleEntity,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            learningRepo.delete(rule.id)
+            SyncScheduler.enqueueNow(getApplication())
+            onComplete()
+        }
+    }
+
+    fun restoreLearningRule(rule: LearningRuleEntity) {
+        viewModelScope.launch {
+            learningRepo.restore(rule)
+            SyncScheduler.enqueueNow(getApplication())
+        }
+    }
+
+    fun savePattern(
+        draft: SmsPatternDraft,
+        onComplete: (SmsPatternEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onComplete(patternRepo.save(draft))
         }
     }
 
@@ -195,9 +372,27 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { patternRepo.setEnabled(pattern.id, enabled) }
     }
 
+    fun deletePattern(
+        pattern: SmsPatternEntity,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            patternRepo.delete(pattern)
+            onComplete()
+        }
+    }
+
+    fun restorePattern(pattern: SmsPatternEntity) {
+        viewModelScope.launch { patternRepo.restore(pattern) }
+    }
+
     fun saveServer(baseUrl: String, apiKey: String) {
         serverPrefs.saveConfig(baseUrl, apiKey)
         SyncScheduler.enqueueNow(getApplication())
+    }
+
+    fun clearServer() {
+        serverPrefs.clearConfig()
     }
 
     fun syncNow() = SyncScheduler.enqueueNow(getApplication())
@@ -211,14 +406,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             if (!state.baseUrl.startsWith("https://", ignoreCase = true)) {
                 return@launch onResult(false, "برای امنیت اطلاعات بانکی، آدرس سرور باید HTTPS باشد")
             }
-            val result = withContext(Dispatchers.IO) {
-                runCatching { SyncApiClient(state.baseUrl, state.apiKey).authenticatedCheck() }
+            try {
+                val ok = withContext(Dispatchers.IO) {
+                    SyncApiClient(state.baseUrl, state.apiKey).authenticatedCheck()
+                }
+                onResult(ok, if (ok) "اتصال برقرار است" else "پاسخ نامعتبر")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                onResult(false, error.message ?: "خطا در اتصال به سرور")
             }
-            onResult(
-                result.getOrDefault(false),
-                result.exceptionOrNull()?.message
-                    ?: if (result.getOrDefault(false)) "اتصال برقرار است" else "پاسخ نامعتبر"
-            )
         }
     }
 }

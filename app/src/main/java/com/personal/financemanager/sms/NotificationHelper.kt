@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.personal.financemanager.MainActivity
+import com.personal.financemanager.R
 import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.ui.MoneyFormatter
 
@@ -49,7 +50,7 @@ object NotificationHelper {
         }
         val text = "$sign${MoneyFormatter.display(transaction.amount, transaction.amountUnit)} — بابت چی بود؟"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_finance)
             .setContentTitle("تراکنش جدید نیازمند بررسی")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

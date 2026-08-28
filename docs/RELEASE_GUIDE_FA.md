@@ -1,24 +1,139 @@
-# راهنمای Build و Release
+# راهنمای نهایی GitHub، Build و Release — ModiriatMali v1.9.0
 
-این پروژه دو خروجی دارد:
+این نسخه برای انتشار با GitHub Actions آماده شده است. Workflow اصلی:
 
-1. **Debug APK برای تست** — بدون keystore شخصی.
-2. **Release APK/AAB امضاشده** — برای انتشار واقعی، با keystore خصوصی.
+```text
+.github/workflows/android-apk.yml
+```
 
-## 1) خروجی تست از GitHub Actions
+نسخه فعلی:
 
-بعد از اینکه پروژه روی branch اصلی `main` قرار گرفت:
+```text
+versionCode = 19
+versionName = "1.9.0"
+```
 
-1. تب **Actions** را باز کنید.
-2. Workflow با نام **Android CI & Release** را انتخاب کنید.
-3. **Run workflow** را بزنید.
-4. branch را `main` و `build_mode` را `debug` انتخاب کنید.
-5. بعد از سبزشدن Job، در بخش **Artifacts** فایل `ModiriatMali-v1.6.0-debug` را دریافت کنید.
-6. داخل آن، `ModiriatMali-v1.6.0-debug.apk` برای نصب مستقیم روی گوشی قرار دارد.
+## 1) روش پیشنهادی برای آپدیت همان Repository قبلی بدون از دست‌دادن تاریخچه
 
-## 2) ساخت keystore برای Release
+بهترین روش این است که Repository قبلی را در یک پوشه تازه Clone کنید و فقط محتویات پروژه را جایگزین کنید. پوشه `.git` دست‌نخورده می‌ماند، بنابراین تمام Commitهای قدیمی حفظ می‌شوند.
 
-Keystore را فقط یک‌بار بسازید و برای همه آپدیت‌های آینده همان را نگه دارید.
+### Windows PowerShell
+
+فرض کنید ZIP نهایی را Extract کرده‌اید و پوشه داخلی پروژه این مسیر است:
+
+```text
+C:\Projects\ModiriatMaliAndroid_UIUX_Step07_Release_Final
+```
+
+و آدرس Repository قدیمی:
+
+```text
+https://github.com/USERNAME/REPOSITORY.git
+```
+
+دستورات:
+
+```powershell
+cd C:\Projects
+
+git clone https://github.com/USERNAME/REPOSITORY.git ModiriatMali-repo
+cd .\ModiriatMali-repo
+
+git checkout main
+git pull --ff-only origin main
+
+$src = "C:\Projects\ModiriatMaliAndroid_UIUX_Step07_Release_Final"
+
+# این Clone تازه است؛ فقط .git را نگه می‌داریم تا history قبلی حفظ شود.
+Get-ChildItem -Force | Where-Object { $_.Name -ne ".git" } | Remove-Item -Recurse -Force
+Get-ChildItem -LiteralPath $src -Force | Copy-Item -Destination . -Recurse -Force
+
+git status
+git add -A
+git diff --cached --stat
+git commit -m "Release v1.9.0"
+git push origin main
+```
+
+اگر branch اصلی Repository شما `master` است، به‌جای `main` همان `master` را استفاده کنید.
+
+قبل از `git commit` حتماً `git status` را بررسی کنید و مطمئن شوید این فایل‌ها Commit نمی‌شوند:
+
+```text
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+server/data/
+server/backups/
+```
+
+`.gitignore` پروژه این موارد را پوشش می‌دهد.
+
+## 2) اولین Build تستی در GitHub
+
+بعد از Push:
+
+1. Repository را در GitHub باز کنید.
+2. وارد تب **Actions** شوید.
+3. Workflow با نام **Android CI & Release** را باز کنید.
+4. **Run workflow** را بزنید.
+5. branch را `main` قرار دهید.
+6. `build_mode = debug` را انتخاب کنید.
+
+Workflow این موارد را انجام می‌دهد:
+
+- Smoke test سرور FastAPI/SQLite
+- Android Unit Tests
+- `lintRelease`
+- ساخت Debug APK
+- تولید Room Schema نسخه 8
+- اجرای تست واقعی Migration از Database v1 تا v8 روی Emulator API 35
+
+بعد از سبزشدن Workflow، دو Artifact مهم خواهید داشت:
+
+```text
+ModiriatMali-v1.9.0-debug
+room-schema-v1.9.0
+```
+
+داخل Artifact اول:
+
+```text
+ModiriatMali-v1.9.0-debug.apk
+```
+
+این APK برای نصب و تست مستقیم روی گوشی مناسب است.
+
+## 3) یک‌بار Room Schema را داخل Repository ثبت کنید
+
+از Artifact زیر فایل Schema را بگیرید:
+
+```text
+room-schema-v1.9.0
+```
+
+فایل تولیدشده باید در این مسیر Repository قرار بگیرد:
+
+```text
+app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+```
+
+سپس:
+
+```powershell
+git add app/schemas
+git commit -m "Track Room schema v8"
+git push origin main
+```
+
+Release امضاشده عمداً بدون این فایل اجرا نمی‌شود. بعد از Build نیز Workflow بررسی می‌کند Schema تولیدشده با فایل Commit‌شده فرق نکرده باشد.
+
+## 4) ساخت Keystore برای Release
+
+این Keystore را فقط یک‌بار بسازید و برای تمام آپدیت‌های آینده همین فایل را نگه دارید.
 
 ### Windows PowerShell
 
@@ -29,58 +144,17 @@ keytool -genkeypair -v `
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-### Linux / macOS
+حداقل دو Backup آفلاین امن از `release.keystore` داشته باشید. Keystore را داخل GitHub Repository Commit نکنید.
 
-```bash
-keytool -genkeypair -v \
-  -keystore release.keystore \
-  -alias modiriatmali \
-  -keyalg RSA -keysize 4096 -validity 10000
-```
+## 5) قرار دادن Signing Secrets در GitHub
 
-از keystore حداقل دو Backup آفلاین امن داشته باشید. از دست دادن این کلید می‌تواند انتشار آپدیت سازگار را مختل کند.
-
-## 3) Release محلی با Gradle
-
-`keystore.properties.example` را به `keystore.properties` کپی و مقادیر واقعی را وارد کنید:
-
-```properties
-RELEASE_STORE_FILE=release.keystore
-RELEASE_STORE_PASSWORD=...
-RELEASE_KEY_ALIAS=modiriatmali
-RELEASE_KEY_PASSWORD=...
-```
-
-سپس:
-
-### Windows
-
-```powershell
-.\gradlew.bat clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
-```
-
-### Linux / macOS
-
-```bash
-./gradlew clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
-```
-
-خروجی‌ها:
+مسیر:
 
 ```text
-app/build/outputs/apk/release/app-release.apk
-app/build/outputs/bundle/release/app-release.aab
+Repository → Settings → Secrets and variables → Actions → New repository secret
 ```
 
-## 4) قرار دادن signing secrets در GitHub
-
-در Repository بروید به:
-
-```text
-Settings → Secrets and variables → Actions → New repository secret
-```
-
-این چهار Secret را بسازید:
+چهار Secret زیر را بسازید:
 
 ```text
 ANDROID_KEYSTORE_BASE64
@@ -89,60 +163,137 @@ ANDROID_KEY_ALIAS
 ANDROID_KEY_PASSWORD
 ```
 
-### تبدیل keystore به Base64 در Windows PowerShell
+برای ساخت Base64 در Windows PowerShell:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) | Set-Clipboard
 ```
 
-### Linux
+مقدار Clipboard را داخل `ANDROID_KEYSTORE_BASE64` قرار دهید.
 
-```bash
-base64 -w 0 release.keystore
-```
-
-### macOS
-
-```bash
-base64 < release.keystore | tr -d '\n'
-```
-
-Base64 را فقط در Secret `ANDROID_KEYSTORE_BASE64` قرار دهید؛ خود keystore را در Repository آپلود نکنید.
-
-## 5) ساخت Release کامل فقط از سایت GitHub
-
-وقتی `versionName = "1.6.0"` و `versionCode = 16` در branch `main` است:
-
-1. **Actions → Android CI & Release → Run workflow** را باز کنید.
-2. branch را `main` انتخاب کنید.
-3. `build_mode` را روی `release` بگذارید.
-4. **Run workflow** را بزنید.
-5. ابتدا test/lint/debug verify اجرا می‌شود.
-6. سپس Release job با keystore خصوصی اجرا می‌شود.
-7. R8 و Resource Shrinking روی Release فعال‌اند.
-8. APK و AAB امضاشده بررسی می‌شوند.
-9. workflow به‌صورت خودکار Release با tag `v1.6.0` می‌سازد و این فایل‌ها را به آن متصل می‌کند:
+اگر Alias را هنگام ساخت Keystore برابر `modiriatmali` گذاشته‌اید:
 
 ```text
-ModiriatMali-v1.6.0-release.apk
-ModiriatMali-v1.6.0.aab
-ModiriatMaliAndroid-v1.6.0-source.zip
-SHA256SUMS.txt
+ANDROID_KEY_ALIAS = modiriatmali
 ```
 
-اگر Release `v1.6.0` از قبل وجود داشته باشد، workflow عمداً متوقف می‌شود. برای نسخه بعدی `versionCode` و `versionName` را افزایش دهید.
+## 6) ساخت APK و AAB امضاشده از GitHub
 
-## 6) نسخه بعدی
+وقتی:
 
-مثلاً:
+- Debug Workflow سبز است؛
+- `8.json` داخل Repository Commit شده؛
+- چهار Signing Secret تنظیم شده؛
+
+به این مسیر بروید:
+
+```text
+Actions → Android CI & Release → Run workflow
+```
+
+و انتخاب کنید:
+
+```text
+branch: main
+build_mode: release
+```
+
+Release فقط پس از موفقیت Unit/Lint/Migration Test اجرا می‌شود و این خروجی‌ها را می‌سازد:
+
+```text
+ModiriatMali-v1.9.0-release.apk
+ModiriatMali-v1.9.0.aab
+ModiriatMaliAndroid-v1.9.0-source.zip
+SHA256SUMS.txt
+mapping.txt
+```
+
+سپس GitHub Release با Tag زیر خودکار ایجاد می‌شود:
+
+```text
+v1.9.0
+```
+
+### کدام خروجی را استفاده کنم؟
+
+برای نصب مستقیم روی گوشی:
+
+```text
+ModiriatMali-v1.9.0-release.apk
+```
+
+برای Google Play:
+
+```text
+ModiriatMali-v1.9.0.aab
+```
+
+## 7) Build محلی روی Windows
+
+پیش‌نیازها:
+
+- Android Studio Quail 3 یا نسخه سازگار با AGP 9.3
+- JDK 17
+- Android SDK Platform 36
+- Build Tools 36.0.0
+- اینترنت برای اولین Gradle Sync
+
+Debug:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
+```
+
+خروجی:
+
+```text
+app\build\outputs\apk\debug\app-debug.apk
+```
+
+### Release محلی
+
+`keystore.properties.example` را به `keystore.properties` کپی کنید:
+
+```properties
+RELEASE_STORE_FILE=release.keystore
+RELEASE_STORE_PASSWORD=YOUR_PASSWORD
+RELEASE_KEY_ALIAS=modiriatmali
+RELEASE_KEY_PASSWORD=YOUR_KEY_PASSWORD
+```
+
+بعد:
+
+```powershell
+.\gradlew.bat clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
+```
+
+خروجی‌ها:
+
+```text
+app\build\outputs\apk\release\app-release.apk
+app\build\outputs\bundle\release\app-release.aab
+```
+
+## 8) نسخه بعدی
+
+برای هر Release جدید هر دو مقدار را تغییر دهید، مخصوصاً `versionCode` که باید همیشه بزرگ‌تر شود:
 
 ```kotlin
-versionCode = 17
-versionName = "1.6.1"
+versionCode = 20
+versionName = "1.9.1"
 ```
 
-`versionCode` باید همیشه افزایش پیدا کند.
+سپس Commit و Push کنید و Workflow Release را دوباره اجرا کنید.
 
-## نکته Google Play
+## 9) Backup داخل برنامه
 
-Google Play دسترسی SMS را restricted می‌داند، اما **SMS-based money management / budget tracking** را در فهرست use-caseهای مجاز آورده است؛ همچنان درخواست این permissions نیازمند declaration و بررسی/تأیید Play است. پیش از ارسال AAB، سیاست جاری Play و فرم Permissions Declaration را بررسی کنید.
+در Settings بخش **پشتیبان و خروجی** اضافه شده است:
+
+- Backup کامل داده‌های مالی با AES-256-GCM
+- Password حداقل 8 نویسه
+- PBKDF2-HMAC-SHA256 برای مشتق‌سازی کلید
+- بازیابی اتمیک؛ Backup خراب باعث پاک‌شدن نیمه‌کاره دیتابیس نمی‌شود
+- متن خام SMS و API Key داخل Backup ذخیره نمی‌شوند
+- خروجی CSV تراکنش‌ها برای Excel
+
+رمز Backup داخل برنامه ذخیره نمی‌شود؛ اگر رمز را فراموش کنید فایل قابل بازیابی نیست.

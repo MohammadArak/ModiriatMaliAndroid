@@ -1,88 +1,47 @@
-# مدیریت مالی — ModiriatMali v1.6
+# مدیریت مالی — ModiriatMali v1.9.0
 
-اپلیکیشن شخصی مدیریت مالی Android با تمرکز روی **خواندن پیامک‌های بانکی، تشخیص و دسته‌بندی تراکنش‌ها، بودجه‌بندی، گزارش‌های مالی، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI + SQLite**.
+اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
-> نسخه فعلی: **1.6.0** (`versionCode = 16`)  
-> حداقل Android: **Android 8.0 / API 26**  
-> Target / Compile SDK: **API 36**
-
-## وضعیت نسخه 1.6
-
-این نسخه علاوه بر بازطراحی UI، برای Release واقعی harden شده است:
-
-- Release build با **R8/ProGuard + Resource Shrinking**
-- ساخت **Signed APK + AAB** با keystore خصوصی
-- عدم نگهداری keystore/password در Git
-- Android Lint روی Release در CI
-- بررسی امضای خروجی و SHA-256 checksum
-- رد HTTP cleartext در Manifest و Network Security Config
-- غیرفعال‌سازی صریح Backup و Device Transfer برای داده‌های مالی
-- Android Keystore برای API Key سرور
-- Debug APK تستی از GitHub Actions با اجرای دستی
-- Release واقعی فقط با signing secrets
+```text
+versionCode = 19
+versionName = 1.9.0
+minSdk = 26
+compileSdk / targetSdk = 36
+```
 
 ## قابلیت‌های اصلی
 
-### پیامک و تراکنش
+- داشبورد مالی Responsive با حالت مخفی‌کردن مبلغ‌ها
+- تراکنش‌ها با جست‌وجوی فارسی، فیلتر، Review، Swipe و Undo
+- تشخیص پیامک بانکی، گزارش Inbox و ساخت/تست Pattern از نمونه واقعی
+- فیلتر OTP و پیام‌های امنیتی
+- گزارش شمسی، مقایسه ماه‌ها، بودجه پیش‌بینانه و تشخیص خرج غیرعادی
+- دارایی، بدهی، طلب، Net Worth و اهداف مالی
+- قفل برنامه، جلوگیری از Screenshot و سیاست نگهداری متن خام SMS
+- Sync اختیاری HTTPS با API Key نگهداری‌شده در Android Keystore
+- Backup رمزگذاری‌شده و Restore داخل برنامه
+- CSV تراکنش‌ها برای Excel
+- Release APK/AAB امضاشده با GitHub Actions
+- تست Migration واقعی Database v1 → v8 روی Emulator در CI
 
-- دریافت پیامک جدید بانکی با اجازه کاربر
-- Import پیامک‌های قبلی دستگاه
-- Parser اختصاصی و عمومی با کنترل confidence
-- تشخیص مبلغ، نوع تراکنش، مانده و بانک
-- تشخیص انتقال داخلی و جداکردن کارمزد
-- Review تراکنش‌های نامطمئن و تعیین ریال/تومان
-- Dedupe محلی/سرور برای جلوگیری از ثبت دوباره
+## Backup و Export
 
-### تحلیل و بودجه
+در تنظیمات، بخش **پشتیبان و خروجی** وجود دارد.
 
-- خلاصه درآمد/هزینه و جریان نقدی
-- گزارش دسته‌بندی و روند هزینه
-- بودجه ماهانه
-- Forecast و Anomaly
-- تاریخ‌ها و گروه‌بندی شمسی در UI
+Backup:
 
-### اهداف، حساب و دارایی
+- AES-256-GCM
+- PBKDF2-HMAC-SHA256
+- Password حداقل 8 نویسه
+- بدون متن خام SMS
+- بدون API Key
+- بازیابی داخل Transaction دیتابیس
 
-- اهداف مالی با صندوق مستقل و درصد پیشرفت
-- واریز/برداشت هدف با کنترل موجودی
-- حساب‌های بانکی حاصل از SMS
-- دارایی، طلب و بدهی
-- Net Worth
-
-### Sync اختیاری
-
-- FastAPI + SQLite
-- API Key احراز هویت‌شده
-- Android Keystore برای نگهداری secret
-- HTTPS اجباری
-- Pagination مرکب `(updated_at, id)`
-- Cross-device dedupe
-- Sync تراکنش، Rule، بودجه، دارایی و Goal
-
-## مجوزهای Android
-
-Manifest شامل این مجوزهاست:
-
-- `RECEIVE_SMS`
-- `READ_SMS`
-- `POST_NOTIFICATIONS`
-- `INTERNET`
-- `ACCESS_NETWORK_STATE`
-
-مجوزهای SMS فقط هنگام استفاده از قابلیت مربوط درخواست می‌شوند.
-
-> **Google Play:** دسترسی `READ_SMS` و `RECEIVE_SMS` restricted است. Play، «SMS-based money management» را به‌عنوان use-case قابل بررسی فهرست کرده، اما همچنان declaration و تأیید Play لازم است. GitHub Release برای نصب مستقیم چنین فرایند تأییدی ندارد.
+CSV نیز با Storage Access Framework ساخته می‌شود، بنابراین برای ذخیره فایل نیازی به Permission عمومی Storage نیست.
 
 ## باز کردن پروژه
 
-پیش‌نیازها:
-
-- Android Studio با پشتیبانی SDK 36
-- JDK 17
-- Android SDK Platform 36
-- اینترنت در اولین Gradle Sync
-
-پوشه‌ای را باز کنید که این فایل‌ها مستقیماً داخل آن باشند:
+پوشه‌ای را در Android Studio باز کنید که این فایل‌ها مستقیماً در آن باشند:
 
 ```text
 settings.gradle.kts
@@ -93,107 +52,62 @@ server/
 .github/
 ```
 
-## خروجی Debug محلی
+پیش‌نیاز پیشنهادی:
 
-### Windows PowerShell
+- JDK 17
+- Android SDK 36
+- Build Tools 36.0.0
+- اینترنت در اولین Gradle Sync
+
+## Debug APK روی Windows
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
 ```
 
-### Linux / macOS
-
-```bash
-chmod +x ./gradlew
-./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
-```
-
 خروجی:
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+app\build\outputs\apk\debug\app-debug.apk
 ```
 
-## خروجی Release محلی
+## Release محلی
 
-ابتدا keystore شخصی بسازید و `keystore.properties.example` را به `keystore.properties` کپی کنید. سپس secretهای واقعی را در آن فایل وارد کنید.
-
-```properties
-RELEASE_STORE_FILE=release.keystore
-RELEASE_STORE_PASSWORD=...
-RELEASE_KEY_ALIAS=modiriatmali
-RELEASE_KEY_PASSWORD=...
-```
-
-بعد:
-
-### Windows
+`keystore.properties.example` را به `keystore.properties` کپی کنید و مقادیر واقعی را وارد کنید؛ این فایل در Git Commit نمی‌شود.
 
 ```powershell
 .\gradlew.bat clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
 ```
 
-### Linux / macOS
-
-```bash
-./gradlew clean :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
-```
-
 خروجی‌ها:
 
 ```text
-app/build/outputs/apk/release/app-release.apk
-app/build/outputs/bundle/release/app-release.aab
+app\build\outputs\apk\release\app-release.apk
+app\build\outputs\bundle\release\app-release.aab
 ```
-
-`keystore.properties` و فایل‌های `*.jks` / `*.keystore` در `.gitignore` هستند.
 
 ## GitHub Actions
 
-Workflow اصلی:
+Workflow:
 
 ```text
 .github/workflows/android-apk.yml
 ```
 
-### Push / Pull Request / Run workflow
+### Debug
 
-Job `verify`:
+Workflow در حالت Debug:
 
-1. Smoke test سرور
-2. JDK 17 + SDK 36
-3. Unit test Android
-4. `lintRelease`
-5. `assembleDebug`
-6. آپلود Debug APK به بخش Artifacts
+1. سرور را Smoke Test می‌کند.
+2. Unit Test اجرا می‌کند.
+3. `lintRelease` اجرا می‌کند.
+4. Debug APK می‌سازد.
+5. Room Schema نسخه 8 را تولید و Artifact می‌کند.
+6. Migration v1 → v8 را روی Emulator API 35 تست می‌کند.
 
-با **Actions → Android CI & Release → Run workflow** می‌توانید بدون keystore خروجی تستی بگیرید.
+### Release
 
-### GitHub Release واقعی
-
-از **Actions → Android CI & Release → Run workflow**، branch `main` و `build_mode = release` را انتخاب کنید:
-
-1. تست و lint کامل اجرا می‌شود.
-2. keystore از GitHub Secrets بازسازی می‌شود.
-3. `assembleRelease` و `bundleRelease` با R8 اجرا می‌شوند.
-4. امضای APK و AAB بررسی می‌شود.
-5. SHA-256 ساخته می‌شود.
-6. workflow به‌صورت خودکار GitHub Release با tag متناظر با `versionName` می‌سازد و فایل‌های زیر را اضافه می‌کند:
-
-```text
-ModiriatMali-v1.6.0-release.apk
-ModiriatMali-v1.6.0.aab
-ModiriatMaliAndroid-v1.6.0-source.zip
-SHA256SUMS.txt
-```
-
-راهنمای قدم‌به‌قدم signing و GitHub:
-
-```text
-docs/RELEASE_GUIDE_FA.md
-```
-
-## GitHub Secrets لازم برای Release
+Release فقط در اجرای دستی `build_mode=release` انجام می‌شود و به این Secrets نیاز دارد:
 
 ```text
 ANDROID_KEYSTORE_BASE64
@@ -202,25 +116,45 @@ ANDROID_KEY_ALIAS
 ANDROID_KEY_PASSWORD
 ```
 
-**هیچ‌وقت keystore یا password واقعی را Commit نکنید.**
+خروجی Release:
 
-## سرور Sync
-
-سرور برای کار پایه اپ اجباری نیست.
-
-### Linux / macOS
-
-```bash
-cd server
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-export FINANCE_API_KEY='CHANGE-ME-TO-A-LONG-RANDOM-KEY'
-export FINANCE_ADMIN_API_KEY='CHANGE-ME-TO-A-DIFFERENT-ADMIN-KEY'
-uvicorn main:app --host 127.0.0.1 --port 8100
+```text
+ModiriatMali-v1.9.0-release.apk
+ModiriatMali-v1.9.0.aab
+ModiriatMaliAndroid-v1.9.0-source.zip
+SHA256SUMS.txt
 ```
 
-### Windows PowerShell
+راهنمای دقیق جایگزینی پروژه در Repository قبلی، حفظ Git history، ساخت Keystore و گرفتن APK/AAB:
+
+```text
+docs/RELEASE_GUIDE_FA.md
+```
+
+## Room و Migration
+
+Database فعلی Version 8 است. Migrationهای 1→2 تا 7→8 ثبت شده‌اند. تست Instrumented جدید یک Database واقعی Version 1 می‌سازد، تمام Migrationها را تا Version 8 اجرا می‌کند، داده نمونه را بررسی می‌کند و جدول‌ها/ستون‌ها/Foreign Key نهایی را کنترل می‌کند.
+
+`exportSchema = true` فعال است. اولین Debug Workflow فایل زیر را تولید می‌کند:
+
+```text
+app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+```
+
+برای Release نهایی آن فایل را از Artifact `room-schema-v1.9.0` داخل Repository Commit کنید.
+
+## امنیت
+
+- Android Cloud Backup و Device Transfer برای داده اپ غیرفعال‌اند.
+- Cleartext HTTP غیرفعال است.
+- API Key سرور با Android Keystore نگهداری می‌شود.
+- Backup کاربر رمزگذاری می‌شود و API Key/raw SMS را شامل نمی‌شود.
+- Release با R8 و Resource Shrinking ساخته می‌شود.
+- Keystore، APK/AAB، runtime DB و local configها در `.gitignore` هستند.
+
+## Server
+
+سرور Sync اختیاری است.
 
 ```powershell
 cd server
@@ -232,33 +166,4 @@ $env:FINANCE_ADMIN_API_KEY='CHANGE-ME-TO-A-DIFFERENT-ADMIN-KEY'
 uvicorn main:app --host 127.0.0.1 --port 8100
 ```
 
-در اپ، URL باید `https://` باشد. برای دسترسی اینترنتی سرور را پشت Nginx/Caddy و TLS معتبر قرار دهید.
-
-> در API فعلی، اگر Sync فعال باشد داده تراکنش شامل `raw_sms` نیز به سرور شخصی ارسال می‌شود. برای اطلاعات بیشتر `docs/SECURITY_AND_PRIVACY_FA.md` را بخوانید.
-
-## تست‌ها
-
-```bash
-./gradlew :app:testDebugUnitTest
-python server/smoke_test.py
-```
-
-Room با `exportSchema = true` تنظیم شده است. بعد از اولین Build موفق با ابزار کامل Android، فایل‌های تولیدشده `app/schemas` را نیز commit کنید تا تاریخچه Migration قابل بررسی بماند.
-
-## امنیت
-
-- Cloud backup و device transfer داده‌های اپ غیرفعال است.
-- Cleartext HTTP غیرفعال است.
-- API Key Android با Keystore رمزگذاری می‌شود.
-- Admin API Key سرور از Sync API Key جداست.
-- فایل‌های signing، APK/AAB و runtime database در `.gitignore` هستند.
-- Release assets checksum دارند.
-- برای server production از HTTPS، firewall، access control و backup امن استفاده کنید.
-
-## نسخه
-
-- App version: `1.6.0`
-- Version code: `16`
-- Release tag: `v1.6.0`
-
-جزئیات نسخه‌ها در `CHANGELOG.md` و راهنمای Release در `docs/RELEASE_GUIDE_FA.md` است.
+برای استفاده اینترنتی، سرور را پشت TLS معتبر و Reverse Proxy امن قرار دهید.

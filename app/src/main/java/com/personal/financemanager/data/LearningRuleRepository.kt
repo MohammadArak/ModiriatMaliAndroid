@@ -18,6 +18,10 @@ class LearningRuleRepository(context: Context) {
         dao.markDeleted(id, now, now)
     }
 
+    suspend fun restore(rule: LearningRuleEntity) {
+        dao.upsert(rule.copy(updatedAt = System.currentTimeMillis(), deletedAt = null))
+    }
+
     suspend fun suggestionFor(transaction: TransactionEntity): SmartTransactionSuggestion? {
         val key = keyFor(transaction) ?: return null
         val rule = dao.find(key.first, key.second) ?: return null

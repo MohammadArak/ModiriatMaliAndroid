@@ -3,6 +3,7 @@ package com.personal.financemanager.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -18,29 +19,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,12 +54,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.sms.SmsImporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,15 +86,21 @@ internal fun FinanceSettingsScreen(
     var importStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
-    var showPatternDialog by remember { mutableStateOf(false) }
-    var ruleToForget by remember { mutableStateOf<LearningRuleEntity?>(null) }
+    var showSmsLab by rememberSaveable { mutableStateOf(false) }
+    var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
-    var hasSmsPermission by remember {
+    var importing by rememberSaveable { mutableStateOf(false) }
+    var hasReadSmsPermission by remember {
         mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasReceiveSmsPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val hasSmsPermission = hasReadSmsPermission && hasReceiveSmsPermission
     var hasNotificationPermission by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < 33 ||
@@ -108,18 +109,50 @@ internal fun FinanceSettingsScreen(
     }
 
     fun importInbox() {
+        if (importing) return
         scope.launch {
-            val result = withContext(Dispatchers.IO) { SmsImporter.importInbox(context) }
-            importStatus = "${MoneyFormatter.toPersianDigits(result.imported.toString())} تراکنش جدید وارد شد"
+            importing = true
+            try {
+                val imported = withContext(Dispatchers.IO) { SmsImporter.importInbox(context) }
+                importStatus = buildString {
+                    append("از ${MoneyFormatter.toPersianDigits(imported.scanned.toString())} پیامک، ")
+                    append("${MoneyFormatter.toPersianDigits(imported.imported.toString())} تراکنش جدید ثبت شد")
+                    if (imported.duplicates > 0) {
+                        append("؛ ${MoneyFormatter.toPersianDigits(imported.duplicates.toString())} مورد تکراری بود")
+                    }
+                    if (imported.contextMessages > 0) {
+                        append("؛ ${MoneyFormatter.toPersianDigits(imported.contextMessages.toString())} پیام تکمیلی پردازش شد")
+                    }
+                    if (imported.ignoredByRuleOrSafety > 0) {
+                        append("؛ ${MoneyFormatter.toPersianDigits(imported.ignoredByRuleOrSafety.toString())} پیام امنیتی یا مستثنا نادیده گرفته شد")
+                    }
+                    if (imported.unrecognizedFinancial > 0) {
+                        append("؛ ${MoneyFormatter.toPersianDigits(imported.unrecognizedFinancial.toString())} پیام مالی نیازمند الگو است")
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                importStatus = "ورود پیامک‌ها انجام نشد: ${error.message ?: "دسترسی یا Inbox را بررسی کن"}"
+            } finally {
+                importing = false
+            }
         }
     }
 
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        hasSmsPermission = result[Manifest.permission.READ_SMS] == true &&
-            result[Manifest.permission.RECEIVE_SMS] == true
-        if (hasSmsPermission && importAfterPermission) importInbox()
+    ) {
+        val shouldImport = importAfterPermission
+        hasReadSmsPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+        hasReceiveSmsPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        when {
+            hasReadSmsPermission && shouldImport -> importInbox()
+            shouldImport -> importStatus = "برای وارد کردن تاریخچه، مجوز خواندن پیامک لازم است"
+        }
         importAfterPermission = false
     }
     val smsPermissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
@@ -129,17 +162,37 @@ internal fun FinanceSettingsScreen(
 
     LaunchedEffect(importRequested) {
         if (importRequested) {
-            if (hasSmsPermission) {
+            if (hasReadSmsPermission) {
                 importInbox()
             } else {
                 importAfterPermission = true
-                permissionLauncher.launch(smsPermissions)
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
             }
             onImportRequestHandled()
         }
     }
 
+    BackHandler(enabled = showSmsLab) {
+        showSmsLab = false
+    }
+
+    if (showSmsLab) {
+        FinanceSmsLabScreen(
+            vm = vm,
+            patterns = patterns,
+            learningRules = learningRules,
+            hasReadSmsPermission = hasReadSmsPermission,
+            onRequestReadPermission = {
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
+            },
+            onBack = { showSmsLab = false }
+        )
+        return
+    }
+
     LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
+        item { PrivacySecuritySettingsEntry() }
+        item { DataPortabilitySettingsEntry() }
         item { FinanceHeader("تنظیمات", "همگام‌سازی، دسترسی‌ها و تنظیمات هوشمند") }
         item {
             SettingsOverviewCard(
@@ -157,18 +210,30 @@ internal fun FinanceSettingsScreen(
                 title = "دسترسی پیامک",
                 subtitle = "برای ثبت خودکار تراکنش‌های بانکی"
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (hasSmsPermission) "دسترسی فعال است" else "برای خواندن SMS باید دسترسی بدهی",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hasSmsPermission) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!hasSmsPermission) {
-                        Button(onClick = { permissionLauncher.launch(smsPermissions) }) {
-                            Text("فعال‌سازی")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (hasReadSmsPermission) "خواندن تاریخچه پیامک فعال است" else "خواندن تاریخچه پیامک غیرفعال است",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasReadSmsPermission) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (hasReceiveSmsPermission) "ثبت خودکار پیامک‌های جدید فعال است" else "ثبت خودکار پیامک‌های جدید غیرفعال است",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasReceiveSmsPermission) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!hasSmsPermission) {
+                            Button(onClick = { permissionLauncher.launch(smsPermissions) }) {
+                                Text("فعال‌سازی کامل")
+                            }
                         }
                     }
                 }
@@ -208,21 +273,32 @@ internal fun FinanceSettingsScreen(
                 subtitle = "تاریخچه مالی را از Inbox گوشی بساز"
             ) {
                 OutlinedButton(
+                    enabled = !importing,
                     onClick = {
-                        if (!hasSmsPermission) {
+                        if (!hasReadSmsPermission) {
                             importAfterPermission = true
-                            permissionLauncher.launch(smsPermissions)
+                            permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
                         } else {
                             importInbox()
                         }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (importing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("در حال بررسی Inbox…")
+                    } else {
+                        Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
                     }
-                ) { Text("وارد کردن پیامک‌های ۳۰ روز اخیر") }
+                }
                 importStatus?.let {
+                    val failed = it.startsWith("ورود پیامک‌ها انجام نشد")
                     Text(
                         it,
                         modifier = Modifier.padding(top = 7.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -231,68 +307,37 @@ internal fun FinanceSettingsScreen(
 
         item {
             FinanceSettingCard(
-                title = "یادگیری شخصی",
-                subtitle = "قواعدی که از تأیید و اصلاح تراکنش‌ها یاد گرفته‌ام"
+                title = "مرکز پیامک و آموزش",
+                subtitle = "گزارش پیام‌های ناشناخته، تست الگو و مدیریت یادگیری"
             ) {
-                if (learningRules.isEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "هنوز قاعده شخصی نداریم. وقتی دسته یک پذیرنده یا مقصد را تأیید یا اصلاح کنی، اینجا ظاهر می‌شود.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    Text(
-                        "${MoneyFormatter.toPersianDigits(learningRules.size.toString())} قاعده فعال",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelSmall
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingStatusPill(
+                        label = "${MoneyFormatter.toPersianDigits(patterns.count { it.enabled }.toString())} الگوی فعال",
+                        active = patterns.any { it.enabled },
+                        modifier = Modifier.weight(1f)
                     )
-                    learningRules.take(6).forEach { rule ->
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 9.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    rule.displayValue.ifBlank { rule.matchValue },
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "${rule.category} · ${MoneyFormatter.toPersianDigits(rule.confirmations.toString())} بار · اطمینان ${MoneyFormatter.percent(rule.confidence * 100)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                rule.reason?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { ruleToForget = rule }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "فراموش کردن")
-                            }
-                        }
-                    }
-                    if (learningRules.size > 6) {
-                        Text(
-                            "+ ${MoneyFormatter.toPersianDigits((learningRules.size - 6).toString())} قاعده دیگر",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingStatusPill(
+                        label = "${MoneyFormatter.toPersianDigits(learningRules.size.toString())} یادگیری",
+                        active = learningRules.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Inbox را تحلیل کن، علت رد هر پیام مالی را ببین و قبل از ذخیره، الگو را روی همان نمونه آزمایش کن.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { showSmsLab = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" باز کردن مرکز پیامک")
                 }
             }
             Spacer(Modifier.height(9.dp))
@@ -332,13 +377,15 @@ internal fun FinanceSettingsScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         shape = RoundedCornerShape(16.dp)
                     )
+                    val httpsValid = url.trim().startsWith("https://", ignoreCase = true)
+                    val serverInputValid = httpsValid && (hasSavedKey || apiKey.isNotBlank())
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val httpsValid = url.trim().startsWith("https://", ignoreCase = true)
-                        val serverInputValid = httpsValid && (hasSavedKey || apiKey.isNotBlank())
                         Button(
+                            modifier = Modifier.weight(1f),
                             enabled = serverInputValid,
                             onClick = {
                                 vm.saveServer(url.trim(), apiKey)
@@ -348,6 +395,7 @@ internal fun FinanceSettingsScreen(
                             }
                         ) { Text("ذخیره") }
                         OutlinedButton(
+                            modifier = Modifier.weight(1f),
                             enabled = serverInputValid,
                             onClick = {
                                 vm.saveServer(url.trim(), apiKey)
@@ -358,11 +406,21 @@ internal fun FinanceSettingsScreen(
                                 }
                             }
                         ) { Text("تست اتصال") }
-                        IconButton(
-                            onClick = vm::syncNow,
-                            enabled = httpsValid && hasSavedKey
+                    }
+                    FilledTonalButton(
+                        onClick = vm::syncNow,
+                        enabled = httpsValid && hasSavedKey,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(" همگام‌سازی اکنون")
+                    }
+                    if (hasSavedKey || initialUrl.isNotBlank()) {
+                        TextButton(
+                            onClick = { showClearServerConfirm = true },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.Sync, contentDescription = "همگام‌سازی اکنون")
+                            Text("قطع اتصال و حذف کلید ذخیره‌شده", color = MaterialTheme.colorScheme.error)
                         }
                     }
                     val syncedBefore = lastSyncAt > 0L
@@ -415,87 +473,27 @@ internal fun FinanceSettingsScreen(
             Spacer(Modifier.height(9.dp))
         }
 
-        item {
-            FinanceSettingCard(
-                title = "الگوهای تشخیص پیامک",
-                subtitle = "فرمت بانک جدید را بدون Regex و کدنویسی اضافه کن"
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${MoneyFormatter.toPersianDigits(patterns.size.toString())} الگو",
-                        modifier = Modifier.weight(1f),
-                        fontWeight = FontWeight.Bold
-                    )
-                    FilledTonalButton(onClick = { showPatternDialog = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(" جدید")
-                    }
-                }
-                patterns.take(6).forEach { pattern ->
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(pattern.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${pattern.bankName} · ${financePatternActionLabel(pattern.action)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = pattern.enabled,
-                            onCheckedChange = { vm.togglePattern(pattern, it) }
-                        )
-                    }
-                }
-                if (patterns.size > 6) {
-                    Text(
-                        "+ ${MoneyFormatter.toPersianDigits((patterns.size - 6).toString())} الگوی دیگر",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
     }
 
-    if (showPatternDialog) {
-        FinancePatternDialog(
-            onDismiss = { showPatternDialog = false },
-            onSave = { name, bank, action, sender, terms, amount, balance, account, unit ->
-                vm.addPattern(
-                    name,
-                    bank,
-                    action,
-                    sender,
-                    terms,
-                    amount,
-                    balance,
-                    account,
-                    unit
-                )
-                showPatternDialog = false
-            }
-        )
-    }
-
-    ruleToForget?.let { rule ->
+    if (showClearServerConfirm) {
         AlertDialog(
-            onDismissRequest = { ruleToForget = null },
-            title = { Text("این یادگیری فراموش شود؟") },
-            text = {
-                Text("قاعده «${rule.displayValue} → ${rule.category}» حذف می‌شود. تراکنش‌های قبلی دست‌نخورده می‌مانند.")
-            },
+            onDismissRequest = { showClearServerConfirm = false },
+            title = { Text("اتصال سرور قطع شود؟") },
+            text = { Text("آدرس، API Key رمزگذاری‌شده و وضعیت همگام‌سازی از این گوشی پاک می‌شود؛ داده‌های محلی حذف نمی‌شوند.") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        vm.deleteLearningRule(rule.id)
-                        ruleToForget = null
+                        vm.clearServer()
+                        url = ""
+                        apiKey = ""
+                        serverStatus = "اتصال سرور پاک شد"
+                        serverStatusIsError = false
+                        showClearServerConfirm = false
                     }
-                ) { Text("فراموش کن") }
+                ) { Text("قطع اتصال", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { ruleToForget = null }) { Text("انصراف") }
+                TextButton(onClick = { showClearServerConfirm = false }) { Text("انصراف") }
             }
         )
     }
@@ -611,170 +609,8 @@ private fun FinanceSettingCard(
     }
 }
 
-@Composable
-private fun FinancePatternDialog(
-    onDismiss: () -> Unit,
-    onSave: (
-        String,
-        String,
-        String,
-        String?,
-        String,
-        String?,
-        String?,
-        String?,
-        String
-    ) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var bank by remember { mutableStateOf("") }
-    var action by remember { mutableStateOf("EXPENSE") }
-    var sender by remember { mutableStateOf("") }
-    var terms by remember { mutableStateOf("") }
-    var amountMarker by remember { mutableStateOf("مبلغ") }
-    var balanceMarker by remember { mutableStateOf("مانده") }
-    var accountMarker by remember { mutableStateOf("حساب") }
-    var unit by remember { mutableStateOf("RIAL") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("الگوی جدید", fontWeight = FontWeight.Black) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Text(
-                        "Regex لازم نیست. فقط عبارت‌های ثابت پیام بانک را معرفی کن.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        name,
-                        { name = it },
-                        label = { Text("نام الگو") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        bank,
-                        { bank = it },
-                        label = { Text("نام بانک") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    Text("نوع پیام", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        items(
-                            listOf(
-                                "EXPENSE" to "برداشت",
-                                "INCOME" to "واریز",
-                                "IGNORE" to "نادیده‌گرفتن"
-                            )
-                        ) { (value, label) ->
-                            FilterChip(
-                                selected = action == value,
-                                onClick = { action = value },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                }
-                item {
-                    OutlinedTextField(
-                        sender,
-                        { sender = it },
-                        label = { Text("Sender شامل (اختیاری)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        terms,
-                        { terms = it },
-                        label = { Text("عبارت‌های ضروری؛ با | جدا کن") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (action != "IGNORE") {
-                    item {
-                        OutlinedTextField(
-                            amountMarker,
-                            { amountMarker = it },
-                            label = { Text("کلمه قبل مبلغ") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    item {
-                        OutlinedTextField(
-                            balanceMarker,
-                            { balanceMarker = it },
-                            label = { Text("کلمه قبل مانده") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    item {
-                        OutlinedTextField(
-                            accountMarker,
-                            { accountMarker = it },
-                            label = { Text("کلمه قبل حساب") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    item {
-                        Text("واحد مبلغ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = unit == "RIAL",
-                                onClick = { unit = "RIAL" },
-                                label = { Text("ریال") }
-                            )
-                            FilterChip(
-                                selected = unit == "TOMAN",
-                                onClick = { unit = "TOMAN" },
-                                label = { Text("تومان") }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        name.trim(),
-                        bank.trim(),
-                        action,
-                        sender.trim().takeIf { it.isNotEmpty() },
-                        terms.trim(),
-                        amountMarker.trim().takeIf { action != "IGNORE" && it.isNotEmpty() },
-                        balanceMarker.trim().takeIf { action != "IGNORE" && it.isNotEmpty() },
-                        accountMarker.trim().takeIf { action != "IGNORE" && it.isNotEmpty() },
-                        unit
-                    )
-                },
-                enabled = name.isNotBlank() && bank.isNotBlank() &&
-                    (action == "IGNORE" || amountMarker.isNotBlank())
-            ) { Text("ذخیره") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
-        }
-    )
-}
-
 private fun formatSyncTimestamp(timestamp: Long): String {
     val zone = ZoneId.systemDefault()
     val zoned = Instant.ofEpochMilli(timestamp).atZone(zone)
     return "${PersianDateFormatter.format(zoned.toLocalDate())}، ${PersianDateFormatter.timeLabel(timestamp, zone)}"
-}
-
-private fun financePatternActionLabel(action: String): String = when (action) {
-    "EXPENSE" -> "برداشت"
-    "INCOME" -> "واریز"
-    "IGNORE" -> "نادیده‌گرفتن"
-    else -> action
 }

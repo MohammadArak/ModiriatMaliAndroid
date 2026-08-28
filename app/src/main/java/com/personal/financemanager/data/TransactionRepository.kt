@@ -1,10 +1,8 @@
 package com.personal.financemanager.data
 
 import android.content.Context
-import com.personal.financemanager.parser.BankSmsContextParser
-import com.personal.financemanager.parser.CustomSmsPatternParser
-import com.personal.financemanager.parser.GenericBankSmsParser
-import com.personal.financemanager.parser.PatternDecision
+import com.personal.financemanager.parser.SmsProcessingInspector
+import com.personal.financemanager.parser.SmsProcessingOutcome
 import com.personal.financemanager.parser.SmartTransactionClassifier
 import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
@@ -32,20 +30,41 @@ class TransactionRepository(context: Context) {
         receivedAt: Long = System.currentTimeMillis(),
         source: String = "SMS",
         scheduleSync: Boolean = true
-    ): TransactionEntity? {
-        BankSmsContextParser.parse(sender, body)?.let { parsedContext ->
-            saveContextAndTryMatch(sender, body, smsTimestamp, parsedContext)
-            return null
+    ): TransactionEntity? = when (
+        val result = ingestSmsDetailed(sender, body, smsTimestamp, receivedAt, source, scheduleSync)
+    ) {
+        is SmsIngestResult.Inserted -> result.transaction
+        else -> null
+    }
+
+    suspend fun ingestSmsDetailed(
+        sender: String,
+        body: String,
+        smsTimestamp: Long,
+        receivedAt: Long = System.currentTimeMillis(),
+        source: String = "SMS",
+        scheduleSync: Boolean = true
+    ): SmsIngestResult {
+        val inspection = SmsProcessingInspector.inspect(sender, body, patternDao.getEnabled())
+        when (inspection.outcome) {
+            SmsProcessingOutcome.CONTEXT -> {
+                val parsed = requireNotNull(inspection.parsedContext)
+                val inserted = saveContextAndTryMatch(sender, body, smsTimestamp, parsed)
+                return SmsIngestResult.ContextHandled(inserted, inspection)
+            }
+
+            SmsProcessingOutcome.IGNORED,
+            SmsProcessingOutcome.UNRECOGNIZED,
+            SmsProcessingOutcome.NOT_FINANCIAL -> return SmsIngestResult.Skipped(inspection)
+
+            SmsProcessingOutcome.TRANSACTION -> Unit
         }
 
-        val customDecision = CustomSmsPatternParser.evaluate(sender, body, patternDao.getEnabled())
-        val parsed = when (customDecision) {
-            is PatternDecision.Transaction -> customDecision.parsed
-            PatternDecision.Ignore -> return null
-            null -> GenericBankSmsParser.parse(sender, body) ?: return null
-        }
+        val parsed = requireNotNull(inspection.parsedTransaction)
         val dedupeKey = Hashing.sha256("$sender|$body|$smsTimestamp")
-        if (dao.findByDedupeKey(dedupeKey) != null) return null
+        dao.findByDedupeKey(dedupeKey)?.let { existing ->
+            return SmsIngestResult.Duplicate(existing, inspection)
+        }
 
         val now = System.currentTimeMillis()
         val entity = TransactionEntity(
@@ -59,7 +78,7 @@ class TransactionRepository(context: Context) {
             bankName = parsed.bankName,
             accountHint = parsed.accountHint,
             sender = sender,
-            rawSms = body,
+            rawSms = com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(body),
             transactionAt = smsTimestamp,
             receivedAt = receivedAt,
             category = null,
@@ -83,10 +102,13 @@ class TransactionRepository(context: Context) {
             deletedAt = null
         )
         val inserted = dao.insert(entity) != -1L
-        if (!inserted) return null
+        if (!inserted) {
+            val existing = dao.findByDedupeKey(dedupeKey) ?: entity
+            return SmsIngestResult.Duplicate(existing, inspection)
+        }
         tryMatchTransaction(entity)
         if (scheduleSync) SyncScheduler.enqueueNow(appContext)
-        return entity
+        return SmsIngestResult.Inserted(entity, inspection)
     }
 
     private suspend fun saveContextAndTryMatch(
@@ -94,9 +116,9 @@ class TransactionRepository(context: Context) {
         body: String,
         smsTimestamp: Long,
         parsed: com.personal.financemanager.parser.ParsedSmsContext
-    ) {
+    ): Boolean {
         val key = Hashing.sha256("CTX|$sender|$body|$smsTimestamp")
-        if (contextDao.findByDedupeKey(key) != null) return
+        if (contextDao.findByDedupeKey(key) != null) return false
         val context = SmsContextEntity(
             id = UUID.randomUUID().toString(),
             dedupeKey = key,
@@ -107,12 +129,14 @@ class TransactionRepository(context: Context) {
             merchantName = parsed.merchantName,
             counterpartyHint = parsed.counterpartyHint,
             sender = sender,
-            rawSms = body,
+            rawSms = com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(body),
             smsTimestamp = smsTimestamp,
             matchedTransactionId = null,
             createdAt = System.currentTimeMillis()
         )
-        if (contextDao.insert(context) != -1L) tryMatchContext(context)
+        val inserted = contextDao.insert(context) != -1L
+        if (inserted) tryMatchContext(context)
+        return inserted
     }
 
     private suspend fun tryMatchTransaction(transaction: TransactionEntity) {
@@ -246,7 +270,7 @@ class TransactionRepository(context: Context) {
                 bankName = bank,
                 accountHint = "•• ۱۲۳۴",
                 sender = "DEMO",
-                rawSms = body,
+                rawSms = com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(body),
                 transactionAt = ts,
                 receivedAt = ts,
                 category = category,
@@ -272,22 +296,89 @@ class TransactionRepository(context: Context) {
         )
     }
 
-    suspend fun confirmReview(id: String, category: String, note: String?, correctedAmountUnit: String? = null) {
-        val transaction = dao.findById(id)
+    suspend fun updateTransaction(
+        transaction: TransactionEntity,
+        type: String,
+        category: String,
+        note: String?,
+        correctedAmountUnit: String? = null
+    ) {
+        val cleanType = type.takeIf { it == "INCOME" || it == "EXPENSE" || it == "TRANSFER" }
+            ?: transaction.type
+        val safeType = if (transaction.contextKind == "TRANSFER" || transaction.type == "TRANSFER") {
+            transaction.type
+        } else {
+            cleanType
+        }
+        val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
         val cleanUnit = correctedAmountUnit?.takeIf { it == "RIAL" || it == "TOMAN" }
-        dao.confirmReview(id, category, cleanNote, cleanUnit, System.currentTimeMillis())
+        val syncStatus = nextSyncStatus(transaction)
+        dao.updateReview(
+            id = transaction.id,
+            type = safeType,
+            category = if (safeType == "TRANSFER" || transaction.contextKind == "TRANSFER") "انتقال" else cleanCategory,
+            note = cleanNote,
+            amountUnit = cleanUnit,
+            syncStatus = syncStatus,
+            updatedAt = System.currentTimeMillis()
+        )
+        scheduleSyncIfNeeded(syncStatus)
+    }
 
-        if (transaction != null && transaction.type == "EXPENSE") {
-            val differed = transaction.suggestedCategory != null &&
-                transaction.suggestedCategory != category
-            learningRepo.learnFrom(
-                transaction = transaction,
-                category = category,
-                reason = cleanNote,
-                differedFromSuggestion = differed
+    suspend fun deleteTransaction(transaction: TransactionEntity) {
+        val now = System.currentTimeMillis()
+        val syncStatus = nextSyncStatus(transaction)
+        dao.softDelete(
+            id = transaction.id,
+            deletedAt = now,
+            syncStatus = syncStatus,
+            updatedAt = now
+        )
+        scheduleSyncIfNeeded(syncStatus)
+    }
+
+    suspend fun restoreTransaction(snapshot: TransactionEntity) {
+        val now = System.currentTimeMillis()
+        val syncStatus = nextSyncStatus(snapshot)
+        dao.update(
+            snapshot.copy(
+                syncStatus = syncStatus,
+                updatedAt = now,
+                deletedAt = null
             )
-        }
+        )
+        scheduleSyncIfNeeded(syncStatus)
+    }
+
+    suspend fun learnFromConfirmedEdit(
+        transaction: TransactionEntity,
+        type: String,
+        category: String,
+        note: String?
+    ) {
+        if (type != "EXPENSE" || transaction.contextKind == "TRANSFER") return
+        val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val differed = transaction.suggestedCategory != null &&
+            transaction.suggestedCategory != cleanCategory
+        learningRepo.learnFrom(
+            transaction = transaction.copy(type = type),
+            category = cleanCategory,
+            reason = cleanNote,
+            differedFromSuggestion = differed
+        )
         SyncScheduler.enqueueNow(appContext)
+    }
+
+    private fun nextSyncStatus(transaction: TransactionEntity): String =
+        if (transaction.syncStatus == "LOCAL_ONLY" || transaction.source.startsWith("DEBUG")) {
+            "LOCAL_ONLY"
+        } else {
+            "PENDING"
+        }
+
+    private fun scheduleSyncIfNeeded(syncStatus: String) {
+        if (syncStatus == "PENDING") SyncScheduler.enqueueNow(appContext)
     }
 }

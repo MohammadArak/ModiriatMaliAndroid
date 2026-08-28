@@ -54,8 +54,12 @@ object AccountAnalytics {
             .toSet()
 
         val now = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
-        val monthStart = now.withDayOfMonth(1)
-            .toLocalDate()
+        val monthRange = PersianDateFormatter.monthRange(now.toLocalDate())
+        val monthStart = monthRange.startInclusive
+            .atStartOfDay(now.zone)
+            .toInstant()
+            .toEpochMilli()
+        val monthEnd = monthRange.endExclusive
             .atStartOfDay(now.zone)
             .toInstant()
             .toEpochMilli()
@@ -69,7 +73,9 @@ object AccountAnalytics {
                 .maxWithOrNull(compareBy<TransactionEntity> { it.transactionAt }.thenBy { it.receivedAt })
                 ?: return@mapNotNull null
             val bankName = latestBalanceTx.bankName?.trim().takeUnless { it.isNullOrBlank() } ?: "بانک"
-            val monthRows = rows.filter { it.transactionAt >= monthStart && it.id !in internalIds }
+            val monthRows = rows.filter {
+                it.transactionAt in monthStart until monthEnd && it.id !in internalIds
+            }
             val monthIncome = monthRows
                 .filter { it.type == "INCOME" }
                 .sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }

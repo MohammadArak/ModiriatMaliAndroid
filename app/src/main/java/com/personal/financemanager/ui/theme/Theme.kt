@@ -43,7 +43,14 @@ internal data class FinanceSemanticColors(
     val infoContainer: Color,
     val onInfoContainer: Color,
     val elevatedCard: Color,
-    val softCard: Color
+    val softCard: Color,
+    val heroStart: Color,
+    val heroMiddle: Color,
+    val heroEnd: Color,
+    val onHero: Color,
+    val onHeroMuted: Color,
+    val incomeContainer: Color,
+    val expenseContainer: Color
 )
 
 private val LightSemanticColors = FinanceSemanticColors(
@@ -57,7 +64,14 @@ private val LightSemanticColors = FinanceSemanticColors(
     infoContainer = Color(0xFFEAF1FE),
     onInfoContainer = Color(0xFF30568E),
     elevatedCard = Color(0xFFFFFFFF),
-    softCard = Color(0xFFF0F5F3)
+    softCard = Color(0xFFF0F5F3),
+    heroStart = Color(0xFF13B68D),
+    heroMiddle = Color(0xFF078A78),
+    heroEnd = Color(0xFF00645B),
+    onHero = Color(0xFFFFFFFF),
+    onHeroMuted = Color(0xFFD4F4EA),
+    incomeContainer = Color(0xFFE8F8F1),
+    expenseContainer = Color(0xFFFFECEE)
 )
 
 private val DarkSemanticColors = FinanceSemanticColors(
@@ -71,8 +85,36 @@ private val DarkSemanticColors = FinanceSemanticColors(
     infoContainer = Color(0xFF203551),
     onInfoContainer = Color(0xFFC8DCFF),
     elevatedCard = Color(0xFF15211F),
-    softCard = Color(0xFF1B2926)
+    softCard = Color(0xFF1B2926),
+    heroStart = Color(0xFF159B7D),
+    heroMiddle = Color(0xFF0B7164),
+    heroEnd = Color(0xFF064C47),
+    onHero = Color(0xFFFFFFFF),
+    onHeroMuted = Color(0xFFC2E9DD),
+    incomeContainer = Color(0xFF153A30),
+    expenseContainer = Color(0xFF48272B)
 )
+
+/** Shared layout tokens. Keeping these values in one place prevents subtle
+ * spacing drift as the same visual language expands to more screens. */
+internal object FinanceSpacing {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 20.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+    val pageHorizontal = 16.dp
+    val sectionHorizontal = 20.dp
+}
+
+internal object FinanceSizes {
+    val minTouchTarget = 48.dp
+    val iconTile = 44.dp
+    val iconButton = 48.dp
+    val progressHeight = 7.dp
+}
 
 private val LocalFinanceSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 
@@ -152,8 +194,8 @@ private val FinanceTypography = Typography(
     displaySmall = textStyle(30, 39, FontWeight.Bold),
     headlineLarge = textStyle(27, 35, FontWeight.Bold),
     headlineMedium = textStyle(23, 31, FontWeight.Bold),
-    headlineSmall = textStyle(20, 28, FontWeight.Bold),
-    titleLarge = textStyle(18, 26, FontWeight.Bold),
+    headlineSmall = textStyle(21, 29, FontWeight.Bold),
+    titleLarge = textStyle(20, 28, FontWeight.Bold),
     titleMedium = textStyle(16, 24, FontWeight.Bold),
     titleSmall = textStyle(14, 21, FontWeight.Medium),
     bodyLarge = textStyle(16, 25),

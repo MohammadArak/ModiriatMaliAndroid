@@ -18,6 +18,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,17 +38,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.financemanager.data.TransactionEntity
+import kotlinx.coroutines.launch
 
 private enum class AppTab(val title: String) {
     HOME("خانه"),
     TRANSACTIONS("تراکنش‌ها"),
     ANALYTICS("گزارش‌ها"),
-    WEALTH("اهداف"),
+    WEALTH("دارایی"),
     SETTINGS("تنظیمات")
 }
 
 @Composable
-fun FinanceManagerAppUi(
+internal fun FinanceManagerAppUi(
     vm: FinanceViewModel = viewModel(),
     requestedTransactionId: String? = null,
     onTransactionRequestHandled: () -> Unit = {}
@@ -65,13 +71,80 @@ private fun FinanceManagerContent(
     val learningRules by vm.learningRules.collectAsStateWithLifecycle()
     val wealthItems by vm.wealthItems.collectAsStateWithLifecycle()
     val goalPortfolio by vm.goalPortfolio.collectAsStateWithLifecycle()
+    val goalMovements by vm.goalMovements.collectAsStateWithLifecycle()
     val serverState by vm.serverState.collectAsStateWithLifecycle()
     val pendingSync by vm.pendingSync.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
     var importSmsRequested by rememberSaveable { mutableStateOf(false) }
+    var amountsVisible by rememberSaveable { mutableStateOf(true) }
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    fun showDeleteUndo(transaction: TransactionEntity) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "تراکنش حذف شد",
+                actionLabel = "بازگردانی",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.restoreTransaction(transaction)
+            }
+        }
+    }
+
+    fun showEditUndo(
+        transaction: TransactionEntity,
+        type: String,
+        category: String,
+        reason: String?,
+        message: String
+    ) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "بازگردانی",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.restoreTransaction(transaction)
+            } else {
+                val shouldLearn = transaction.status == "PENDING" ||
+                    transaction.type != type ||
+                    transaction.category != category
+                if (shouldLearn) {
+                    vm.learnFromTransactionEdit(transaction, type, category, reason)
+                }
+            }
+        }
+    }
+
+    fun deleteWithUndo(transaction: TransactionEntity, afterDelete: () -> Unit = {}) {
+        vm.deleteTransaction(transaction) {
+            afterDelete()
+            showDeleteUndo(transaction)
+        }
+    }
+
+    fun quickConfirmWithUndo(transaction: TransactionEntity) {
+        val category = transaction.suggestedCategory ?: return
+        vm.acceptSuggestion(
+            transaction = transaction,
+            amountUnit = transaction.amountUnit,
+            onComplete = {
+                showEditUndo(
+                    transaction = transaction,
+                    type = transaction.type,
+                    category = category,
+                    reason = transaction.suggestedReason,
+                    message = "تراکنش تأیید شد"
+                )
+            }
+        )
+    }
 
     LaunchedEffect(requestedTransactionId, transactions) {
         val requestedId = requestedTransactionId ?: return@LaunchedEffect
@@ -85,6 +158,11 @@ private fun FinanceManagerContent(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            if (selected == null && tab != AppTab.WEALTH) {
+                SnackbarHost(hostState = snackbarHostState)
+            }
+        },
         bottomBar = {
             FinanceBottomBar(
                 current = tab,
@@ -102,12 +180,12 @@ private fun FinanceManagerContent(
                 .fillMaxSize()
         ) {
             when (tab) {
-                AppTab.HOME -> FinanceHomeScreenV09(
+                AppTab.HOME -> FinanceHomeScreen(
                     snapshot = snapshot,
                     transactions = transactions,
                     pendingCount = pending.size,
                     onReview = {
-                        reviewOnly = true
+                        reviewOnly = pending.isNotEmpty()
                         tab = AppTab.TRANSACTIONS
                     },
                     onImportSms = {
@@ -120,34 +198,101 @@ private fun FinanceManagerContent(
                         reviewOnly = false
                         tab = AppTab.TRANSACTIONS
                     },
-                    goalPortfolio = goalPortfolio
+                    onOpenTransaction = { transaction ->
+                        reviewOnly = transaction.status == "PENDING"
+                        tab = AppTab.TRANSACTIONS
+                        selected = transaction
+                    },
+                    goalPortfolio = goalPortfolio,
+                    syncConfigured = serverState.configured,
+                    lastSyncAt = serverState.lastSyncAt,
+                    syncError = serverState.lastError,
+                    pendingSyncCount = pendingSync,
+                    onOpenSettings = { tab = AppTab.SETTINGS },
+                    amountsVisible = amountsVisible,
+                    onAmountsVisibilityChange = { amountsVisible = it }
                 )
 
                 AppTab.WEALTH -> FinanceWealthScreen(
                     snapshot = snapshot,
                     wealthItems = wealthItems,
                     goalPortfolio = goalPortfolio,
-                    onSaveItem = vm::saveWealthItem,
-                    onDeleteItem = vm::deleteWealthItem,
-                    onSaveGoal = vm::saveGoal,
-                    onDeleteGoal = vm::deleteGoal,
-                    onGoalMovement = vm::addGoalMovement
+                    goalMovements = goalMovements,
+                    amountsVisible = amountsVisible,
+                    onAmountsVisibilityChange = { amountsVisible = it },
+                    snackbarHostState = snackbarHostState,
+                    onSaveItem = { id, kind, title, category, amount, note, include, done ->
+                        vm.saveWealthItem(
+                            id = id,
+                            kind = kind,
+                            title = title,
+                            category = category,
+                            amountToman = amount,
+                            note = note,
+                            includeInNetWorth = include,
+                            onComplete = done
+                        )
+                    },
+                    onDeleteItem = { item, done -> vm.deleteWealthItem(item, done) },
+                    onRestoreItem = vm::restoreWealthItem,
+                    onSaveGoal = { id, title, category, target, targetDate, priority, done ->
+                        vm.saveGoal(
+                            id = id,
+                            title = title,
+                            category = category,
+                            targetAmountToman = target,
+                            targetDateAt = targetDate,
+                            priority = priority,
+                            onComplete = done
+                        )
+                    },
+                    onDeleteGoal = { goal, done -> vm.deleteGoal(goal, done) },
+                    onRestoreDeletedGoal = vm::restoreDeletedGoal,
+                    onRestoreGoalSnapshot = vm::restoreGoalSnapshot,
+                    onSetGoalStatus = { goal, status, done ->
+                        vm.setGoalStatus(goal, status, done)
+                    },
+                    onGoalMovement = { goalId, amount, note, done ->
+                        vm.addGoalMovement(goalId, amount, note, done)
+                    },
+                    onDeleteGoalMovement = { movement, done ->
+                        vm.deleteGoalMovement(movement, done)
+                    },
+                    onRestoreGoalMovement = vm::restoreGoalMovement
                 )
 
                 AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
                     rows = transactions,
-                    pendingRows = pending,
                     reviewOnly = reviewOnly,
                     onReviewModeChange = { reviewOnly = it },
-                    onClick = { selected = it }
+                    amountsVisible = amountsVisible,
+                    onAmountsVisibilityChange = { amountsVisible = it },
+                    onClick = { selected = it },
+                    onQuickConfirm = ::quickConfirmWithUndo,
+                    onDelete = { transaction -> deleteWithUndo(transaction) }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
                     snapshot = snapshot,
+                    transactions = transactions,
                     budgets = budgets,
-                    onSetBudget = vm::setBudget,
-                    onToggleBudget = vm::toggleBudget,
-                    onDeleteBudget = vm::deleteBudget
+                    amountsVisible = amountsVisible,
+                    onAmountsVisibilityChange = { amountsVisible = it },
+                    snackbarHostState = snackbarHostState,
+                    onOpenTransaction = { transaction ->
+                        reviewOnly = transaction.status == "PENDING"
+                        selected = transaction
+                    },
+                    onSetBudget = { category, limit, done ->
+                        vm.setBudget(category, limit, done)
+                    },
+                    onToggleBudget = { category, enabled, done ->
+                        vm.toggleBudget(category, enabled, done)
+                    },
+                    onDeleteBudget = { budget, done ->
+                        vm.deleteBudget(budget, done)
+                    },
+                    onRestoreBudget = vm::restoreBudget
                 )
 
                 AppTab.SETTINGS -> FinanceSettingsScreen(
@@ -169,14 +314,50 @@ private fun FinanceManagerContent(
     selected?.let { tx ->
         FinanceReviewSheet(
             transaction = tx,
+            amountsVisible = amountsVisible,
+            snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },
             onAcceptSuggestion = { amountUnit ->
-                vm.acceptSuggestion(tx, amountUnit)
-                selected = null
+                tx.suggestedCategory?.let { category ->
+                    val next = pending.firstOrNull { it.id != tx.id }
+                    vm.acceptSuggestion(
+                        transaction = tx,
+                        amountUnit = amountUnit,
+                        onComplete = {
+                            selected = if (reviewOnly && tx.status == "PENDING") next else null
+                            showEditUndo(
+                                transaction = tx,
+                                type = tx.type,
+                                category = category,
+                                reason = tx.suggestedReason,
+                                message = "تراکنش تأیید شد"
+                            )
+                        }
+                    )
+                }
             },
-            onSave = { category, reason, amountUnit ->
-                vm.confirm(tx, category, reason, amountUnit)
-                selected = null
+            onSave = { type, category, reason, amountUnit ->
+                val next = pending.firstOrNull { it.id != tx.id }
+                vm.updateTransaction(
+                    transaction = tx,
+                    type = type,
+                    category = category,
+                    reason = reason,
+                    amountUnit = amountUnit,
+                    onComplete = {
+                        selected = if (reviewOnly && tx.status == "PENDING") next else null
+                        showEditUndo(
+                            transaction = tx,
+                            type = type,
+                            category = category,
+                            reason = reason,
+                            message = if (tx.status == "PENDING") "تراکنش تأیید شد" else "تغییرات ذخیره شد"
+                        )
+                    }
+                )
+            },
+            onDelete = {
+                deleteWithUndo(tx) { selected = null }
             }
         )
     }

@@ -3,6 +3,15 @@ package com.personal.financemanager.ui
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+internal data class PersianMonthRange(
+    val startInclusive: LocalDate,
+    val endExclusive: LocalDate
+) {
+    val lengthInDays: Int
+        get() = ChronoUnit.DAYS.between(startInclusive, endExclusive).toInt()
+}
 
 internal object PersianDateFormatter {
     private val monthNames = listOf(
@@ -26,9 +35,34 @@ internal object PersianDateFormatter {
         return "${monthNames[month - 1]} ${MoneyFormatter.toPersianDigits(year.toString())}"
     }
 
+    fun jalaliDayOfMonth(date: LocalDate): Int =
+        toJalali(date.year, date.monthValue, date.dayOfMonth).third
+
+    /**
+     * Returns the Gregorian dates that delimit the Persian month containing [date].
+     * The conversion stays local and deterministic, so reports, budgets and labels
+     * all use the exact same calendar boundary.
+     */
+    fun monthRange(date: LocalDate): PersianMonthRange {
+        val (year, month, day) = toJalali(date.year, date.monthValue, date.dayOfMonth)
+        val start = date.minusDays((day - 1).toLong())
+        var end = date.plusDays(1)
+        while (true) {
+            val (nextYear, nextMonth, _) = toJalali(end.year, end.monthValue, end.dayOfMonth)
+            if (nextYear != year || nextMonth != month) break
+            end = end.plusDays(1)
+        }
+        return PersianMonthRange(start, end)
+    }
+
     fun timeLabel(timestamp: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
         val time = Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalTime()
         return MoneyFormatter.toPersianDigits("%02d:%02d".format(time.hour, time.minute))
+    }
+
+    fun dateTimeLabel(timestamp: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
+        val date = Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
+        return "${format(date)}، ${timeLabel(timestamp, zoneId)}"
     }
 
     internal fun toJalali(gyInput: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {

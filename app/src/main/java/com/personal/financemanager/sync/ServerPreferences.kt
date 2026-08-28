@@ -67,9 +67,29 @@ class ServerPreferences(context: Context) {
         edit.apply()
     }
 
+    fun clearConfig() {
+        secretStore.deleteKey()
+        prefs.edit()
+            .remove(KEY_BASE_URL)
+            .remove(KEY_API_KEY_ENCRYPTED)
+            .remove(KEY_API_KEY_LEGACY)
+            .remove(KEY_CURSOR)
+            .remove(KEY_CURSOR_ID)
+            .remove(KEY_LAST_SYNC)
+            .remove(KEY_LAST_ERROR)
+            .apply()
+    }
+
     fun setCursor(cursor: Long, cursorId: String) = prefs.edit()
         .putLong(KEY_CURSOR, cursor)
         .putString(KEY_CURSOR_ID, cursorId)
+        .apply()
+
+    fun resetCursor() = prefs.edit()
+        .putLong(KEY_CURSOR, 0L)
+        .putString(KEY_CURSOR_ID, "")
+        .putLong(KEY_LAST_SYNC, 0L)
+        .remove(KEY_LAST_ERROR)
         .apply()
 
     fun markSuccess(at: Long = System.currentTimeMillis()) {
@@ -120,6 +140,12 @@ private class ApiKeySecretStore {
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val payload = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         return "$iv:$payload"
+    }
+
+    fun deleteKey() {
+        runCatching {
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        }
     }
 
     fun decrypt(value: String): String? = runCatching {

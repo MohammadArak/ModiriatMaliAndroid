@@ -1,6 +1,5 @@
 package com.personal.financemanager.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,189 +9,352 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.BudgetEntity
-import kotlin.math.abs
+import com.personal.financemanager.data.TransactionEntity
+import kotlinx.coroutines.launch
+
+private enum class AnalyticsSection(
+    val label: String,
+    val icon: ImageVector
+) {
+    OVERVIEW("خلاصه", Icons.Rounded.BarChart),
+    BUDGETS("بودجه", Icons.Rounded.Savings),
+    SMART("هوشمند", Icons.Rounded.AutoAwesome)
+}
 
 @Composable
 internal fun FinanceAnalyticsScreen(
     snapshot: FinanceSnapshot,
+    transactions: List<TransactionEntity>,
     budgets: List<BudgetEntity>,
-    onSetBudget: (String, Long) -> Unit,
-    onToggleBudget: (String, Boolean) -> Unit,
-    onDeleteBudget: (String) -> Unit
+    amountsVisible: Boolean,
+    onAmountsVisibilityChange: (Boolean) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onOpenTransaction: (TransactionEntity) -> Unit,
+    onSetBudget: (String, Long, (BudgetEntity?) -> Unit) -> Unit,
+    onToggleBudget: (String, Boolean, (BudgetEntity?) -> Unit) -> Unit,
+    onDeleteBudget: (BudgetEntity, () -> Unit) -> Unit,
+    onRestoreBudget: (BudgetEntity) -> Unit
 ) {
-    var editorOpen by remember { mutableStateOf(false) }
+    var sectionName by rememberSaveable { mutableStateOf(AnalyticsSection.OVERVIEW.name) }
+    val section = AnalyticsSection.entries.firstOrNull { it.name == sectionName }
+        ?: AnalyticsSection.OVERVIEW
+    var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
+    var suggestedCategory by remember { mutableStateOf<String?>(null) }
+    var suggestedAmount by remember { mutableStateOf<Long?>(null) }
     var pendingDelete by remember { mutableStateOf<BudgetEntity?>(null) }
+    var selectedCategory by remember { mutableStateOf<CategorySlice?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun showBudgetUndo(
+        message: String,
+        previous: BudgetEntity?,
+        saved: BudgetEntity
+    ) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "بازگردانی",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                if (previous != null) {
+                    onRestoreBudget(previous)
+                } else {
+                    onDeleteBudget(saved) {}
+                }
+            }
+        }
+    }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
         item {
             FinanceHeader(
-                "گزارش‌ها",
-                "تحلیل ${PersianDateFormatter.monthLabel()} و روندهای قابل اقدام"
+                title = "گزارش‌ها",
+                subtitle = "مقایسه ${snapshot.comparison.current.label} با ${snapshot.comparison.previous.label}",
+                actionIcon = if (amountsVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                actionContentDescription = if (amountsVisible) "مخفی کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+                onAction = { onAmountsVisibilityChange(!amountsVisible) }
             )
         }
 
         item {
-            FinanceAnalyticsOverview(snapshot)
-            Spacer(Modifier.height(16.dp))
-        }
-
-        item {
-            FinanceSection("هزینه‌ها به تفکیک دسته", "بیشترین سهم هزینه این ماه کجاست؟")
-            FinancePanel { FinanceCategoryChart(snapshot.categories) }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        item {
-            FinanceSection("روند ۷ روز اخیر", "مقایسه درآمد و هزینه روزانه")
-            FinancePanel { FinanceSevenDayChart(snapshot.days) }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                FinanceMetricCard("درآمد", snapshot.incomeToman, Modifier.weight(1f))
-                FinanceMetricCard("هزینه", snapshot.expenseToman, Modifier.weight(1f))
-            }
+            AnalyticsSectionSelector(
+                selected = section,
+                onSelect = { sectionName = it.name }
+            )
             Spacer(Modifier.height(12.dp))
-            FinanceForecastCard(snapshot.forecast)
-            Spacer(Modifier.height(18.dp))
         }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("بودجه‌های ماهانه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        "برای هر دسته سقف مشخص کن و قبل از عبور هشدار بگیر",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        when (section) {
+            AnalyticsSection.OVERVIEW -> {
+                item {
+                    FinanceMonthComparisonHero(
+                        comparison = snapshot.comparison,
+                        amountsVisible = amountsVisible
                     )
+                    Spacer(Modifier.height(12.dp))
                 }
-                FilledTonalButton(
-                    onClick = {
-                        editingBudget = null
-                        editorOpen = true
+
+                if (snapshot.comparison.current.pendingCount > 0) {
+                    item {
+                        FinanceReportAccuracyBanner(snapshot.comparison.current.pendingCount)
+                        Spacer(Modifier.height(14.dp))
                     }
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Text(" بودجه")
+                }
+
+                item {
+                    FinanceSection(
+                        title = "مقایسه با ماه قبل",
+                        subtitle = "درآمد، هزینه و خالص جریان مالی"
+                    )
+                    FinanceMetricComparisonGrid(
+                        comparison = snapshot.comparison,
+                        amountsVisible = amountsVisible
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
+                        title = "روند شش‌ماهه",
+                        subtitle = "نمای کلی درآمد و هزینه در ماه‌های اخیر"
+                    )
+                    FinancePanel {
+                        FinanceMonthlyTrendChart(
+                            points = snapshot.monthlyTrend,
+                            amountsVisible = amountsVisible
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
+                        title = "هزینه به تفکیک دسته",
+                        subtitle = "برای جزئیات هر دسته روی آن بزن"
+                    )
+                    FinanceCategoryPerformanceList(
+                        categories = snapshot.categories,
+                        amountsVisible = amountsVisible,
+                        onCategoryClick = { selectedCategory = it }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
+                        title = "هفت روز اخیر",
+                        subtitle = "ریتم کوتاه‌مدت درآمد و هزینه"
+                    )
+                    FinancePanel { FinanceSevenDayChart(snapshot.days, amountsVisible) }
                 }
             }
-        }
 
-        if (budgets.isEmpty()) {
-            item {
-                FinancePanel {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("هنوز بودجه‌ای تعریف نشده", fontWeight = FontWeight.Bold)
-                        Text(
-                            "مثلاً برای خوراک یا خرید یک سقف ماهانه بگذار.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            AnalyticsSection.BUDGETS -> {
+                item {
+                    FinanceBudgetOverviewCard(
+                        overview = snapshot.budgetOverview,
+                        amountsVisible = amountsVisible,
+                        onAddBudget = {
+                            editingBudget = null
+                            suggestedCategory = null
+                            suggestedAmount = null
+                            editorOpen = true
+                        }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                if (snapshot.budgetSuggestions.isNotEmpty()) {
+                    item {
+                        FinanceSection(
+                            title = "پیشنهاد بودجه",
+                            subtitle = "بر اساس روند این ماه و سه ماه گذشته"
                         )
-                        Spacer(Modifier.height(9.dp))
-                        OutlinedButton(
-                            onClick = {
+                        FinanceBudgetSuggestions(
+                            suggestions = snapshot.budgetSuggestions,
+                            amountsVisible = amountsVisible,
+                            onApply = { suggestion ->
+                                suggestedCategory = suggestion.category
+                                suggestedAmount = suggestion.recommendedLimitToman
                                 editingBudget = null
                                 editorOpen = true
                             }
-                        ) { Text("اولین بودجه را بساز") }
+                        )
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-            }
-        } else {
-            items(budgets, key = { it.category }) { budget ->
-                val progress = snapshot.budgets.firstOrNull { it.category == budget.category }
-                    ?: BudgetProgress(
-                        category = budget.category,
-                        spentToman = 0L,
-                        limitToman = budget.monthlyLimitToman,
-                        ratio = 0.0,
-                        remainingToman = budget.monthlyLimitToman
+
+                item {
+                    FinanceSection(
+                        title = "بودجه‌های ماهانه",
+                        subtitle = if (budgets.isEmpty()) {
+                            "برای دسته‌های مهم سقف هزینه مشخص کن"
+                        } else {
+                            "پیش‌بینی پایان ماه کنار مصرف واقعی نمایش داده می‌شود"
+                        },
+                        actionLabel = "افزودن",
+                        onAction = {
+                            editingBudget = null
+                            suggestedCategory = null
+                            suggestedAmount = null
+                            editorOpen = true
+                        }
                     )
-                FinanceBudgetManagerCard(
-                    budget = budget,
-                    progress = progress,
-                    onToggle = { onToggleBudget(budget.category, it) },
-                    onEdit = {
-                        editingBudget = budget
-                        editorOpen = true
-                    },
-                    onDelete = { pendingDelete = budget }
-                )
+                }
+
+                if (budgets.isEmpty()) {
+                    item {
+                        FinanceBudgetEmptyState(
+                            onAddBudget = {
+                                editingBudget = null
+                                suggestedCategory = null
+                                suggestedAmount = null
+                                editorOpen = true
+                            }
+                        )
+                    }
+                } else {
+                    items(budgets, key = { it.category }) { budget ->
+                        val progress = snapshot.budgets.firstOrNull { it.category == budget.category }
+                            ?: BudgetProgress(
+                                category = budget.category,
+                                spentToman = 0L,
+                                limitToman = budget.monthlyLimitToman,
+                                ratio = 0.0,
+                                remainingToman = budget.monthlyLimitToman,
+                                projectedToman = 0L,
+                                projectedRatio = 0.0,
+                                health = BudgetHealth.ON_TRACK,
+                                recommendedLimitToman = budget.monthlyLimitToman
+                            )
+                        FinanceBudgetManagerCard(
+                            budget = budget,
+                            progress = progress,
+                            amountsVisible = amountsVisible,
+                            onToggle = { enabled ->
+                                val previous = budget
+                                onToggleBudget(budget.category, enabled) { saved ->
+                                    saved?.let {
+                                        showBudgetUndo(
+                                            message = if (enabled) "هشدار بودجه فعال شد" else "هشدار بودجه خاموش شد",
+                                            previous = previous,
+                                            saved = it
+                                        )
+                                    }
+                                }
+                            },
+                            onEdit = {
+                                editingBudget = budget
+                                suggestedCategory = null
+                                suggestedAmount = null
+                                editorOpen = true
+                            },
+                            onDelete = { pendingDelete = budget }
+                        )
+                    }
+                }
             }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
 
-        item {
-            FinanceSection("پرداخت‌های تکرارشونده", "اشتراک، قبض و پرداخت‌های منظم")
-            FinanceRecurringOverview(snapshot.recurringExpenses)
-            Spacer(Modifier.height(16.dp))
-        }
+            AnalyticsSection.SMART -> {
+                item {
+                    FinanceForecastCard(
+                        forecast = snapshot.forecast,
+                        amountsVisible = amountsVisible
+                    )
+                    Spacer(Modifier.height(18.dp))
+                }
 
-        item {
-            FinanceSection("خرج‌های غیرعادی", "مبالغی که با رفتار معمولت فرق دارند")
-            FinanceAnomalyOverview(snapshot.anomalies)
-            Spacer(Modifier.height(16.dp))
-        }
+                item {
+                    FinanceSection(
+                        title = "پرداخت‌های تکرارشونده",
+                        subtitle = "اشتراک، قبض و پرداخت‌های منظم"
+                    )
+                    FinanceRecurringOverview(
+                        items = snapshot.recurringExpenses,
+                        amountsVisible = amountsVisible
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
 
-        item {
-            FinanceSection("بینش‌ها", "نکات و هشدارهای قابل اقدام")
-            FinanceInsights(snapshot.insights)
+                item {
+                    FinanceSection(
+                        title = "خرج‌های غیرعادی",
+                        subtitle = "مبالغی که با رفتار معمولت فرق دارند"
+                    )
+                    FinanceAnomalyOverview(
+                        items = snapshot.anomalies,
+                        amountsVisible = amountsVisible,
+                        onClick = { anomaly ->
+                            transactions.firstOrNull { it.id == anomaly.transactionId }?.let(onOpenTransaction)
+                        }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
+                        title = "بینش‌ها",
+                        subtitle = "نکات و هشدارهای قابل اقدام"
+                    )
+                    FinanceInsights(snapshot.insights, amountsVisible)
+                }
+            }
         }
     }
 
     if (editorOpen) {
-        FinanceBudgetDialog(
+        FinanceBudgetEditorSheet(
             existing = editingBudget,
+            initialCategory = suggestedCategory,
+            initialAmountToman = suggestedAmount,
             onDismiss = { editorOpen = false },
             onSave = { category, limit ->
-                onSetBudget(category, limit)
-                editorOpen = false
+                val previous = editingBudget
+                onSetBudget(category, limit) { saved ->
+                    editorOpen = false
+                    saved?.let {
+                        showBudgetUndo(
+                            message = if (previous == null) "بودجه $category ساخته شد" else "بودجه $category به‌روزرسانی شد",
+                            previous = previous,
+                            saved = it
+                        )
+                    }
+                }
             }
         )
     }
@@ -205,8 +367,19 @@ internal fun FinanceAnalyticsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDeleteBudget(budget.category)
                         pendingDelete = null
+                        onDeleteBudget(budget) {
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "بودجه ${budget.category} حذف شد",
+                                    actionLabel = "بازگردانی",
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onRestoreBudget(budget)
+                                }
+                            }
+                        }
                     }
                 ) { Text("حذف") }
             },
@@ -215,261 +388,82 @@ internal fun FinanceAnalyticsScreen(
             }
         )
     }
-}
 
-@Composable
-private fun FinanceAnalyticsOverview(snapshot: FinanceSnapshot) {
-    val semantic = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors
-    val positive = snapshot.netToman >= 0L
-    val accent = if (positive) semantic.income else semantic.expense
-    val activeBudgets = snapshot.budgets.size
-    val attentionBudgets = snapshot.budgets.count { it.ratio >= 0.85 }
-
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "خالص ${PersianDateFormatter.monthLabel()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
-                    )
-                    Text(
-                        (if (snapshot.netToman < 0L) "− " else "") + MoneyFormatter.fullToman(abs(snapshot.netToman)),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Black,
-                        color = accent
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (positive) semantic.successContainer else MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "نرخ پس‌انداز",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (positive) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            MoneyFormatter.percent(snapshot.savingsRate),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Black,
-                            color = if (positive) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
+    selectedCategory?.let { category ->
+        FinanceCategoryDetailSheet(
+            category = category,
+            transactions = transactions,
+            comparison = snapshot.comparison,
+            budget = snapshot.budgets.firstOrNull { it.category == category.name },
+            amountsVisible = amountsVisible,
+            onDismiss = { selectedCategory = null },
+            onOpenTransaction = { transaction ->
+                selectedCategory = null
+                onOpenTransaction(transaction)
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnalyticsStatusPill(
-                    text = "${MoneyFormatter.toPersianDigits(snapshot.recurringExpenses.size.toString())} پرداخت تکراری",
-                    modifier = Modifier.weight(1f)
-                )
-                AnalyticsStatusPill(
-                    text = if (activeBudgets == 0) "بدون بودجه فعال" else if (attentionBudgets > 0)
-                        "${MoneyFormatter.toPersianDigits(attentionBudgets.toString())} بودجه نیازمند توجه"
-                    else "${MoneyFormatter.toPersianDigits(activeBudgets.toString())} بودجه تحت کنترل",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsStatusPill(text: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Text(
-            text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 @Composable
-private fun FinanceMetricCard(title: String, amount: Long, modifier: Modifier) {
-    val semantic = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors
-    val income = title.contains("درآمد")
-    val container = if (income) semantic.successContainer else MaterialTheme.colorScheme.errorContainer
-    val foreground = if (income) semantic.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = container),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+private fun AnalyticsSectionSelector(
+    selected: AnalyticsSection,
+    onSelect: (AnalyticsSection) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(modifier = Modifier.padding(15.dp)) {
-            Text(title, style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.76f))
-            Text(
-                (if (amount < 0) "− " else "") + MoneyFormatter.compactToman(abs(amount)),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                color = foreground
+        items(AnalyticsSection.entries) { item ->
+            FilterChip(
+                selected = item == selected,
+                onClick = { onSelect(item) },
+                label = { Text(item.label, fontWeight = FontWeight.Bold) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             )
-            Text("تومان", style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = 0.68f))
         }
     }
 }
 
 @Composable
-private fun FinanceBudgetManagerCard(
-    budget: BudgetEntity,
-    progress: BudgetProgress,
-    onToggle: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.elevatedCard),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+private fun FinanceReportAccuracyBanner(pendingCount: Int) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        containerColor = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.infoContainer
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(budget.category, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        "سقف ${MoneyFormatter.fullToman(budget.monthlyLimitToman)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = budget.enabled, onCheckedChange = onToggle)
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "ویرایش")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف")
-                }
-            }
-
-            if (budget.enabled) {
-                Spacer(Modifier.height(7.dp))
-                LinearProgressIndicator(
-                    progress = { progress.ratio.coerceIn(0.0, 1.0).toFloat() },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = if (progress.ratio >= 1.0) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-                Spacer(Modifier.height(7.dp))
-                Row {
-                    Text(
-                        "مصرف ${MoneyFormatter.fullToman(progress.spentToman)}",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        when {
-                            progress.ratio >= 1.0 -> "سقف رد شده"
-                            progress.ratio >= 0.85 -> "نزدیک سقف"
-                            else -> "${MoneyFormatter.percent(progress.ratio * 100)} مصرف شده"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (progress.ratio >= 0.85) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary
-                    )
-                }
-            } else {
-                Text(
-                    "هشدار این بودجه فعلاً خاموش است.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FinanceBudgetDialog(
-    existing: BudgetEntity?,
-    onDismiss: () -> Unit,
-    onSave: (String, Long) -> Unit
-) {
-    var category by remember(existing?.category) {
-        mutableStateOf(existing?.category ?: FinanceCategories.first())
-    }
-    var amount by remember(existing?.monthlyLimitToman) {
-        mutableStateOf(existing?.monthlyLimitToman?.toString().orEmpty())
-    }
-    val parsedAmount = MoneyFormatter.parseTomanInput(amount)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                if (existing == null) "بودجه ماهانه جدید" else "ویرایش بودجه ${existing.category}",
-                fontWeight = FontWeight.Black
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.PieChart,
+                contentDescription = null,
+                tint = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.onInfoContainer
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.size(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "سقف هزینه را به تومان وارد کن. وقتی به ۸۵٪ برسی، برنامه هشدار می‌دهد.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "دقت گزارش قابل بهترشدن است",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.onInfoContainer
                 )
-                if (existing == null) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(FinanceCategories.filter { it != "انتقال" }) { item ->
-                            FilterChip(
-                                selected = category == item,
-                                onClick = { category = item },
-                                label = { Text(item) }
-                            )
-                        }
-                    }
-                    Text(
-                        "دسته انتخاب‌شده: $category",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("سقف ماهانه (تومان)") },
-                    supportingText = {
-                        parsedAmount?.let { Text(MoneyFormatter.fullToman(it)) }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
+                Text(
+                    "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش این ماه هنوز تأیید نشده و ممکن است دسته‌بندی‌ها تغییر کنند.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.onInfoContainer
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    parsedAmount?.let { onSave(category, it) }
-                },
-                enabled = parsedAmount != null
-            ) { Text("ذخیره") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = com.personal.financemanager.ui.theme.FinanceThemeTokens.colors.onInfoContainer
+            )
         }
-    )
+    }
 }

@@ -16,4 +16,14 @@ class PersianDateFormatterTest {
     fun formatsPersianDateLabel() {
         assertEquals("۳۰ مرداد ۱۴۰۵", PersianDateFormatter.format(LocalDate.of(2026, 8, 21)))
     }
+
+    @Test
+    fun returnsExactPersianMonthRange() {
+        val range = PersianDateFormatter.monthRange(LocalDate.of(2026, 8, 20))
+
+        assertEquals(LocalDate.of(2026, 7, 23), range.startInclusive)
+        assertEquals(LocalDate.of(2026, 8, 23), range.endExclusive)
+        assertEquals(31, range.lengthInDays)
+        assertEquals(29, PersianDateFormatter.jalaliDayOfMonth(LocalDate.of(2026, 8, 20)))
+    }
 }

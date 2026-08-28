@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -13,6 +14,9 @@ interface TransactionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFromServer(transaction: TransactionEntity)
+
+    @Update
+    suspend fun update(transaction: TransactionEntity)
 
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL ORDER BY transactionAt DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
@@ -32,8 +36,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): TransactionEntity?
 
-    @Query("UPDATE transactions SET syncStatus = 'SYNCED' WHERE id IN (:ids)")
-    suspend fun markSynced(ids: List<String>)
+    @Query(
+        """
+        UPDATE transactions
+        SET syncStatus = 'SYNCED'
+        WHERE id = :id
+          AND syncStatus = 'PENDING'
+          AND updatedAt = :expectedUpdatedAt
+        """
+    )
+    suspend fun markSyncedIfUnchanged(id: String, expectedUpdatedAt: Long): Int
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteForSyncMerge(id: String)
@@ -41,7 +53,8 @@ interface TransactionDao {
     @Query(
         """
         UPDATE transactions
-        SET category = :category,
+        SET type = :type,
+            category = :category,
             note = :note,
             amountUnit = COALESCE(:amountUnit, amountUnit),
             balanceUnit = CASE
@@ -49,21 +62,42 @@ interface TransactionDao {
                 ELSE balanceUnit
             END,
             status = 'CONFIRMED',
-            syncStatus = 'PENDING',
+            syncStatus = :syncStatus,
             updatedAt = :updatedAt
         WHERE id = :id
         """
     )
-    suspend fun confirmReview(
+    suspend fun updateReview(
         id: String,
+        type: String,
         category: String,
         note: String?,
         amountUnit: String?,
+        syncStatus: String,
+        updatedAt: Long
+    )
+
+    @Query(
+        """
+        UPDATE transactions
+        SET deletedAt = :deletedAt,
+            syncStatus = :syncStatus,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun softDelete(
+        id: String,
+        deletedAt: Long,
+        syncStatus: String,
         updatedAt: Long
     )
 
     @Query("SELECT * FROM transactions WHERE dedupeKey = :key LIMIT 1")
     suspend fun findByDedupeKey(key: String): TransactionEntity?
+
+    @Query("SELECT dedupeKey FROM transactions WHERE transactionAt >= :since")
+    suspend fun getDedupeKeysSince(since: Long): List<String>
 
     @Query(
         """

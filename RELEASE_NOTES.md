@@ -1,27 +1,31 @@
-# ModiriatMali v1.6
+# ModiriatMali 1.9.0
 
-نسخه 1.6 فاز **Release Hardening** است و روی آماده‌سازی پروژه برای خروجی واقعی و قابل انتشار تمرکز دارد.
+نسخه 1.9.0 مرحله آماده‌سازی Release را کامل می‌کند.
 
-## تغییرات اصلی
+## مهم‌ترین تغییرات
 
-- فعال‌سازی R8/ProGuard و Resource Shrinking برای Build نوع Release
-- Signing امن با keystore خصوصی بدون قرار دادن کلید در Repository
-- ساخت هم‌زمان Release APK و Android App Bundle (AAB)
-- بررسی امضای APK/AAB داخل GitHub Actions
-- ساخت فایل `SHA256SUMS.txt` برای کنترل یکپارچگی خروجی‌ها
-- تغییر CI به‌گونه‌ای که اجرای دستی/Push فقط Debug APK تستی بدهد و GitHub Release فقط خروجی امضاشده منتشر کند
-- Network Security Config برای رد کامل cleartext HTTP
-- غیرفعال‌سازی صریح Cloud Backup و Device Transfer برای داده‌های مالی
-- اضافه‌شدن ignoreهای signing و artifactهای Release
-- اضافه‌شدن Dependabot و راهنمای کامل فارسی Release
+- Backup کامل داده‌های مالی با AES-256-GCM و Password کاربر
+- Restore اتمیک و محافظت در برابر Backup خراب/رمز اشتباه
+- حذف متن خام SMS و API Key از Backup
+- خروجی UTF-8 CSV تراکنش‌ها برای Excel
+- Storage Access Framework بدون نیاز به Permission عمومی فایل
+- تست Instrumented واقعی Migration از Database v1 تا v8
+- CI مستقل Emulator برای Migration Test
+- Artifact خودکار Room Schema در Debug Workflow
+- الزام Room Schema Commit‌شده و به‌روز قبل از Signed Release
+- Release APK/AAB امضاشده با R8 و Resource Shrinking
+- GitHub Release خودکار با SHA-256 و Source ZIP
+- رفع ناسازگاری Sanitization سرور و تست Batch/Pagination با سقف امنیتی ۵۰۰ رکورد
 
-## خروجی‌های Release
+## خروجی Release
 
-وقتی workflow از تب Actions با `build_mode = release` اجرا شود و Secrets امضا تنظیم باشند، workflow Release با tag `v1.6.0` را می‌سازد و این فایل‌ها را به آن اضافه می‌کند:
+در اجرای `Android CI & Release` با `build_mode=release`:
 
-- `ModiriatMali-v1.6.0-release.apk`
-- `ModiriatMali-v1.6.0.aab`
-- `ModiriatMaliAndroid-v1.6.0-source.zip`
-- `SHA256SUMS.txt`
+```text
+ModiriatMali-v1.9.0-release.apk
+ModiriatMali-v1.9.0.aab
+ModiriatMaliAndroid-v1.9.0-source.zip
+SHA256SUMS.txt
+```
 
-> مجوزهای `READ_SMS` و `RECEIVE_SMS` در Google Play restricted هستند. use-case مدیریت مالی مبتنی بر SMS می‌تواند واجد شرایط بررسی باشد، اما declaration و تأیید Play همچنان لازم است.
+برای Release باید چهار GitHub Secret امضا تنظیم شده باشند و فایل Room Schema نسخه 8 داخل Repository Commit شده باشد.

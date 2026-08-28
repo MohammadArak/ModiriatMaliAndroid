@@ -15,6 +15,9 @@ interface SmsPatternDao {
     @Query("SELECT * FROM sms_patterns WHERE enabled = 1 ORDER BY priority DESC, createdAt DESC")
     suspend fun getEnabled(): List<SmsPatternEntity>
 
+    @Query("SELECT * FROM sms_patterns WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): SmsPatternEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(pattern: SmsPatternEntity)
 

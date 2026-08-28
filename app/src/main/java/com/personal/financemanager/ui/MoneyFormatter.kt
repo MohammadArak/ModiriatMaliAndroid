@@ -5,22 +5,35 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 object MoneyFormatter {
-    private val formatter = DecimalFormat("#,###", DecimalFormatSymbols(Locale.US))
+    // DecimalFormat is mutable and not thread-safe. Analytics now runs away from
+    // the UI thread, so every worker thread gets its own formatter instance.
+    private val formatter = ThreadLocal.withInitial {
+        DecimalFormat("#,###", DecimalFormatSymbols(Locale.US))
+    }
+
+    private fun grouped(value: Long): String = formatter.get().format(value)
 
     fun display(amount: Long, unit: String): String = when (unit) {
-        "RIAL" -> "${toPersianDigits(formatter.format(amount / 10L))} تومان"
-        "TOMAN" -> "${toPersianDigits(formatter.format(amount))} تومان"
-        else -> "${toPersianDigits(formatter.format(amount))} · واحد نامشخص"
+        "RIAL" -> "${toPersianDigits(grouped(amount / 10L))} تومان"
+        "TOMAN" -> "${toPersianDigits(grouped(amount))} تومان"
+        else -> "${toPersianDigits(grouped(amount))} · واحد نامشخص"
     }
 
     fun fullToman(amountToman: Long): String =
-        "${toPersianDigits(formatter.format(amountToman))} تومان"
+        "${toPersianDigits(grouped(amountToman))} تومان"
 
-    fun compactToman(amountToman: Long): String = when {
-        amountToman >= 1_000_000_000L -> "${oneDecimal(amountToman / 1_000_000_000.0)} میلیارد"
-        amountToman >= 1_000_000L -> "${oneDecimal(amountToman / 1_000_000.0)} میلیون"
-        amountToman >= 1_000L -> "${oneDecimal(amountToman / 1_000.0)} هزار"
-        else -> toPersianDigits(amountToman.toString())
+    fun maskedToman(): String = "•••••• تومان"
+
+    fun compactToman(amountToman: Long): String {
+        val negative = amountToman < 0L
+        val absolute = if (amountToman == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(amountToman)
+        val value = when {
+            absolute >= 1_000_000_000L -> "${oneDecimal(absolute / 1_000_000_000.0)} میلیارد"
+            absolute >= 1_000_000L -> "${oneDecimal(absolute / 1_000_000.0)} میلیون"
+            absolute >= 1_000L -> "${oneDecimal(absolute / 1_000.0)} هزار"
+            else -> toPersianDigits(absolute.toString())
+        }
+        return if (negative) "− $value" else value
     }
 
     fun toToman(amount: Long, unit: String): Long = when (unit) {

@@ -72,6 +72,7 @@ def main() -> None:
             assert pushed.status_code == 200 and pushed.json()["accepted"] == 1
             pulled = client.get("/api/v1/sync/pull?updated_after=0", headers=headers)
             assert pulled.status_code == 200 and pulled.json()["transactions"][0]["merchant_name"] == "اسنپ"
+            assert pulled.json()["transactions"][0]["raw_sms"] == ""
 
             # Same SMS from another device: no duplicate row, newest data wins and the canonical id is returned.
             duplicate = {**tx, "id": "tx-other-device", "note": "نسخه جدید", "updated_at": tx["updated_at"] + 1}
@@ -129,10 +130,13 @@ def main() -> None:
             assert profile["learning_rules"][0]["confirmations"] == 4
 
             # Stable pagination: 501 rows sharing the same timestamp must all be reachable.
+            # Security hardening intentionally caps one batch at 500, so send two valid batches.
             same_timestamp = 1788000000000
             rows = [make_tx(1000 + i, same_timestamp) for i in range(501)]
-            page_push = client.post("/api/v1/sync/push", headers=headers, json={"transactions": rows})
-            assert page_push.status_code == 200, page_push.text
+            page_push_1 = client.post("/api/v1/sync/push", headers=headers, json={"transactions": rows[:500]})
+            assert page_push_1.status_code == 200, page_push_1.text
+            page_push_2 = client.post("/api/v1/sync/push", headers=headers, json={"transactions": rows[500:]})
+            assert page_push_2.status_code == 200, page_push_2.text
             page1 = client.get("/api/v1/sync/pull", headers=headers, params={"updated_after": same_timestamp, "after_id": "", "limit": 500}).json()
             assert len(page1["transactions"]) == 500
             page2 = client.get("/api/v1/sync/pull", headers=headers, params={"updated_after": page1["next_cursor"], "after_id": page1["next_id"], "limit": 500}).json()

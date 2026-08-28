@@ -14,9 +14,11 @@ internal object CategoryCatalog {
     )
 
     fun forTransaction(transaction: TransactionEntity): List<String> =
-        when (transaction.type) {
-            "INCOME" -> income
-            "TRANSFER" -> listOf("انتقال")
-            else -> FinanceCategories.filter { it != "انتقال" }
-        }
+        forType(transaction.type, isTransferTransaction(transaction))
+
+    fun forType(type: String, isTransfer: Boolean = type == "TRANSFER"): List<String> = when {
+        isTransfer -> listOf("انتقال")
+        type == "INCOME" -> income
+        else -> FinanceCategories.filter { it != "انتقال" }
+    }
 }
