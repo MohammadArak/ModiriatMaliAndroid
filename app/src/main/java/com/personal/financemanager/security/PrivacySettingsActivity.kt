@@ -179,17 +179,12 @@ class PrivacySettingsActivity : FragmentActivity() {
         }
         val last = if (snapshot.finishedAt > 0) DateFormat.getDateFormat(this).format(Date(snapshot.finishedAt)) + " " + DateFormat.getTimeFormat(this).format(Date(snapshot.finishedAt)) else "—"
         diagnosticsText.text = buildString {
-            append("آخرین وضعیت: $state
-")
-            append("آخرین پایان: $last
-")
-            append("مدت اجرا: ${snapshot.durationMillis / 1000} ثانیه
-")
-            append("در صف: ${snapshot.queuedCount} | در حال اجرا: ${snapshot.runningCount} | ناموفق: ${snapshot.failedCount}
-")
+            append("آخرین وضعیت: $state\n")
+            append("آخرین پایان: $last\n")
+            append("مدت اجرا: ${snapshot.durationMillis / 1000} ثانیه\n")
+            append("در صف: ${snapshot.queuedCount} | در حال اجرا: ${snapshot.runningCount} | ناموفق: ${snapshot.failedCount}\n")
             append("تلاش مجدد: ${snapshot.retryCount} | تعارض محافظت‌شده: ${snapshot.conflictCount}")
-            if (snapshot.lastDetail.isNotBlank()) append("
-جزئیات: ${snapshot.lastDetail}")
+            if (snapshot.lastDetail.isNotBlank()) append("\nجزئیات: ${snapshot.lastDetail}")
         }
     }
 

@@ -23,6 +23,10 @@ private class PersistentAmountState(
             preferences.hideAmounts = value
         }
 
+    override operator fun component1(): Boolean = value
+
+    override operator fun component2(): (Boolean) -> Unit = { value = it }
+
     fun refresh() { backing = preferences.hideAmounts }
 }
 

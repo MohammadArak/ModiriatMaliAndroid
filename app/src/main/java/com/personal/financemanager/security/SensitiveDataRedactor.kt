@@ -4,14 +4,20 @@ package com.personal.financemanager.security
 /** Pure redaction logic; it is deliberately independent from Android for unit testing. */
 object SensitiveDataRedactor {
     private val securityKeywords = Regex(
-        "(?:رمز\s*(?:پویا|یک(?:بار|\s*بار)\s*مصرف)?|کد\s*(?:تایید|تأیید|فعال(?:سازی|\s*سازی))|otp|one[ -]?time[ -]?password)",
+        """(?:رمز\s*(?:پویا|یک(?:بار|\s*بار)\s*مصرف)?|کد\s*(?:تایید|تأیید|فعال(?:سازی|\s*سازی))|otp|one[ -]?time[ -]?password)""",
         setOf(RegexOption.IGNORE_CASE)
     )
-    private val cardLike = Regex("(?<![0-9۰-۹٠-٩])(?:[0-9۰-۹٠-٩][ -]?)(12, 19)(?![0-9۰-۹٠-٩])")
-    private val longNumber = Regex("(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩](7,)(?![0-9۰-۹٠-٩])")
-    private val shortSecurityCode = Regex("(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩](4, 8)(?![0-9۰-۹٠-٩])")
+    private val cardLike = Regex(
+        """(?<![0-9۰-۹٠-٩])(?:[0-9۰-۹٠-٩][ -]?){12,19}(?![0-9۰-۹٠-٩])"""
+    )
+    private val longNumber = Regex(
+        """(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩]{7,}(?![0-9۰-۹٠-٩])"""
+    )
+    private val shortSecurityCode = Regex(
+        """(?<![0-9۰-۹٠-٩])[0-9۰-۹٠-٩]{4,8}(?![0-9۰-۹٠-٩])"""
+    )
     private val amountAfterLabel = Regex(
-        "((?:مبلغ|برداشت|واریز|مانده|موجودی|خرید|انتقال)\s*[:：-]?\s*)([0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬،.\s]{2,})",
+        """((?:مبلغ|برداشت|واریز|مانده|موجودی|خرید|انتقال)\s*[:：-]?\s*)([0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬،.\s]{2,})""",
         setOf(RegexOption.IGNORE_CASE)
     )
 
