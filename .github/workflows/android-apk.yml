@@ -24,7 +24,7 @@ concurrency:
 jobs:
   verify:
     name: Unit tests, lint and debug APK
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     outputs:
       app_version: ${{ steps.app_version.outputs.version }}
 
@@ -110,7 +110,7 @@ jobs:
 
   migration_test:
     name: Database migration 1 to 8
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     steps:
       - name: Checkout source code
@@ -178,7 +178,7 @@ jobs:
     name: Build signed release APK and AAB
     if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'release'
     needs: [verify, migration_test]
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: write
 
