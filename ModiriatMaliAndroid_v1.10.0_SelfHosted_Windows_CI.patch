@@ -1,0 +1,745 @@
+diff --git a/.github/workflows/android-apk.yml b/.github/workflows/android-apk.yml
+index f0d0583..7591a29 100644
+--- a/.github/workflows/android-apk.yml
++++ b/.github/workflows/android-apk.yml
+@@ -21,10 +21,14 @@ concurrency:
+   group: android-${{ github.workflow }}-${{ github.ref }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
++defaults:
++  run:
++    shell: powershell
++
+ jobs:
+   verify:
+     name: Unit tests, lint and debug APK
+-    runs-on: ubuntu-latest
++    runs-on: [self-hosted, Windows, X64]
+     outputs:
+       app_version: ${{ steps.app_version.outputs.version }}
+ 
+@@ -32,9 +36,6 @@ jobs:
+       - name: Checkout source code
+         uses: actions/checkout@v4
+ 
+-      - name: Grant execute permission for Gradle Wrapper
+-        run: chmod +x ./gradlew
+-
+       - name: Set up Python 3.12
+         uses: actions/setup-python@v5
+         with:
+@@ -42,9 +43,12 @@ jobs:
+ 
+       - name: Test SQLite server
+         run: |
+-          pip install -r server/requirements-dev.txt
++          python -m pip install -r server/requirements-dev.txt
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+           python server/smoke_test.py
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+           python -m pytest -q server/tests
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Set up JDK 17
+         uses: actions/setup-java@v4
+@@ -54,43 +58,64 @@ jobs:
+           cache: gradle
+ 
+       - name: Set up Android SDK
+-        uses: android-actions/setup-android@v3
++        uses: android-actions/setup-android@v4
+ 
+       - name: Install Android SDK 36
+         run: |
+-          yes | sdkmanager --licenses > /dev/null || true
+-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
++          & sdkmanager.bat "platform-tools" "platforms;android-36" "build-tools;36.0.0"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Verify Gradle Wrapper
+-        run: ./gradlew --version
++        run: |
++          .\gradlew.bat --version
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Read app version
+         id: app_version
+-        shell: bash
+         run: |
+-          APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+-          test -n "$APP_VERSION"
+-          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
++          $content = Get-Content "app/build.gradle.kts" -Raw
++          $match = [regex]::Match($content, 'versionName\s*=\s*"([^"]+)"')
++          if (-not $match.Success) {
++            throw "Could not read versionName from app/build.gradle.kts"
++          }
++          $appVersion = $match.Groups[1].Value
++          [IO.File]::AppendAllText(
++            $env:GITHUB_OUTPUT,
++            "version=$appVersion`n",
++            [Text.UTF8Encoding]::new($false)
++          )
++          Write-Host "App version: $appVersion"
+ 
+       - name: Run Android unit tests
+-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
++        run: |
++          .\gradlew.bat --no-daemon --stacktrace :app:testDebugUnitTest
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Run Android release lint
+-        run: ./gradlew --no-daemon --stacktrace :app:lintRelease
++        run: |
++          .\gradlew.bat --no-daemon --stacktrace :app:lintRelease
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Build installable debug APK
+-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
++        run: |
++          .\gradlew.bat --no-daemon --stacktrace :app:assembleDebug
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Verify Room schema was generated
+-        shell: bash
+         run: |
+-          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
++          $schema = "app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json"
++          if (-not (Test-Path -LiteralPath $schema -PathType Leaf)) {
++            throw "Room schema was not generated: $schema"
++          }
+ 
+       - name: Prepare test artifact
+-        shell: bash
+         run: |
+-          cp app/build/outputs/apk/debug/app-debug.apk \
+-            "ModiriatMali-v${{ steps.app_version.outputs.version }}-debug.apk"
++          $source = "app/build/outputs/apk/debug/app-debug.apk"
++          $destination = "ModiriatMali-v${{ steps.app_version.outputs.version }}-debug.apk"
++          if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
++            throw "Debug APK not found: $source"
++          }
++          Copy-Item -LiteralPath $source -Destination $destination -Force
+ 
+       - name: Upload test APK artifact
+         uses: actions/upload-artifact@v4
+@@ -110,15 +135,12 @@ jobs:
+ 
+   migration_test:
+     name: Database migration 1 to 8
+-    runs-on: ubuntu-latest
++    runs-on: [self-hosted, Windows, X64]
+ 
+     steps:
+       - name: Checkout source code
+         uses: actions/checkout@v4
+ 
+-      - name: Grant execute permission for Gradle Wrapper
+-        run: chmod +x ./gradlew
+-
+       - name: Set up JDK 17
+         uses: actions/setup-java@v4
+         with:
+@@ -127,84 +149,133 @@ jobs:
+           cache: gradle
+ 
+       - name: Set up Android SDK
+-        uses: android-actions/setup-android@v3
++        uses: android-actions/setup-android@v4
+ 
+       - name: Install emulator and API 35 image
+         run: |
+-          yes | sdkmanager --licenses > /dev/null || true
+-          sdkmanager \
+-            "platform-tools" \
+-            "emulator" \
+-            "platforms;android-36" \
+-            "build-tools;36.0.0" \
++          & sdkmanager.bat `
++            "platform-tools" `
++            "emulator" `
++            "platforms;android-36" `
++            "build-tools;36.0.0" `
+             "system-images;android-35;google_apis;x86_64"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Create emulator
+-        shell: bash
+         run: |
+-          echo no | avdmanager create avd \
+-            --force \
+-            --name ci-api35 \
+-            --package "system-images;android-35;google_apis;x86_64" \
++          $avdName = "ci-api35"
++          $avdPath = Join-Path $env:USERPROFILE ".android\avd\$avdName.avd"
++          if (Test-Path -LiteralPath $avdPath) {
++            & avdmanager.bat delete avd --name $avdName
++          }
++          "no" | & avdmanager.bat create avd `
++            --force `
++            --name $avdName `
++            --package "system-images;android-35;google_apis;x86_64" `
+             --device "pixel_6"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Boot emulator
+-        shell: bash
+         run: |
+-          sudo chmod 666 /dev/kvm 2>/dev/null || true
+-          nohup emulator -avd ci-api35 \
+-            -no-window -no-audio -no-boot-anim -no-snapshot \
+-            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+-          adb wait-for-device
+-          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+-          adb shell input keyevent 82 || true
++          $emulator = Join-Path $env:ANDROID_HOME "emulator\emulator.exe"
++          $stdoutLog = Join-Path $env:RUNNER_TEMP "emulator.log"
++          $stderrLog = Join-Path $env:RUNNER_TEMP "emulator-error.log"
++
++          if (-not (Test-Path -LiteralPath $emulator -PathType Leaf)) {
++            throw "Android emulator not found: $emulator"
++          }
++
++          $arguments = @(
++            "-avd", "ci-api35",
++            "-no-window",
++            "-no-audio",
++            "-no-boot-anim",
++            "-no-snapshot",
++            "-gpu", "swiftshader_indirect"
++          )
++
++          Start-Process `
++            -FilePath $emulator `
++            -ArgumentList $arguments `
++            -RedirectStandardOutput $stdoutLog `
++            -RedirectStandardError $stderrLog `
++            -WindowStyle Hidden
++
++          $deviceDeadline = (Get-Date).AddMinutes(4)
++          do {
++            $state = (& adb.exe get-state 2>$null | Out-String).Trim()
++            if ($state -eq "device") { break }
++            if ((Get-Date) -ge $deviceDeadline) {
++              throw "Android emulator did not become available within 4 minutes. Check emulator logs and Windows virtualization support."
++            }
++            Start-Sleep -Seconds 5
++          } while ($true)
++
++          $bootDeadline = (Get-Date).AddMinutes(4)
++          do {
++            $bootCompleted = (& adb.exe shell getprop sys.boot_completed 2>$null | Out-String).Trim()
++            if ($bootCompleted -eq "1") { break }
++            if ((Get-Date) -ge $bootDeadline) {
++              throw "Android emulator did not finish booting within 4 minutes."
++            }
++            Start-Sleep -Seconds 5
++          } while ($true)
++
++          & adb.exe shell input keyevent 82
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Run migration instrumentation test
+         run: |
+-          ./gradlew --no-daemon --stacktrace \
+-            :app:connectedDebugAndroidTest \
++          .\gradlew.bat --no-daemon --stacktrace `
++            :app:connectedDebugAndroidTest `
+             -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Upload emulator log on failure
++      - name: Upload emulator logs on failure
+         if: failure()
+         uses: actions/upload-artifact@v4
+         with:
+           name: migration-emulator-log
+-          path: ${{ runner.temp }}/emulator.log
++          path: |
++            ${{ runner.temp }}\emulator.log
++            ${{ runner.temp }}\emulator-error.log
+           if-no-files-found: warn
+           retention-days: 7
+ 
++      - name: Stop emulator
++        if: always()
++        run: |
++          $adb = Get-Command adb.exe -ErrorAction SilentlyContinue
++          if ($adb) {
++            & $adb.Source emu kill 2>$null | Out-Null
++            $global:LASTEXITCODE = 0
++          }
++          Write-Host "Emulator cleanup completed."
++
+   release:
+     name: Build signed release APK and AAB
+     if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'release'
+     needs: [verify, migration_test]
+-    runs-on: ubuntu-latest
++    runs-on: [self-hosted, Windows, X64]
+     permissions:
+       contents: write
+ 
+     steps:
+       - name: Require main branch for release
+-        shell: bash
+         run: |
+-          if [ "$GITHUB_REF_NAME" != "main" ]; then
+-            echo "Signed releases must be run from the main branch." >&2
+-            exit 1
+-          fi
++          if ($env:GITHUB_REF_NAME -ne "main") {
++            throw "Signed releases must be run from the main branch."
++          }
+ 
+       - name: Checkout release source
+         uses: actions/checkout@v4
+ 
+       - name: Require committed Room schema snapshot
+-        shell: bash
+         run: |
+-          SCHEMA="app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json"
+-          if [ ! -f "$SCHEMA" ]; then
+-            echo "Missing committed Room schema. Run debug workflow, download room-schema artifact, commit 8.json, then retry release." >&2
+-            exit 1
+-          fi
+-
+-      - name: Grant execute permission for Gradle Wrapper
+-        run: chmod +x ./gradlew
++          $schema = "app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json"
++          if (-not (Test-Path -LiteralPath $schema -PathType Leaf)) {
++            throw "Missing committed Room schema. Run debug workflow, download room-schema artifact, commit 8.json, then retry release."
++          }
+ 
+       - name: Set up JDK 17
+         uses: actions/setup-java@v4
+@@ -214,94 +285,113 @@ jobs:
+           cache: gradle
+ 
+       - name: Set up Android SDK
+-        uses: android-actions/setup-android@v3
++        uses: android-actions/setup-android@v4
+ 
+       - name: Install Android SDK 36
+         run: |
+-          yes | sdkmanager --licenses > /dev/null || true
+-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
++          & sdkmanager.bat "platform-tools" "platforms;android-36" "build-tools;36.0.0"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Validate signing secrets
+-        shell: bash
+         env:
+           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+         run: |
+-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+-            if [ -z "${!name}" ]; then
+-              echo "Missing required GitHub secret: $name" >&2
+-              exit 1
+-            fi
+-          done
++          $required = @(
++            "ANDROID_KEYSTORE_BASE64",
++            "ANDROID_KEYSTORE_PASSWORD",
++            "ANDROID_KEY_ALIAS",
++            "ANDROID_KEY_PASSWORD"
++          )
++          foreach ($name in $required) {
++            $value = [Environment]::GetEnvironmentVariable($name)
++            if ([string]::IsNullOrWhiteSpace($value)) {
++              throw "Missing required GitHub secret: $name"
++            }
++          }
+ 
+       - name: Restore release keystore
+-        shell: bash
+         env:
+           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+         run: |
+-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+-          chmod 600 "$RUNNER_TEMP/release.keystore"
++          try {
++            $bytes = [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64)
++          } catch {
++            throw "ANDROID_KEYSTORE_BASE64 is not valid Base64."
++          }
++          $keystore = Join-Path $env:RUNNER_TEMP "release.keystore"
++          [IO.File]::WriteAllBytes($keystore, $bytes)
++          Write-Host "Release keystore restored to runner temp directory."
+ 
+       - name: Build signed and optimized release
+         env:
+-          RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
++          RELEASE_STORE_FILE: ${{ runner.temp }}\release.keystore
+           RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+           RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+           RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+         run: |
+-          ./gradlew --no-daemon --stacktrace \
+-            :app:testDebugUnitTest \
+-            :app:lintRelease \
+-            :app:assembleRelease \
++          .\gradlew.bat --no-daemon --stacktrace `
++            :app:testDebugUnitTest `
++            :app:lintRelease `
++            :app:assembleRelease `
+             :app:bundleRelease
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Verify committed Room schema is current
+-        run: git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
++        run: |
++          git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Verify APK and AAB signatures
+-        shell: bash
+         run: |
+-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+-            --verbose --print-certs \
+-            app/build/outputs/apk/release/app-release.apk
+-          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
++          $apksigner = Join-Path $env:ANDROID_HOME "build-tools\36.0.0\apksigner.bat"
++          if (-not (Test-Path -LiteralPath $apksigner -PathType Leaf)) {
++            throw "apksigner not found: $apksigner"
++          }
++
++          & $apksigner verify `
++            --verbose --print-certs `
++            "app/build/outputs/apk/release/app-release.apk"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          & jarsigner.exe -verify "app/build/outputs/bundle/release/app-release.aab"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Prepare release assets
+-        shell: bash
+         env:
+           APP_VERSION: ${{ needs.verify.outputs.app_version }}
+         run: |
+-          cp app/build/outputs/apk/release/app-release.apk \
+-            "ModiriatMali-v${APP_VERSION}-release.apk"
+-          cp app/build/outputs/bundle/release/app-release.aab \
+-            "ModiriatMali-v${APP_VERSION}.aab"
+-
+-          zip -r \
+-            "ModiriatMaliAndroid-v${APP_VERSION}-source.zip" \
+-            . \
+-            -x "*app/build*" \
+-            -x "*.idea*" \
+-            -x ".git/*" \
+-            -x ".gradle/*" \
+-            -x "server/.venv/*" \
+-            -x "server/__pycache__/*" \
+-            -x "server/data/*" \
+-            -x "server/backups/*" \
+-            -x "keystore.properties" \
+-            -x "*.jks" \
+-            -x "*.keystore" \
+-            -x "*.mfb" \
+-            -x "*.zip" \
+-            -x "*.apk" \
+-            -x "*.aab"
+-
+-          sha256sum \
+-            "ModiriatMali-v${APP_VERSION}-release.apk" \
+-            "ModiriatMali-v${APP_VERSION}.aab" \
+-            "ModiriatMaliAndroid-v${APP_VERSION}-source.zip" \
+-            > SHA256SUMS.txt
++          $apk = "ModiriatMali-v$env:APP_VERSION-release.apk"
++          $aab = "ModiriatMali-v$env:APP_VERSION.aab"
++          $sourceZip = "ModiriatMaliAndroid-v$env:APP_VERSION-source.zip"
++
++          Copy-Item `
++            -LiteralPath "app/build/outputs/apk/release/app-release.apk" `
++            -Destination $apk `
++            -Force
++          Copy-Item `
++            -LiteralPath "app/build/outputs/bundle/release/app-release.aab" `
++            -Destination $aab `
++            -Force
++
++          if (Test-Path -LiteralPath $sourceZip) {
++            Remove-Item -LiteralPath $sourceZip -Force
++          }
++          git archive --format=zip --output=$sourceZip HEAD
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          $checksumFiles = @($apk, $aab, $sourceZip)
++          $checksumLines = foreach ($file in $checksumFiles) {
++            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
++            "$hash  $file"
++          }
++          [IO.File]::WriteAllLines(
++            (Join-Path (Get-Location) "SHA256SUMS.txt"),
++            $checksumLines,
++            [Text.UTF8Encoding]::new($false)
++          )
+ 
+       - name: Upload signed release artifact
+         uses: actions/upload-artifact@v4
+@@ -316,22 +406,69 @@ jobs:
+           retention-days: 30
+ 
+       - name: Publish GitHub Release with signed assets
+-        shell: bash
+         env:
+           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           APP_VERSION: ${{ needs.verify.outputs.app_version }}
+         run: |
+-          RELEASE_TAG="v${APP_VERSION}"
+-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+-            echo "GitHub Release $RELEASE_TAG already exists. Bump versionName/versionCode before publishing again." >&2
+-            exit 1
+-          fi
+-
+-          gh release create "$RELEASE_TAG" \
+-            "ModiriatMali-v${APP_VERSION}-release.apk" \
+-            "ModiriatMali-v${APP_VERSION}.aab" \
+-            "ModiriatMaliAndroid-v${APP_VERSION}-source.zip" \
+-            SHA256SUMS.txt \
+-            --target "$GITHUB_SHA" \
+-            --title "ModiriatMali v${APP_VERSION}" \
+-            --notes-file RELEASE_NOTES.md
++          $tag = "v$env:APP_VERSION"
++          $headers = @{
++            Authorization = "Bearer $env:GH_TOKEN"
++            Accept = "application/vnd.github+json"
++            "X-GitHub-Api-Version" = "2022-11-28"
++            "User-Agent" = "ModiriatMali-Windows-Runner"
++          }
++          $repositoryApi = "https://api.github.com/repos/$env:GITHUB_REPOSITORY"
++
++          try {
++            Invoke-RestMethod `
++              -Method Get `
++              -Uri "$repositoryApi/releases/tags/$tag" `
++              -Headers $headers | Out-Null
++            throw "GitHub Release $tag already exists. Bump versionName/versionCode before publishing again."
++          } catch {
++            $statusCode = $null
++            if ($_.Exception.Response) {
++              $statusCode = [int]$_.Exception.Response.StatusCode
++            }
++            if ($statusCode -ne 404) {
++              throw
++            }
++          }
++
++          $releaseBody = @{
++            tag_name = $tag
++            target_commitish = $env:GITHUB_SHA
++            name = "ModiriatMali v$env:APP_VERSION"
++            body = Get-Content "RELEASE_NOTES.md" -Raw
++            draft = $false
++            prerelease = $false
++          } | ConvertTo-Json -Depth 4
++
++          $releaseBodyBytes = [Text.Encoding]::UTF8.GetBytes($releaseBody)
++          $release = Invoke-RestMethod `
++            -Method Post `
++            -Uri "$repositoryApi/releases" `
++            -Headers $headers `
++            -ContentType "application/json; charset=utf-8" `
++            -Body $releaseBodyBytes
++
++          $uploadBase = $release.upload_url -replace '\{\?name,label\}$', ''
++          $assets = @(
++            "ModiriatMali-v$env:APP_VERSION-release.apk",
++            "ModiriatMali-v$env:APP_VERSION.aab",
++            "ModiriatMaliAndroid-v$env:APP_VERSION-source.zip",
++            "SHA256SUMS.txt"
++          )
++
++          foreach ($asset in $assets) {
++            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
++              throw "Release asset not found: $asset"
++            }
++            $assetName = [Uri]::EscapeDataString([IO.Path]::GetFileName($asset))
++            Invoke-RestMethod `
++              -Method Post `
++              -Uri "${uploadBase}?name=$assetName" `
++              -Headers $headers `
++              -ContentType "application/octet-stream" `
++              -InFile $asset | Out-Null
++          }
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index abc0b41..2722855 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,6 +1,7 @@
+ # Changelog
+ 
+ ## 1.10.0 — Material 3 redesign and responsive transaction review
++- Converted the complete Android CI/release workflow to native PowerShell for a self-hosted Windows x64 runner, including Gradle, SDK/emulator control, signing, source packaging, SHA-256 generation and GitHub Release publishing.
+ - Rebuilt the app visual language around a unified Material 3 design system with indigo/teal semantic colors, tonal surfaces, consistent typography, spacing and shape tokens.
+ - Reworked the application shell with adaptive NavigationBar/NavigationRail behavior and a centered maximum content width for phones, tablets and foldables.
+ - Fixed the transaction review flow by using a bounded near-full-height ModalBottomSheet with a fixed header/action area and a LazyColumn viewport that remains scrollable with the IME open.
+diff --git a/PROJECT_AUDIT_FA.md b/PROJECT_AUDIT_FA.md
+index 28da6f9..3701ec6 100644
+--- a/PROJECT_AUDIT_FA.md
++++ b/PROJECT_AUDIT_FA.md
+@@ -181,8 +181,8 @@
+ 
+ در محیط بررسی، Gradle wrapper نیازمند دانلود Gradle 9.7.1 بود و دسترسی شبکه/Android SDK آماده نبود؛ بنابراین `assembleDebug` و `lintRelease` در این محیط کامل نشد. باید pipeline رسمی پروژه اجرا و سبز شود:
+ 
+-```bash
+-./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
++```powershell
++.\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
+ ```
+ 
+ همچنین Release واقعی باید با signing secretهای CI ساخته و نصب شود.
+diff --git a/README.md b/README.md
+index c2b4c1c..39737de 100644
+--- a/README.md
++++ b/README.md
+@@ -104,6 +104,16 @@ Workflow:
+ .github/workflows/android-apk.yml
+ ```
+ 
++این Workflow برای **Self-hosted Windows x64 Runner** تنظیم شده و Jobها فقط روی Runner با Labelهای زیر اجرا می‌شوند:
++
++```text
++self-hosted
++Windows
++X64
++```
++
++تمام Stepهای اجرایی از Windows PowerShell استفاده می‌کنند. Gradle با `gradlew.bat` اجرا می‌شود و Workflow دیگر به `chmod`، Bash، `/dev/kvm`، `sha256sum`، `base64 --decode` یا ابزارهای Unix وابسته نیست. `android-actions/setup-android@v4` Android SDK را آماده می‌کند و تست Migration از Emulator ویندوزی استفاده می‌کند. برای تست Emulator باید Virtualization در BIOS/UEFI و شتاب‌دهی مجازی‌سازی Windows فعال باشد.
++
+ ### Debug
+ 
+ Workflow در حالت Debug:
+diff --git a/RELEASE_AUDIT.md b/RELEASE_AUDIT.md
+index 5060a52..28f8d1b 100644
+--- a/RELEASE_AUDIT.md
++++ b/RELEASE_AUDIT.md
+@@ -33,6 +33,8 @@
+ 
+ ## CI / release gates
+ 
++The workflow targets a `self-hosted, Windows, X64` runner and all executable steps use native Windows PowerShell/`.bat`/`.exe` commands. The CI no longer depends on Bash, `chmod`, `/dev/kvm`, Unix `base64`, `zip`, or `sha256sum`.
++
+ Signed Release depends on:
+ 
+ 1. server smoke test
+diff --git a/RELEASE_NOTES.md b/RELEASE_NOTES.md
+index 729ba39..4f40d0e 100644
+--- a/RELEASE_NOTES.md
++++ b/RELEASE_NOTES.md
+@@ -34,3 +34,7 @@ SHA256SUMS.txt
+ ```
+ 
+ برای Release باید چهار GitHub Secret امضا تنظیم شده باشند و فایل Room Schema نسخه 8 داخل Repository Commit شده باشد.
++
++## Windows self-hosted CI
++
++GitHub Actions now targets a `self-hosted, Windows, X64` runner and uses native PowerShell commands for Gradle, Android SDK/emulator setup, signing, release packaging, checksums and GitHub Release publishing.
+diff --git a/docs/RELEASE_GUIDE_FA.md b/docs/RELEASE_GUIDE_FA.md
+index 56e6178..9955852 100644
+--- a/docs/RELEASE_GUIDE_FA.md
++++ b/docs/RELEASE_GUIDE_FA.md
+@@ -13,6 +13,26 @@ versionCode = 20
+ versionName = "1.10.0"
+ ```
+ 
++## 0) Runner موردنیاز: Self-hosted Windows x64
++
++Workflow این نسخه به‌صورت Windows-native نوشته شده و برای Runner با Labelهای زیر است:
++
++```text
++self-hosted
++Windows
++X64
++```
++
++در GitHub از مسیر زیر Runner را ثبت کنید:
++
++```text
++Repository → Settings → Actions → Runners → New self-hosted runner → Windows → x64
++```
++
++پیشنهاد GitHub برای Windows استفاده از پوشه‌ای مانند `C:\actions-runner` است. Runner باید هنگام اجرای Workflow روشن و Online باشد. برای Job تست Migration، Virtualization پردازنده باید در BIOS/UEFI فعال باشد و Windows امکان اجرای Android Emulator را داشته باشد.
++
++Workflow دیگر از دستورهای Linux استفاده نمی‌کند: `chmod` حذف شده، Gradle با `.\gradlew.bat` اجرا می‌شود، مدیریت فایل/Hash/Base64 با PowerShell انجام می‌شود و Emulator نیز با `emulator.exe` و `adb.exe` کنترل می‌شود.
++
+ ## 1) روش پیشنهادی برای آپدیت همان Repository قبلی بدون از دست‌دادن تاریخچه
+ 
+ بهترین روش این است که Repository قبلی را در یک پوشه تازه Clone کنید و فقط محتویات پروژه را جایگزین کنید. پوشه `.git` دست‌نخورده می‌ماند، بنابراین تمام Commitهای قدیمی حفظ می‌شوند.
+@@ -22,7 +42,7 @@ versionName = "1.10.0"
+ فرض کنید ZIP نهایی را Extract کرده‌اید و پوشه داخلی پروژه این مسیر است:
+ 
+ ```text
+-C:\Projects\ModiriatMaliAndroid_UIUX_Step07_Release_Final
++C:\Projects\ModiriatMaliAndroid_UIUX_Material3_v1.10.0
+ ```
+ 
+ و آدرس Repository قدیمی:
+@@ -42,7 +62,7 @@ cd .\ModiriatMali-repo
+ git checkout main
+ git pull --ff-only origin main
+ 
+-$src = "C:\Projects\ModiriatMaliAndroid_UIUX_Step07_Release_Final"
++$src = "C:\Projects\ModiriatMaliAndroid_UIUX_Material3_v1.10.0"
+ 
+ # این Clone تازه است؛ فقط .git را نگه می‌داریم تا history قبلی حفظ شود.
+ Get-ChildItem -Force | Where-Object { $_.Name -ne ".git" } | Remove-Item -Recurse -Force
+diff --git a/docs/UI_UX_STEP_01_DASHBOARD_FA.md b/docs/UI_UX_STEP_01_DASHBOARD_FA.md
+index 1eb1b61..66a8783 100644
+--- a/docs/UI_UX_STEP_01_DASHBOARD_FA.md
++++ b/docs/UI_UX_STEP_01_DASHBOARD_FA.md
+@@ -60,8 +60,8 @@
+ 
+ ## فرمان‌های بررسی کامل در محیط Android
+ 
+-```bash
+-./gradlew :app:testDebugUnitTest
+-./gradlew :app:lintRelease
+-./gradlew :app:assembleDebug
++```powershell
++.\gradlew.bat :app:testDebugUnitTest
++.\gradlew.bat :app:lintRelease
++.\gradlew.bat :app:assembleDebug
+ ```
+diff --git a/docs/UI_UX_STEP_02_TRANSACTIONS_FA.md b/docs/UI_UX_STEP_02_TRANSACTIONS_FA.md
+index 82e9e05..a645284 100644
+--- a/docs/UI_UX_STEP_02_TRANSACTIONS_FA.md
++++ b/docs/UI_UX_STEP_02_TRANSACTIONS_FA.md
+@@ -105,10 +105,10 @@ Snackbar بازگردانی داخل خود Bottom Sheet نیز قابل مشا
+ 
+ برای تأیید روی سیستم توسعه یا CI:
+ 
+-```bash
+-./gradlew :app:testDebugUnitTest
+-./gradlew :app:lintRelease
+-./gradlew :app:assembleDebug
++```powershell
++.\gradlew.bat :app:testDebugUnitTest
++.\gradlew.bat :app:lintRelease
++.\gradlew.bat :app:assembleDebug
+ ```
+ 
+ 
+diff --git a/docs/UI_UX_STEP_03_WEALTH_GOALS_FA.md b/docs/UI_UX_STEP_03_WEALTH_GOALS_FA.md
+index ea30aed..a66e632 100644
+--- a/docs/UI_UX_STEP_03_WEALTH_GOALS_FA.md
++++ b/docs/UI_UX_STEP_03_WEALTH_GOALS_FA.md
+@@ -168,10 +168,10 @@ Build کامل Gradle به وجود Gradle 9.7.1 و Android SDK نیاز دار
+ 
+ برای تأیید نهایی روی سیستم توسعه یا CI:
+ 
+-```bash
+-./gradlew :app:testDebugUnitTest
+-./gradlew :app:lintRelease
+-./gradlew :app:assembleDebug
++```powershell
++.\gradlew.bat :app:testDebugUnitTest
++.\gradlew.bat :app:lintRelease
++.\gradlew.bat :app:assembleDebug
+ ```
+ 
+ ## سناریوهای تست دستی پیشنهادی
