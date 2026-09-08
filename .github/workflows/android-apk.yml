@@ -100,7 +100,7 @@ jobs:
             "ModiriatMali-v${{ steps.app_version.outputs.version }}-debug.apk"
 
       - name: Upload test APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ModiriatMali-v${{ steps.app_version.outputs.version }}-debug
           path: "ModiriatMali-v${{ steps.app_version.outputs.version }}-debug.apk"
@@ -108,7 +108,7 @@ jobs:
           retention-days: 14
 
       - name: Upload generated Room schema
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: room-schema-v${{ steps.app_version.outputs.version }}
           path: app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
@@ -181,7 +181,7 @@ jobs:
 
       - name: Upload emulator log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: migration-emulator-log
           path: ${{ runner.temp }}/emulator.log
@@ -327,7 +327,7 @@ jobs:
             > SHA256SUMS.txt
 
       - name: Upload signed release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ModiriatMali-v${{ needs.verify.outputs.app_version }}-release
           path: |
