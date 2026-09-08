@@ -12,7 +12,6 @@ import android.content.pm.ShortcutManager
 import android.database.Cursor
 import android.graphics.drawable.Icon
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -99,7 +98,6 @@ class SecurityBootstrapProvider : ContentProvider() {
     }
 
     private fun registerPrivacyShortcut(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
         runCatching {
             val manager = context.getSystemService(ShortcutManager::class.java) ?: return
             val intent = Intent(context, PrivacySettingsActivity::class.java).setAction(Intent.ACTION_VIEW)

@@ -18,9 +18,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ReportProblem
-import androidx.compose.material.icons.automirrored.rounded.TrendingDown
-import androidx.compose.material.icons.automirrored.rounded.TrendingFlat
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.TrendingDown
+import androidx.compose.material.icons.rounded.TrendingFlat
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -218,9 +218,9 @@ private fun ForecastPaceStatus(
         text = text,
         icon = when {
             !amountsVisible -> Icons.Rounded.VisibilityOff
-            pace != null && pace > 0.0 -> Icons.AutoMirrored.Rounded.TrendingUp
-            pace != null && pace < 0.0 -> Icons.AutoMirrored.Rounded.TrendingDown
-            else -> Icons.AutoMirrored.Rounded.TrendingFlat
+            pace != null && pace > 0.0 -> Icons.Rounded.TrendingUp
+            pace != null && pace < 0.0 -> Icons.Rounded.TrendingDown
+            else -> Icons.Rounded.TrendingFlat
         },
         tone = when {
             !amountsVisible || pace == null -> FinanceTone.NEUTRAL

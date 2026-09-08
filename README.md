@@ -1,23 +1,13 @@
-# مدیریت مالی — ModiriatMali v1.10.0
+# مدیریت مالی — ModiriatMali v1.9.0
 
 اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
 ```text
-versionCode = 20
-versionName = 1.10.0
+versionCode = 19
+versionName = 1.9.0
 minSdk = 26
 compileSdk / targetSdk = 36
 ```
-
-## بازطراحی Material 3 در 1.10.0
-
-- زبان بصری جدید Material 3 با سطوح tonal، گوشه‌های هماهنگ و سلسله‌مراتب تایپوگرافی یکپارچه
-- ناوبری Adaptive: NavigationBar در موبایل و NavigationRail در عرض‌های بزرگ
-- بازطراحی کامل صفحه بررسی تراکنش با اسکرول واقعی، Header/Action ثابت و رفتار درست کنار کیبورد
-- تبدیل صفحه تراکنش‌ها به یک LazyColumn واحد تا هدر، فیلترها و لیست در همه ارتفاع‌ها اسکرول شوند
-- بازنویسی صفحه امنیت و حریم خصوصی با Compose و محدودیت عرض Responsive
-- یکپارچه‌سازی Selectorهای گزارش، دارایی و مرکز پیامک با کنترل‌های Material جدید
-- بازطراحی Home، Settings و کارت‌های مشترک بر پایه Design System واحد
 
 ## قابلیت‌های اصلی
 
@@ -32,6 +22,7 @@ compileSdk / targetSdk = 36
 - Backup رمزگذاری‌شده و Restore داخل برنامه
 - CSV تراکنش‌ها برای Excel
 - Release APK/AAB امضاشده با GitHub Actions
+- اجرای Debug/Release روی Ubuntu Self-hosted Runner با Artifact و SHA-256
 - تست Migration واقعی Database v1 → v8 روی Emulator در CI
 
 ## Backup و Export
@@ -104,6 +95,18 @@ Workflow:
 .github/workflows/android-apk.yml
 ```
 
+Workflow مستقل Self-hosted:
+
+```text
+.github/workflows/android-self-hosted.yml
+```
+
+راهنمای نصب ابزارها، ثبت Runner و اجرای Debug/Release:
+
+```text
+docs/SELF_HOSTED_RUNNER_UBUNTU_FA.md
+```
+
 ### Debug
 
 Workflow در حالت Debug:
@@ -129,9 +132,9 @@ ANDROID_KEY_PASSWORD
 خروجی Release:
 
 ```text
-ModiriatMali-v1.10.0-release.apk
-ModiriatMali-v1.10.0.aab
-ModiriatMaliAndroid-v1.10.0-source.zip
+ModiriatMali-v1.9.0-release.apk
+ModiriatMali-v1.9.0.aab
+ModiriatMaliAndroid-v1.9.0-source.zip
 SHA256SUMS.txt
 ```
 
@@ -145,13 +148,13 @@ docs/RELEASE_GUIDE_FA.md
 
 Database فعلی Version 8 است. Migrationهای 1→2 تا 7→8 ثبت شده‌اند. تست Instrumented جدید یک Database واقعی Version 1 می‌سازد، تمام Migrationها را تا Version 8 اجرا می‌کند، داده نمونه را بررسی می‌کند و جدول‌ها/ستون‌ها/Foreign Key نهایی را کنترل می‌کند.
 
-`exportSchema = true` فعال است. اولین Debug Workflow فایل زیر را تولید می‌کند:
+`exportSchema = true` فعال است و Snapshot نسخه 8 داخل پروژه ثبت شده است:
 
 ```text
 app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 ```
 
-برای Release نهایی آن فایل را از Artifact `room-schema-v1.10.0` داخل Repository Commit کنید.
+هر دو Workflow قبل از Release بررسی می‌کنند که Snapshot تولیدشده با فایل Commit‌شده تفاوت نداشته باشد.
 
 ## امنیت
 

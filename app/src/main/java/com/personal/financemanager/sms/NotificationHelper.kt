@@ -21,14 +21,12 @@ object NotificationHelper {
     private const val CHANNEL_ID = "transaction_review"
 
     fun createChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "بررسی تراکنش‌ها",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "تراکنش‌هایی که نیاز به دلیل و دسته‌بندی دارند" }
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "بررسی تراکنش‌ها",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "تراکنش‌هایی که نیاز به دلیل و دسته‌بندی دارند" }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     fun showReviewNotification(context: Context, transaction: TransactionEntity) {

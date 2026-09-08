@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,9 +34,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -144,79 +143,67 @@ internal fun FinanceTransactionListScreen(
         applyFilterState(TransactionFilterState(query = if (keepQuery) query else ""))
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = FinanceSpacing.xxl)
-    ) {
-        item(key = "transactions-header") {
-            FinanceHeader(
-                title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
-                subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
-                    "موارد نیازمند تأیید را پشت‌سرهم بررسی کن"
-                } else {
-                    "جست‌وجو، فیلتر و مدیریت ورود و خروج‌های مالی"
-                },
-                actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
-                onAction = { onAmountsVisibilityChange(!amountsVisible) }
-            )
-        }
+    Column(modifier = Modifier.fillMaxSize()) {
+        FinanceHeader(
+            title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
+            subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
+                "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
+            } else {
+                "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
+            },
+            actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+            onAction = { onAmountsVisibilityChange(!amountsVisible) }
+        )
 
-        item(key = "transactions-search") {
-            TransactionSearchBar(
-                query = query,
-                onQueryChange = { query = it },
-                activeFilterCount = filterState.activeFilterCount,
-                onOpenFilters = { showFilters = true }
-            )
-            Spacer(Modifier.height(FinanceSpacing.xs))
-        }
+        TransactionSearchBar(
+            query = query,
+            onQueryChange = { query = it },
+            activeFilterCount = filterState.activeFilterCount,
+            onOpenFilters = { showFilters = true }
+        )
 
         if (pendingCount > 0) {
-            item(key = "transactions-review-banner") {
-                TransactionReviewBanner(
-                    pendingCount = pendingCount,
-                    active = filterState.status == TransactionStatusFilter.PENDING,
-                    onClick = {
-                        query = ""
-                        applyFilterState(
-                            TransactionFilterState(status = TransactionStatusFilter.PENDING)
-                        )
-                    }
-                )
-            }
-        }
-
-        item(key = "transactions-quick-filters") {
-            TransactionQuickFilters(
-                state = filterState,
+            TransactionReviewBanner(
                 pendingCount = pendingCount,
-                onStateChange = ::applyFilterState,
-                onClear = { clearFilters(keepQuery = true) }
-            )
-            Spacer(Modifier.height(FinanceSpacing.xs))
-        }
-
-        item(key = "transactions-summary") {
-            TransactionSummaryCard(
-                result = result,
-                amountsVisible = amountsVisible
+                active = filterState.status == TransactionStatusFilter.PENDING,
+                onClick = {
+                    query = ""
+                    applyFilterState(
+                        TransactionFilterState(status = TransactionStatusFilter.PENDING)
+                    )
+                }
             )
         }
 
-        item(key = "transactions-toolbar") {
-            TransactionListToolbar(
-                visibleCount = result.rows.size,
-                totalCount = rows.count { it.deletedAt == null },
-                sort = filterState.sort,
-                hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
-                onOpenFilters = { showFilters = true },
-                onClear = { clearFilters(keepQuery = false) }
-            )
-        }
+        TransactionQuickFilters(
+            state = filterState,
+            pendingCount = pendingCount,
+            onStateChange = ::applyFilterState,
+            onClear = { clearFilters(keepQuery = true) }
+        )
+
+        TransactionSummaryCard(
+            result = result,
+            amountsVisible = amountsVisible
+        )
+
+        TransactionListToolbar(
+            visibleCount = result.rows.size,
+            totalCount = rows.count { it.deletedAt == null },
+            sort = filterState.sort,
+            hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
+            onOpenFilters = { showFilters = true },
+            onClear = { clearFilters(keepQuery = false) }
+        )
 
         if (result.rows.isEmpty()) {
-            item(key = "transactions-empty") {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
                 FinanceEmptyState(
                     title = when {
                         filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 -> "همه تراکنش‌ها بررسی شده‌اند"
@@ -233,7 +220,7 @@ internal fun FinanceTransactionListScreen(
                     icon = if (filterState.status == TransactionStatusFilter.PENDING) {
                         Icons.Rounded.CheckCircle
                     } else {
-                        Icons.AutoMirrored.Rounded.ReceiptLong
+                        Icons.Rounded.ReceiptLong
                     },
                     actionLabel = if (query.isNotBlank() || filterState.activeFilterCount > 0) "پاک‌کردن فیلترها" else null,
                     onAction = if (query.isNotBlank() || filterState.activeFilterCount > 0) {
@@ -243,60 +230,67 @@ internal fun FinanceTransactionListScreen(
                     }
                 )
             }
-        } else if (groupedRows.isNotEmpty()) {
-            groupedRows.forEach { (day, dayRows) ->
-                stickyHeader {
-                    TransactionDayHeader(
-                        summary = transactionDaySummary(day, dayRows),
-                        amountsVisible = amountsVisible
-                    )
-                }
-                items(dayRows, key = { it.id }) { transaction ->
-                    SwipeableTransactionCard(
-                        transaction = transaction,
-                        amountsVisible = amountsVisible,
-                        onClick = { onClick(transaction) },
-                        onQuickConfirm = { onQuickConfirm(transaction) },
-                        onDelete = { onDelete(transaction) }
-                    )
-                }
-            }
         } else {
-            item(key = "amount-sort-info") {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(FinanceSpacing.xs))
-                        Text(
-                            "فهرست بر اساس ${filterState.sort.label} مرتب شده است",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
+            ) {
+                if (groupedRows.isNotEmpty()) {
+                    groupedRows.forEach { (day, dayRows) ->
+                        stickyHeader {
+                            TransactionDayHeader(
+                                summary = transactionDaySummary(day, dayRows),
+                                amountsVisible = amountsVisible
+                            )
+                        }
+                        items(dayRows, key = { it.id }) { transaction ->
+                            SwipeableTransactionCard(
+                                transaction = transaction,
+                                amountsVisible = amountsVisible,
+                                onClick = { onClick(transaction) },
+                                onQuickConfirm = { onQuickConfirm(transaction) },
+                                onDelete = { onDelete(transaction) }
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "amount-sort-info") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(FinanceSpacing.xs))
+                                Text(
+                                    "فهرست بر اساس ${filterState.sort.label} مرتب شده است",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    items(result.rows, key = { it.id }) { transaction ->
+                        SwipeableTransactionCard(
+                            transaction = transaction,
+                            amountsVisible = amountsVisible,
+                            onClick = { onClick(transaction) },
+                            onQuickConfirm = { onQuickConfirm(transaction) },
+                            onDelete = { onDelete(transaction) }
                         )
                     }
                 }
-            }
-            items(result.rows, key = { it.id }) { transaction ->
-                SwipeableTransactionCard(
-                    transaction = transaction,
-                    amountsVisible = amountsVisible,
-                    onClick = { onClick(transaction) },
-                    onQuickConfirm = { onQuickConfirm(transaction) },
-                    onDelete = { onDelete(transaction) }
-                )
             }
         }
     }
@@ -704,7 +698,7 @@ private fun TransactionListToolbar(
             TextButton(onClick = onClear) { Text("پاک‌کردن") }
         }
         IconButton(onClick = onOpenFilters) {
-            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "مرتب‌سازی و فیلتر")
+            Icon(Icons.Rounded.Sort, contentDescription = "مرتب‌سازی و فیلتر")
         }
     }
 }
@@ -907,7 +901,6 @@ private fun TransactionFilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.90f)
                 .navigationBarsPadding()
                 .padding(bottom = FinanceSpacing.lg)
                 .verticalScroll(rememberScrollState())

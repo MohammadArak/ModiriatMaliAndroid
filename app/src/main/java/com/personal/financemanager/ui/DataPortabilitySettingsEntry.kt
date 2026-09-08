@@ -4,30 +4,18 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,12 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.export.FinanceDataPortability
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -143,115 +129,52 @@ internal fun DataPortabilitySettingsEntry() {
         }
     }
 
-    FinanceCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                modifier = Modifier.size(46.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.secondaryContainer
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("پشتیبان و خروجی", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "پشتیبان رمزگذاری‌شده برای انتقال داده‌ها و CSV برای استفاده در اکسل. متن خام پیامک و کلید سرور وارد Backup نمی‌شوند.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        dialogMode = BackupDialogMode.CREATE
+                        selectedRestoreUri = null
+                        passphrase = ""
+                        confirmPassphrase = ""
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("ساخت پشتیبان") }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/json", "text/plain", "*/*")) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("بازیابی") }
             }
-            Spacer(Modifier.width(FinanceSpacing.sm))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("پشتیبان و خروجی", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { csvLauncher.launch("ModiriatMali-transactions-${LocalDate.now()}.csv") },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("خروجی CSV تراکنش‌ها") }
+            status?.let {
                 Text(
-                    "Backup رمزگذاری‌شده و CSV برای استفاده بیرون از برنامه",
+                    it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-        Spacer(Modifier.size(FinanceSpacing.md))
-        Text(
-            "متن خام پیامک و کلید سرور وارد فایل Backup نمی‌شوند. برای بازیابی، همان رمزی که هنگام ساخت انتخاب می‌کنی لازم است.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.size(FinanceSpacing.md))
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth < 360.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                    FilledTonalButton(
-                        enabled = !busy,
-                        onClick = {
-                            dialogMode = BackupDialogMode.CREATE
-                            selectedRestoreUri = null
-                            passphrase = ""
-                            confirmPassphrase = ""
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null)
-                        Spacer(Modifier.width(FinanceSpacing.xs))
-                        Text("ساخت پشتیبان")
-                    }
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/json", "text/plain", "*/*")) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Restore, contentDescription = null)
-                        Spacer(Modifier.width(FinanceSpacing.xs))
-                        Text("بازیابی")
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
-                ) {
-                    FilledTonalButton(
-                        enabled = !busy,
-                        onClick = {
-                            dialogMode = BackupDialogMode.CREATE
-                            selectedRestoreUri = null
-                            passphrase = ""
-                            confirmPassphrase = ""
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null)
-                        Spacer(Modifier.width(FinanceSpacing.xs))
-                        Text("پشتیبان")
-                    }
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/json", "text/plain", "*/*")) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Restore, contentDescription = null)
-                        Spacer(Modifier.width(FinanceSpacing.xs))
-                        Text("بازیابی")
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.size(FinanceSpacing.xs))
-        OutlinedButton(
-            enabled = !busy,
-            onClick = { csvLauncher.launch("ModiriatMali-transactions-${LocalDate.now()}.csv") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.FileDownload, contentDescription = null)
-            Spacer(Modifier.width(FinanceSpacing.xs))
-            Text("خروجی CSV تراکنش‌ها")
-        }
-        status?.let {
-            Spacer(Modifier.size(FinanceSpacing.xs))
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 

@@ -32,12 +32,12 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -93,7 +93,7 @@ internal fun FinanceHeader(
     onAction: (() -> Unit)? = null
 ) {
     val pageIcon = when {
-        title.contains("تراکنش") || title.contains("بررسی") -> Icons.AutoMirrored.Rounded.ReceiptLong
+        title.contains("تراکنش") || title.contains("بررسی") -> Icons.Rounded.ReceiptLong
         title.contains("گزارش") -> Icons.Rounded.Analytics
         title.contains("تنظیم") -> Icons.Rounded.Settings
         title.contains("هدف") || title.contains("دارایی") || title.contains("کیف پول") -> Icons.Rounded.AccountBalanceWallet
@@ -103,38 +103,16 @@ internal fun FinanceHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(
-                start = FinanceSpacing.sectionHorizontal,
-                end = FinanceSpacing.sectionHorizontal,
-                top = FinanceSpacing.md,
-                bottom = FinanceSpacing.sm
-            ),
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            modifier = Modifier.size(FinanceSizes.iconButton),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.primaryContainer
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = pageIcon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(23.dp)
-                )
-            }
-        }
-        Spacer(Modifier.width(FinanceSpacing.sm))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black
             )
             if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -144,16 +122,32 @@ internal fun FinanceHeader(
                 )
             }
         }
+        Spacer(Modifier.width(FinanceSpacing.sm))
         if (actionIcon != null && onAction != null) {
-            Spacer(Modifier.width(FinanceSpacing.xs))
             FilledTonalIconButton(
                 modifier = Modifier.size(FinanceSizes.iconButton),
                 onClick = onAction
             ) {
                 Icon(
                     imageVector = actionIcon,
-                    contentDescription = actionContentDescription
+                    contentDescription = actionContentDescription,
+                    tint = MaterialTheme.colorScheme.primary
                 )
+            }
+        } else {
+            Surface(
+                modifier = Modifier.size(FinanceSizes.iconButton),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = pageIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
             }
         }
     }
@@ -204,23 +198,12 @@ internal fun FinanceSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = FinanceSpacing.sectionHorizontal,
-                end = FinanceSpacing.sectionHorizontal,
-                top = FinanceSpacing.sm,
-                bottom = FinanceSpacing.xs
-            ),
-        verticalAlignment = Alignment.Bottom
+            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
             if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -591,17 +574,17 @@ internal fun categoryIcon(category: String, income: Boolean, transfer: Boolean):
     category.contains("قبوض") -> Icons.Rounded.Wifi
     category.contains("درمان") -> Icons.Rounded.Favorite
     category.contains("آموزش") -> Icons.Rounded.School
-    category.contains("سرمایه") -> Icons.AutoMirrored.Rounded.TrendingUp
+    category.contains("سرمایه") -> Icons.Rounded.TrendingUp
     category.contains("کسب") -> Icons.Rounded.BusinessCenter
     category.contains("تفریح") -> Icons.Rounded.Movie
-    else -> Icons.AutoMirrored.Rounded.ReceiptLong
+    else -> Icons.Rounded.ReceiptLong
 }
 
 @Composable
 internal fun FinanceEmptyState(
     title: String,
     description: String? = null,
-    icon: ImageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+    icon: ImageVector = Icons.Rounded.ReceiptLong,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     compact: Boolean = false

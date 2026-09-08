@@ -1,16 +1,12 @@
 # Changelog
 
-## 1.10.0 — Material 3 redesign and responsive transaction review
-- Rebuilt the app visual language around a unified Material 3 design system with indigo/teal semantic colors, tonal surfaces, consistent typography, spacing and shape tokens.
-- Reworked the application shell with adaptive NavigationBar/NavigationRail behavior and a centered maximum content width for phones, tablets and foldables.
-- Fixed the transaction review flow by using a bounded near-full-height ModalBottomSheet with a fixed header/action area and a LazyColumn viewport that remains scrollable with the IME open.
-- Fixed the transaction list/review queue itself by replacing nested/fixed layout sections with one LazyColumn, so search, filters, summaries, sticky day headers and transactions scroll as one surface.
-- Rebuilt Security & Privacy and the authentication gate in Compose Material 3, with responsive width constraints and safer small-screen wrapping.
-- Refreshed Home hierarchy, Settings cards, report/wealth/SMS section selectors and shared cards/icon tiles/status pills for a calmer, more consistent financial UI.
-- Persisted money-visibility preference through the redesigned app shell and kept sensitive values masked consistently.
-- Preserved all financial, SMS parser, sync, Room and backup behavior while limiting this milestone to presentation/navigation changes except for UI-state fixes.
-
 ## 1.9.0 — release readiness, encrypted backup and migration gates
+- Added a manual-only Ubuntu x64 self-hosted workflow for verified Debug APK or signed Release APK/AAB artifacts.
+- Added idempotent Ubuntu toolchain setup and CI preflight scripts, including optional KVM emulator support.
+- Replaced the non-standard Gradle wrapper with the official Gradle 9.7.1 wrapper and pinned both distribution and wrapper checksums.
+- Updated Android Gradle Plugin to 9.3.2 and fixed Kotlin/Compose compilation regressions exposed by a clean production build.
+- Enforced privacy settings during sync so sender and raw SMS fields are redacted or omitted before serialization.
+- Committed the Room v8 schema and added clean-build protection for persistent self-hosted workspaces.
 - Added password-protected AES-256-GCM backups with PBKDF2-HMAC-SHA256 key derivation and atomic restore.
 - Excluded raw SMS text and server API keys from user backups; restored transactions are queued for safe re-sync.
 - Added UTF-8 CSV transaction export through Android Storage Access Framework without broad storage permissions.
