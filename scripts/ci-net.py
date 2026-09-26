@@ -3,6 +3,9 @@
 
   ci-net.py probe HOST:PORT        prints "http", "socks" or "none"
   ci-net.py fetch URL SHA256 OUT   downloads through $PROXY_MODE/$PROXY_HOST/$PROXY_PORT
+  ci-net.py bridge PORT            local HTTP CONNECT proxy that tunnels through
+                                   $PROXY_MODE/$PROXY_HOST/$PROXY_PORT (for tools such
+                                   as Node-based actions that cannot speak SOCKS5)
 
 Google hosts are blocked from some regions, so the runner may need a local proxy.
 Both HTTP CONNECT and SOCKS5 proxies are supported without extra packages.
@@ -14,6 +17,7 @@ import socket
 import ssl
 import struct
 import sys
+import threading
 from urllib.parse import urlsplit
 
 PROBE_HOST = "dl.google.com"
@@ -118,10 +122,76 @@ def fetch(url, expected_sha256, out_path):
         handle.write(data)
 
 
+def _pipe(source, target):
+    try:
+        while True:
+            data = source.recv(65536)
+            if not data:
+                break
+            target.sendall(data)
+    except OSError:
+        pass
+    finally:
+        for sock in (source, target):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def _serve_client(client):
+    upstream = None
+    try:
+        client.settimeout(TIMEOUT)
+        request = b""
+        while b"\r\n\r\n" not in request:
+            chunk = client.recv(4096)
+            if not chunk:
+                return
+            request += chunk
+            if len(request) > 65536:
+                return
+        method, target = request.split(b"\r\n", 1)[0].split()[:2]
+        if method.upper() != b"CONNECT":
+            client.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n")
+            return
+        host, _, port = target.decode().rpartition(":")
+        upstream = open_socket(host.strip("[]"), int(port))
+        upstream.settimeout(None)
+        client.settimeout(None)
+        client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        forward = threading.Thread(target=_pipe, args=(client, upstream), daemon=True)
+        forward.start()
+        _pipe(upstream, client)
+        forward.join()
+    except (OSError, ValueError):
+        try:
+            client.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+        except OSError:
+            pass
+    finally:
+        client.close()
+        if upstream is not None:
+            upstream.close()
+
+
+def bridge(port):
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("127.0.0.1", port))
+    server.listen(64)
+    print(f"bridge listening on 127.0.0.1:{port}", flush=True)
+    while True:
+        client, _ = server.accept()
+        threading.Thread(target=_serve_client, args=(client,), daemon=True).start()
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "probe":
         print(probe(sys.argv[2]))
     elif len(sys.argv) == 5 and sys.argv[1] == "fetch":
         fetch(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) == 3 and sys.argv[1] == "bridge":
+        bridge(int(sys.argv[2]))
     else:
         sys.exit(__doc__)
