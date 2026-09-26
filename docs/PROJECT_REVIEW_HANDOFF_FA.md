@@ -162,7 +162,7 @@ Dark (الف): primary `#CFBDFF`، onPrimary `#3A0093`، primaryContainer `#521D
 
 **نکته پراکسی:** مالک پیشنهاد داد از پراکسی `127.0.0.1:10808` استفاده شود. این پورت مربوط به VPN روی کامپیوتر خود مالک است و در کانتینر ابری وجود ندارد (بررسی شد: connection refused). دور زدن سیاست شبکه محیط هم مجاز نیست. راه درست، افزودن دامنه در تنظیمات محیط است.
 
-**مسیر فعال‌سازی دسترسی:** در claude.ai/code (یا تب Code اپ Claude یا اپ دسکتاپ)، دکمه ابر با نام محیط (Default) بالای کادر پیام ← نگه‌داشتن ماوس روی محیط ← آیکن چرخ‌دنده ← در دیالوگ **Update cloud environment**، بخش **Network access** را روی **Custom** بگذارید ← در **Allowed domains** بنویسید `dl.google.com` ← تیک **Also include default list of common package managers** را بزنید ← ذخیره ← یک جلسه جدید باز کنید (جلسه در حال اجرا تنظیمات را فقط هنگام شروع می‌خواند). گزینه ساده‌تر: **Full** (همه دامنه‌ها).
+**مسیر فعال‌سازی دسترسی:** در claude.ai/code (یا تب Code اپ Claude یا اپ دسکتاپ)، دکمه ابر با نام محیط (Default) بالای کادر پیام ← نگه‌داشتن ماوس روی محیط ← آیکن چرخ‌دنده ← در دیالوگ **Update cloud environment**، بخش **Network access** را روی **Custom** بگذارید ← در **Allowed domains** بنویسید `dl.google.com` ← تیک **Also include default list of common package managers** را بزنید ← ذخیره. اگر در جلسه فعلی اعمال نشد (آزمون: `curl -I https://dl.google.com`)، یک جلسه جدید روی همین برنچ باز کنید. گزینه ساده‌تر: **Full** (همه دامنه‌ها).
 
 **مانع فعلی:** محیط ابری Claude Code به `dl.google.com` دسترسی ندارد (پراکسی پاسخ 403 می‌دهد)، پس Android SDK نصب نمی‌شود و بیلد محلی ممکن نیست. `maven.google.com` در دسترس است. راه‌حل: مالک `dl.google.com` را در Network access محیط اضافه کند، یا هر مرحله با CI گیت‌هاب (PR به `main`) تأیید شود.
 
