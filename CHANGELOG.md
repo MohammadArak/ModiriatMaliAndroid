@@ -14,6 +14,11 @@
 - CI: emulator migration job only on manual runs, with KVM, timeouts; Dependabot groups for Kotlin/KSP/Compose compiler.
 - Opt-in Robolectric/Roborazzi screenshot test; repository cleanup (stray patch files and old docs archived).
 - versionCode 21 so it installs over both 1.9.0 (19) and 1.10.0 (20).
+- Lock gate and privacy settings rebuilt in Compose; "hide amounts" preference is honoured on launch.
+- Monthly spending calendar (heat map) in reports.
+- Balance-gap alert on home when a bank's reported balance does not match the recorded transactions (likely missed SMS).
+- Home-screen widget: today's safe-to-spend and pending reviews; amounts masked while app lock or hide-amounts is on.
+- Database encrypted with SQLCipher 4.17 (Keystore-wrapped random key); existing plaintext databases are migrated in place with verification and a safe fallback.
 
 ## 1.9.0 — release readiness, encrypted backup and migration gates
 - Added a manual-only Ubuntu x64 self-hosted workflow for verified Debug APK or signed Release APK/AAB artifacts.

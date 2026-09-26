@@ -1,24 +1,26 @@
 # فایل تحویل پروژه — ModiriatMali v2.0.0
 
-آخرین به‌روزرسانی: ۲۶ سپتامبر ۲۰۲۶ · Branch: `claude/eloquent-bardeen-s4mcli` (هنوز در `main` ادغام نشده)
+آخرین به‌روزرسانی: ۲۶ سپتامبر ۲۰۲۶ · Branch: `claude/eloquent-bardeen-s4mcli` (در `main` ادغام شد)
 
 این فایل برای ادامه کار توسط توسعه‌دهنده یا یک AI دیگر نوشته شده است. شامل کارهای انجام‌شده، کارهای باقی‌مانده، خطاهای شناخته‌شده و تصمیم‌هایی است که مالک باید بگیرد.
 
 ---
 
-## ۰. تصمیم‌هایی که مالک باید بگیرد ✋
+## ۰. تصمیم‌ها و وضعیت آن‌ها ✋
 
-| # | موضوع | پیشنهاد |
+| # | موضوع | وضعیت |
 |---|---|---|
-| 1 | **ادغام در `main`:** همه تغییرات روی برنچ `claude/eloquent-bardeen-s4mcli` است. | یک PR به `main` باز شود تا CI کامل اجرا شود. به AI بگویید «PR بساز». |
-| 2 | **اجرا نشدن GitHub Actions:** PRهای Dependabot (۲۴ و ۲۵) از ۱۱ سپتامبر در ~۲ ثانیه و بدون لاگ شکست می‌خورند. محتمل‌ترین علت، محدودیت billing یا دقیقه‌های Actions حساب است. | در GitHub: Settings → Billing and plans → Actions بررسی شود. بعد PRهای ۲۴ و ۲۵ بسته شوند؛ Dependabot حالا به‌روزرسانی‌های Kotlin را گروهی می‌سازد. |
-| 3 | **Release امضاشده:** چهار Secret امضا (`ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD`) لازم است. | طبق `docs/RELEASE_GUIDE_FA.md` تنظیم و Workflow `Android CI & Release` با `build_mode=release` از `main` اجرا شود. |
-| 4 | **نسخه:** `versionName = 2.0.0`، `versionCode = 21`. عدد 21 انتخاب شد چون نسخه 1.10.0 (versionCode 20) ممکن است روی گوشی نصب باشد. | اگر نام دیگری می‌خواهید (مثلاً 1.11.0) بگویید. versionCode باید حداقل 21 بماند. |
-| 5 | **سرور همگام‌سازی:** نسخه 1.4.0 سرور تغییر کرده (محدودیت‌ها و rate limit). اپ جدید با سرور قدیم هم کار می‌کند. | سرور را با کد جدید `server/` دوباره اجرا کنید. اگر سرور پشت reverse proxy است، rate limit برای درخواست‌های بدون کلید معتبر بر اساس IP پراکسی حساب می‌شود؛ در این حالت هدر `X-Forwarded-For` باید پیکربندی شود. |
-| 6 | **صفحات امنیت** (`PrivacyGateActivity` و `PrivacySettingsActivity`) هنوز با View قدیمی ساخته شده‌اند، نه Compose؛ ظاهرشان با بقیه اپ یکدست نیست. | عمداً دست نخوردند: شامل بیومتریک هستند و بدون تست روی گوشی واقعی تغییرشان ریسک دارد. اگر بخواهید بازنویسی به Compose انجام می‌شود، ولی بعدش تست روی گوشی لازم است. |
-| 7 | **رنگ پویا (Material You):** رنگ‌بندی ثابت سرمه‌ای و طلایی است و از والپیپر گوشی رنگ نمی‌گیرد. | پیشنهاد: ثابت بماند (هویت برند). اگر گزینه‌ای در تنظیمات می‌خواهید بگویید. |
-| 8 | **امکانات پیشنهادی بعدی** (از بررسی رقبا): ویجت صفحه اصلی (قابل خرج امروز)، نمای تقویمی هزینه‌ها، تشخیص ناهمخوانی مانده حساب، رمزنگاری دیتابیس (SQLCipher). | کدام‌ها اولویت دارند؟ |
-| 9 | **تست روی گوشی واقعی** لازم است: بیومتریک و قفل، دکمه‌های اعلان، دسترسی پیامک، TalkBack و فونت بزرگ. | بعد از نصب APK دیباگ از CI، این موارد را بررسی و ایرادها را گزارش کنید. |
+| 1 | ادغام در `main` | ✅ مالک خواست؛ با PR از `claude/eloquent-bardeen-s4mcli` ادغام شد (لینک PR در پیام نهایی جلسه). |
+| 2 | اجرا نشدن GitHub Actions روی runnerهای GitHub (PRهای Dependabot ۲۴ و ۲۵ در ~۲ ثانیه شکست می‌خورند) | ⏳ هنوز باز است. محتمل: billing یا دقیقه‌های Actions. مالک حالا از runner خودش (`server`) استفاده می‌کند. |
+| 3 | Secretهای امضای Release | ✅ مالک هر چهار Secret را تنظیم کرد: `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD`. |
+| 4 | نسخه 2.0.0 / versionCode 21 | ✅ پیش‌فرض ماند. |
+| 5 | استقرار سرور 1.4.0 | ⏳ با مالک. پشت reverse proxy باید `X-Forwarded-For` تنظیم شود. |
+| 6 | بازنویسی صفحات امنیت با Compose | ✅ انجام شد. **تست روی گوشی واقعی لازم است** (بیومتریک و قفل دستگاه). |
+| 7 | رنگ پویا (Material You) | ✅ پیش‌فرض: خاموش، برای حفظ هویت برند. |
+| 8 | امکانات جدید | ✅ هر چهار مورد انجام شد: تقویم هزینه، هشدار ناهمخوانی مانده، ویجت، رمزنگاری SQLCipher. |
+| 9 | تست روی گوشی واقعی | ⏳ با مالک. فهرست موارد در بخش ۳. |
+
+**Runner:** مالک یک runner خودمیزبان به نام `server` دارد. Workflow `Android Self-hosted Build` (`.github/workflows/android-self-hosted.yml`) روی برچسب‌های `[self-hosted, linux, x64]` اجرا می‌شود. اگر `server` این برچسب‌ها را ندارد (مثلاً ویندوز است یا برچسب سفارشی دارد)، `runs-on` را اصلاح کنید. runner قبلی مالک `DESKTOP-OJV3GOG` با برچسب‌های `self-hosted, Windows, X64` بود و با این Workflow سازگار نیست.
 
 ---
 
@@ -76,6 +78,28 @@
   - «تأیید: دسته» (`NotificationActionReceiver` → `TransactionRepository.confirmSuggestion`) و «دسته دیگر».
   - نسخه عمومی روی صفحه قفل بدون مبلغ.
 
+- **تقویم هزینه ماهانه:** `ui/FinanceCalendar.kt` (منطق: سطح‌بندی چارکی ۰ تا ۴) و `ui/FinanceCalendarUi.kt` (کارت در گزارش‌ها بعد از روند شش‌ماهه).
+- **هشدار ناهمخوانی مانده:** `ui/BalanceMismatch.kt`.
+  - برای هر حساب (بانک + accountHint) در ۶۰ روز اخیر، هر مانده اعلام‌شده با «مانده قبلی ± تراکنش‌های بین آن‌ها» مقایسه می‌شود.
+  - کارمزد جدا (`feeAmount`) هم امتحان می‌شود. اگر بین دو مانده تراکنش TRANSFER (جهت نامعلوم) باشد، آن فاصله قضاوت نمی‌شود.
+  - تلورانس: بیشترینِ ۱٬۰۰۰ تومان و ۰٫۵٪ مانده.
+  - هشدار در `HomeAlerts` نمایش داده می‌شود و با لمس آن، خواندن صندوق پیامک اجرا می‌شود.
+- **ویجت:** `widget/FinanceWidgetProvider.kt` (RemoteViews، بدون Glance) و `widget/FinanceWidgetContent.kt` (متن‌ها، با تست).
+  - layout: `res/layout/widget_finance.xml`؛ info: `res/xml/finance_widget_info.xml`.
+  - اگر قفل برنامه یا «پنهان کردن مبلغ» روشن باشد، مبلغ ماسک می‌شود.
+  - به‌روزرسانی: در `MainActivity.onStop`، بعد از دریافت پیامک، بعد از تأیید از اعلان، در `PrivacySettingsActivity.onPause` و هر یک ساعت.
+  - محاسبه «قابل خرج روزانه» در `homeSafeToSpend()` مشترک بین خانه و ویجت است.
+- **رمزنگاری دیتابیس (SQLCipher 4.17.0):**
+  - `data/DatabaseKeyStore.kt`: کلید تصادفی ۳۲ بایتی، wrap‌شده با کلید AES/GCM در Android Keystore، در SharedPreferences `finance_db_key`.
+  - `data/DatabaseEncryption.kt`: وضعیت فایل را از روی هدر تشخیص می‌دهد (MISSING/PLAINTEXT/ENCRYPTED).
+    - فایل plaintext با `sqlcipher_export` کپی می‌شود. تعداد ردیف همه جدول‌ها و `user_version` بررسی می‌شود، بعد جابه‌جا می‌شود.
+    - هر خطا یعنی ماندن روی plaintext و تلاش دوباره در اجرای بعد.
+    - اگر فایل رمزشده باشد ولی کلید در دسترس نباشد، فایل با پسوند `.unreadable-<ts>` کنار گذاشته می‌شود (حذف نمی‌شود) و اپ خالی شروع می‌کند.
+  - کلید با قالب raw (`x'HEX'`) داده می‌شود، پس KDF اجرا نمی‌شود.
+  - `System.loadLibrary("sqlcipher")` لازم است. در Robolectric و تست‌های JVM این کتابخانه لود نمی‌شود، پس دیتابیس plaintext می‌ماند؛ این عمدی است.
+  - `RawSmsDatabaseCleaner` حالا از اتصال Room (`openHelper.writableDatabase`) استفاده می‌کند، چون SQLite فریم‌ورک فایل رمزشده را باز نمی‌کند. پشتیبان‌گیری (`FinanceDataPortability`) از قبل از `openHelper` استفاده می‌کرد و تغییری نخواست.
+  - تست ابزاری: `androidTest/.../DatabaseEncryptionTest.kt`. در Workflowها همراه تست migration اجرا می‌شود (`run_migration_test=true`).
+
 ### باگ‌های رفع‌شده
 - **قفل برنامه:** `PrivacySettingsActivity` پشت گیت رفت (میان‌بر لانچر دیگر قفل را دور نمی‌زند). خاموش کردن قفل تأیید هویت می‌خواهد. دکمه برگشت در تأیید تغییر قفل فقط لغو می‌کند.
 - **سینک متن پیامک:** `sync/SyncMerge.kt` هنگام pull، متن خام پیامک و sender محلی را نگه می‌دارد و سیاست «ذخیره محلی متن خام» را رعایت می‌کند.
@@ -95,23 +119,34 @@
 - **فایل‌های مرده حذف شد:** `FinanceHomeV09Ui.kt`، `finance_app_icon.xml`، `values/colors.xml`، فونت‌های Vazir قدیمی.
 
 ### اعتبارسنجی آخرین وضعیت
-- `testDebugUnitTest`: ۸۲ تست، بدون خطا (۲ تست اسکرین‌شات در اجرای عادی حذف می‌شوند)
+- `testDebugUnitTest`: همه تست‌ها موفق (۹۰+ تست؛ شامل تقویم، ناهمخوانی مانده، ویجت و تشخیص وضعیت فایل دیتابیس)
+- `compileDebugAndroidTestKotlin` و `assembleRelease` (R8) موفق؛ APK ریلیز حدود ۱۰٫۶ مگابایت (SQLCipher برای ۴ ABI)
+- تست ابزاری رمزنگاری در این محیط اجرا نشد (KVM ندارد)؛ باید روی runner `server` یا گوشی اجرا شود (۲ تست اسکرین‌شات در اجرای عادی حذف می‌شوند)
 - `lintRelease`: ۰ خطا
 - `assembleDebug`: موفق
 - سرور: `smoke_test.py` موفق و `pytest` ۴ تست موفق
 - YAML همه Workflowها معتبر است
 - اسکرین‌شات Light و Dark همه صفحه‌ها در `docs/screenshots/` بررسی شد
 
-## ۳. کارهای باقی‌مانده (اختیاری یا منوط به تصمیم)
-- [ ] تصمیم‌های بخش ۰
-- [ ] بازنویسی صفحات امنیت با Compose (تصمیم ۶)
-- [ ] مرکز پیامک (`FinanceSmsLabUi.kt`، ۱۲۰۰ خط) و گزارش‌ها رنگ جدید را گرفته‌اند ولی چیدمانشان بازطراحی نشده. ظاهرشان قابل قبول است.
-- [ ] شکستن فایل‌های بزرگ UI (بیش از ۱۰۰۰ خط): `FinanceWealthUi`، `FinanceGoalsUi`، `FinanceSmsLabUi`، `FinanceTransactionsUi`
-- [ ] Navigation Compose و ViewModel جدا برای هر صفحه (الان یک `FinanceViewModel` برای همه است)
-- [ ] بنر «ادغام پیامک‌های تکراری» که در mockup هست؛ منطق dedupe در کد وجود دارد ولی آماری برای نمایش ثبت نمی‌شود
-- [ ] امکانات بخش ۰ بند ۸
-- [ ] در ادغام سینک، حذف تکراری روی سرور حذف سخت است و دستگاه‌های دیگر مطلع نمی‌شوند (باگ قدیمی و کم‌اهمیت)
-- [ ] محتوای برنامه در لحظه باز شدن، قبل از نمایش گیت قفل، برای یک لحظه دیده می‌شود (گیت با `post` باز می‌شود؛ باگ قدیمی و کم‌اهمیت)
+## ۳. کارهای باقی‌مانده
+**نیاز به مالک:**
+- [ ] تست روی گوشی واقعی:
+  - قفل و بیومتریک (صفحه‌های جدید Compose)
+  - مهاجرت خودکار دیتابیس به نسخه رمزشده روی گوشی‌ای که نسخه قبلی نصب است (**قبلش از داخل برنامه پشتیبان رمزدار بگیرید**)
+  - ویجت (افزودن به صفحه اصلی، ماسک شدن با قفل)
+  - دکمه‌های اعلان، دسترسی پیامک، TalkBack و فونت بزرگ
+- [ ] علت شکست Actions روی runnerهای GitHub (billing)
+- [ ] استقرار سرور 1.4.0
+
+**فنی (اختیاری):**
+- [ ] ارتقای compileSdk به 37 و بعد SQLCipher به 4.18+ (Dependabot برای 4.18+ ignore شده)
+- [ ] مرکز پیامک (`FinanceSmsLabUi.kt`، ۱۲۰۰ خط) چیدمان جدید نگرفته است
+- [ ] شکستن فایل‌های بزرگ UI: `FinanceWealthUi`، `FinanceGoalsUi`، `FinanceSmsLabUi`، `FinanceTransactionsUi`
+- [ ] Navigation Compose و ViewModel جدا برای هر صفحه
+- [ ] بنر «ادغام پیامک‌های تکراری» که در mockup هست
+- [ ] باگ قدیمی و کم‌اهمیت: در ادغام سینک، حذف تکراری روی سرور حذف سخت است و دستگاه‌های دیگر مطلع نمی‌شوند
+- [ ] باگ قدیمی و کم‌اهمیت: محتوای اپ یک لحظه قبل از گیت قفل دیده می‌شود
+- [ ] اسکرین‌شات ویجت (Robolectric RemoteViews را رندر نمی‌کند؛ روی گوشی گرفته شود)
 
 ## ۴. راه‌اندازی محیط (برای AI یا توسعه‌دهنده)
 
@@ -148,6 +183,9 @@ FINANCE_DATA_DIR=/tmp/d FINANCE_BACKUP_DIR=/tmp/b .venv/bin/python server/smoke_
 - **شکل جداکننده:** `٬` (U+066C) در Vazirmatn شبیه ویرگول دیده می‌شود. این رفتار درست است.
 - **علامت مبلغ:** هر رشته مبلغ علامت‌دار باید با `MoneyFormatter.signed()` ساخته شود، نه با `"−" + ...`.
 - **تغییر Entity:** یعنی افزایش نسخه DB، نوشتن Migration، commit اسکیمای جدید در `app/schemas/...`، و به‌روزرسانی مسیر `8.json` در هر دو Workflow.
+- **SQLCipher و compileSdk:** نسخه 4.18 و بالاتر `minCompileSdk=37` دارد و build را می‌شکند. تا ارتقای SDK روی 4.17.0 بمانید.
+- **Maven Central و 429:** `repo.maven.apache.org` گاهی 429 می‌دهد. اجرای دوباره کافی است.
+- **دسترسی مستقیم به فایل دیتابیس ممنوع:** هیچ کدی نباید `finance_manager.db` را با `android.database.sqlite.SQLiteDatabase` باز کند. همیشه از `FinanceDatabase.get(context).openHelper` استفاده شود.
 - **SHA-256 wrapper:** هش `gradle-wrapper.jar` در هر دو Workflow چک می‌شود.
 - **منبع طراحی:** mockup بوم در `docs/design-mockup/*.dc.html` (فرمت ابزار طراحی claude.ai). مقایسه لوگوها در `docs/screenshots/logo-options*.png`.
 - **ابزارک‌های رنگ و آیکن** در این جلسه با اسکریپت‌های موقت ساخته شدند (در repo نیستند):
