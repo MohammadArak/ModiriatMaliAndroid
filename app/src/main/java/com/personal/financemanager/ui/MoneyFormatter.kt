@@ -11,7 +11,9 @@ object MoneyFormatter {
         DecimalFormat("#,###", DecimalFormatSymbols(Locale.US))
     }
 
-    private fun grouped(value: Long): String = checkNotNull(formatter.get()).format(value)
+    // Persian typography groups thousands with U+066C (٬), not the Latin comma.
+    private fun grouped(value: Long): String =
+        checkNotNull(formatter.get()).format(value).replace(',', '\u066C')
 
     fun display(amount: Long, unit: String): String = when (unit) {
         "RIAL" -> "${toPersianDigits(grouped(amount / 10L))} تومان"

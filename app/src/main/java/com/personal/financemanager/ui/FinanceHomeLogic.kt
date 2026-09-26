@@ -54,3 +54,45 @@ internal fun classifyHomeSync(
     lastSyncAt > 0L -> HomeSyncKind.SYNCED
     else -> HomeSyncKind.READY
 }
+
+/**
+ * Monzo-style "safe to spend": what is left of this month's net flow after the
+ * recurring payments still expected before month end, spread over the remaining days.
+ */
+internal data class HomeSpendingPace(
+    val dailyToman: Long,
+    val daysLeft: Int,
+    val reservedToman: Long,
+    val overspent: Boolean
+)
+
+internal fun homeSpendingPace(
+    netToman: Long,
+    upcomingThisMonthToman: Long,
+    daysLeft: Int
+): HomeSpendingPace? {
+    if (daysLeft <= 0) return null
+    val available = netToman - upcomingThisMonthToman
+    return if (available <= 0L) {
+        HomeSpendingPace(0L, daysLeft, upcomingThisMonthToman, overspent = true)
+    } else {
+        // Rounded down to whole thousands: a guide, not a false-precision figure.
+        HomeSpendingPace(available / daysLeft / 1_000L * 1_000L, daysLeft, upcomingThisMonthToman, overspent = false)
+    }
+}
+
+/** Days left in the current Persian month, today included. */
+internal fun homeDaysLeftInMonth(today: java.time.LocalDate): Int =
+    java.time.temporal.ChronoUnit.DAYS
+        .between(today, PersianDateFormatter.monthRange(today).endExclusive)
+        .toInt()
+
+/** Recurring payments expected within [horizonDays], soonest first. */
+internal fun homeUpcomingPayments(
+    recurring: List<RecurringExpensePrediction>,
+    horizonDays: Long = 10L,
+    limit: Int = 3
+): List<RecurringExpensePrediction> = recurring
+    .filter { it.daysUntilNext in 0L..horizonDays }
+    .sortedBy { it.daysUntilNext }
+    .take(limit)

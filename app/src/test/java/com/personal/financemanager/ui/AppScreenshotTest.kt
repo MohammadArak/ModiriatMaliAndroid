@@ -50,6 +50,24 @@ class AppScreenshotTest {
     @Test
     fun lightTheme() = captureAllTabs(prefix = "light")
 
+    /** The whole home feed in one tall frame, for reviewing every section at once. */
+    @Test
+    @Config(qualifiers = "w393dp-h2300dp-xxhdpi")
+    fun homeFullLength() {
+        compose.setContent {
+            FinanceManagerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    FinanceManagerAppUi()
+                }
+            }
+        }
+        repeat(20) {
+            Thread.sleep(250)
+            compose.waitForIdle()
+        }
+        save("light-0-home-full")
+    }
+
     @Test
     fun darkTheme() {
         RuntimeEnvironment.setQualifiers("+night")
@@ -101,15 +119,17 @@ class AppScreenshotTest {
             category: String?,
             hoursAgo: Long,
             pending: Boolean = false,
-            suggestion: String? = null
+            suggestion: String? = null,
+            balance: Long? = null,
+            account: String = "۱۲۳۴"
         ) {
             val at = now - hoursAgo * hour
             index++
             db.transactionDao().insert(
                 TransactionEntity(
                     id = "sample-$index", dedupeKey = "sample-$index", type = type,
-                    amount = amount, amountUnit = "TOMAN", balanceAfter = null, balanceUnit = null,
-                    bankName = bank, accountHint = "۱۲۳۴", sender = "SAMPLE", rawSms = "",
+                    amount = amount, amountUnit = "TOMAN", balanceAfter = balance, balanceUnit = balance?.let { "TOMAN" },
+                    bankName = bank, accountHint = account, sender = "SAMPLE", rawSms = "",
                     transactionAt = at, receivedAt = at, category = category, subcategory = null,
                     note = null, status = if (pending) "PENDING" else "CONFIRMED", source = "SAMPLE",
                     confidence = 1.0, syncStatus = "LOCAL_ONLY", merchantName = merchant,
@@ -121,15 +141,18 @@ class AppScreenshotTest {
                 )
             )
         }
-        tx("EXPENSE", 850_000, "ملت", "رستوران برگ", null, 1, pending = true, suggestion = "خوراک")
+        tx("EXPENSE", 850_000, "ملت", "رستوران برگ", null, 1, pending = true, suggestion = "خوراک", balance = 23_410_000)
         tx("EXPENSE", 240_000, "ملت", "فروشگاه افق کوروش", null, 5, pending = true, suggestion = "خرید روزمره")
         tx("EXPENSE", 1_320_000, "ملت", "قبض برق", null, 7, pending = true, suggestion = "قبوض")
-        tx("INCOME", 45_000_000, "ملی", "حقوق مهر", "حقوق", 26)
+        tx("INCOME", 45_000_000, "ملی", "حقوق مهر", "حقوق", 26, balance = 48_190_000, account = "۵۵۰۱")
         tx("EXPENSE", 210_000, "ملت", "اسنپ", "حمل‌ونقل", 30)
-        tx("TRANSFER", 5_000_000, "ملی", "انتقال به پس‌انداز", "انتقال", 50)
+        tx("TRANSFER", 5_000_000, "مهر ایران", "انتقال به پس‌انداز", "انتقال", 50, balance = 13_000_000, account = "۸۰۲۲")
         tx("EXPENSE", 15_000_000, "ملی", "اجاره", "خانه", 70)
-        tx("EXPENSE", 2_880_000, "ملت", "سینما و کافه", "تفریح", 90)
-        tx("EXPENSE", 4_910_000, "ملت", "هایپر استار", "خوراک", 100)
+        tx("EXPENSE", 2_880_000, "ملت", "سینما و کافه", "تفریح", 80)
+        tx("EXPENSE", 4_910_000, "ملت", "هایپر استار", "خوراک", 90)
+        // Monthly bills with a stable cadence feed the "upcoming payments" section.
+        listOf(27L, 57L, 87L).forEach { days -> tx("EXPENSE", 680_000, "ملت", "قبض گاز", "قبوض", days * 24) }
+        listOf(23L, 53L, 83L).forEach { days -> tx("EXPENSE", 890_000, "ملت", "اینترنت", "قبوض", days * 24) }
         val t = now
         db.budgetDao().upsert(BudgetEntity("خوراک", 8_000_000, true, t, t, null))
         db.budgetDao().upsert(BudgetEntity("تفریح", 3_000_000, true, t, t, null))

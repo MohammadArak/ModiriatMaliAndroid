@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,25 +15,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.InsertChart
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,9 +52,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.TransactionEntity
@@ -57,6 +65,7 @@ import com.personal.financemanager.ui.theme.FinanceSizes
 import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -80,93 +89,104 @@ internal fun FinanceHomeScreen(
     amountsVisible: Boolean,
     onAmountsVisibilityChange: (Boolean) -> Unit
 ) {
-    val riskyBudget = snapshot.budgets.firstOrNull { it.ratio >= 0.85 }
-    val anomaly = snapshot.anomalies.firstOrNull()
-    val attentionItems = buildHomeAttentionItems(
-        pendingCount = pendingCount,
-        riskyBudget = riskyBudget,
-        anomaly = anomaly,
+    val today = LocalDate.now(ZoneId.systemDefault())
+    val monthEnd = PersianDateFormatter.monthRange(today).endExclusive
+    val upcoming = homeUpcomingPayments(snapshot.recurringExpenses)
+    val upcomingThisMonth = snapshot.recurringExpenses
+        .filter { it.daysUntilNext >= 0L && today.plusDays(it.daysUntilNext).isBefore(monthEnd) }
+        .sumOf { it.averageAmountToman }
+    val pace = if (snapshot.incomeToman > 0L) {
+        homeSpendingPace(snapshot.netToman, upcomingThisMonth, homeDaysLeftInMonth(today))
+    } else {
+        null
+    }
+    val alerts = buildHomeAlerts(
+        riskyBudget = snapshot.budgets.firstOrNull { it.ratio >= 0.85 },
+        anomaly = snapshot.anomalies.firstOrNull(),
         amountsVisible = amountsVisible,
-        onReview = onReview,
         onOpenAnalytics = onOpenAnalytics
     )
+    val budgets = snapshot.budgets.sortedByDescending { it.ratio }.take(3)
 
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = FinanceSpacing.xxl),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
-    ) {
+    LazyColumn(contentPadding = PaddingValues(bottom = FinanceSpacing.xxl)) {
         item {
-            FinanceHeader(
-                title = "سلام 👋",
-                subtitle = "نمای کلی ${PersianDateFormatter.monthLabel()}",
-                actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                actionContentDescription = if (amountsVisible) "مخفی کردن مبالغ" else "نمایش مبالغ",
-                onAction = { onAmountsVisibilityChange(!amountsVisible) }
+            HomeTopBar(
+                date = PersianDateFormatter.fullDayLabel(today),
+                amountsVisible = amountsVisible,
+                onAmountsVisibilityChange = onAmountsVisibilityChange
             )
         }
         item {
-            HomeSyncStatus(
-                configured = syncConfigured,
-                lastSyncAt = lastSyncAt,
-                lastError = syncError,
-                pendingSyncCount = pendingSyncCount,
+            HomeHero(
+                snapshot = snapshot,
+                pace = pace,
+                sync = homeSyncVisual(syncConfigured, lastSyncAt, syncError, pendingSyncCount),
+                amountsVisible = amountsVisible,
                 onOpenSettings = onOpenSettings
             )
-            Spacer(Modifier.height(FinanceSpacing.sm))
+        }
+        if (pendingCount > 0) {
+            item {
+                HomeSpacer()
+                HomeReviewBanner(pendingCount = pendingCount, onReview = onReview)
+            }
+        }
+        if (alerts.isNotEmpty()) {
+            item {
+                HomeSpacer(FinanceSpacing.sm)
+                HomeAlerts(alerts)
+            }
+        }
+        if (snapshot.accounts.isNotEmpty()) {
+            item {
+                HomeSpacer(FinanceSpacing.xl)
+                HomeSectionTitle(
+                    title = "حساب‌ها",
+                    trailing = if (amountsVisible) {
+                        "جمع ${MoneyFormatter.fullToman(snapshot.totalLiquidityToman)}"
+                    } else null
+                )
+                HomeAccountsRow(accounts = snapshot.accounts, amountsVisible = amountsVisible)
+            }
         }
         item {
-            HomeBalanceHero(snapshot = snapshot, amountsVisible = amountsVisible)
-            Spacer(Modifier.height(FinanceSpacing.sm))
-            HomeIncomeExpenseCards(snapshot = snapshot, amountsVisible = amountsVisible)
-            Spacer(Modifier.height(FinanceSpacing.xl))
-        }
-        item {
-            FinanceSection(
-                title = "دسترسی سریع",
-                subtitle = "کارهای پرتکرار را بدون جست‌وجو انجام بده"
-            )
+            HomeSpacer(FinanceSpacing.xl)
             HomeQuickActions(
                 pendingCount = pendingCount,
-                onReview = onReview,
                 onImportSms = onImportSms,
+                onReview = onReview,
                 onOpenAnalytics = onOpenAnalytics,
                 onOpenWealth = onOpenWealth
             )
-            Spacer(Modifier.height(FinanceSpacing.xl))
         }
-
-        if (attentionItems.isNotEmpty()) {
+        if (budgets.isNotEmpty()) {
             item {
-                FinanceSection(
-                    title = "نیازمند توجه",
-                    subtitle = "مواردی که بیشترین اثر را روی دقت گزارش‌ها دارند"
+                HomeSpacer(FinanceSpacing.xl)
+                HomeBudgetsCard(
+                    monthLabel = PersianDateFormatter.monthLabel(today),
+                    budgets = budgets,
+                    amountsVisible = amountsVisible,
+                    onOpenAll = onOpenAnalytics
                 )
-                HomeAttentionCenter(attentionItems)
-                Spacer(Modifier.height(FinanceSpacing.xl))
             }
         }
-
+        if (upcoming.isNotEmpty()) {
+            item {
+                HomeSpacer(FinanceSpacing.md)
+                HomeUpcomingCard(payments = upcoming, today = today, amountsVisible = amountsVisible)
+            }
+        }
         goalPortfolio.nextGoal?.let { goal ->
             item {
-                FinanceSection(
-                    title = "هدف بعدی",
-                    subtitle = "پیشرفت نزدیک‌ترین برنامه مالی",
-                    actionLabel = "همه اهداف",
-                    onAction = onOpenWealth
-                )
-                FinanceGoalMiniCard(
-                    goal = goal,
-                    onOpen = onOpenWealth,
-                    amountsVisible = amountsVisible
-                )
-                Spacer(Modifier.height(FinanceSpacing.xl))
+                HomeSpacer(FinanceSpacing.xl)
+                HomeSectionTitle(title = "هدف بعدی", actionLabel = "همه اهداف", onAction = onOpenWealth)
+                FinanceGoalMiniCard(goal = goal, onOpen = onOpenWealth, amountsVisible = amountsVisible)
             }
         }
-
         item {
-            FinanceSection(
+            HomeSpacer(FinanceSpacing.xl)
+            HomeSectionTitle(
                 title = "آخرین تراکنش‌ها",
-                subtitle = "جدیدترین فعالیت‌های ثبت‌شده",
                 actionLabel = if (transactions.isEmpty()) null else "مشاهده همه",
                 onAction = if (transactions.isEmpty()) null else onOpenTransactions
             )
@@ -181,508 +201,292 @@ internal fun FinanceHomeScreen(
 }
 
 @Composable
-private fun HomeSyncStatus(
-    configured: Boolean,
-    lastSyncAt: Long,
-    lastError: String?,
-    pendingSyncCount: Int,
-    onOpenSettings: () -> Unit
+private fun HomeSpacer(height: androidx.compose.ui.unit.Dp = FinanceSpacing.md) {
+    Spacer(Modifier.height(height))
+}
+
+@Composable
+private fun HomeTopBar(
+    date: String,
+    amountsVisible: Boolean,
+    onAmountsVisibilityChange: (Boolean) -> Unit
 ) {
-    val kind = classifyHomeSync(configured, lastError, pendingSyncCount, lastSyncAt)
-    val visual = when (kind) {
-        HomeSyncKind.DISABLED -> HomeSyncVisual(
-            text = "همگام‌سازی خاموش",
-            icon = Icons.Rounded.CloudOff,
-            tone = FinanceTone.NEUTRAL
-        )
-
-        HomeSyncKind.ERROR -> HomeSyncVisual(
-            text = "خطا در همگام‌سازی",
-            icon = Icons.Rounded.ErrorOutline,
-            tone = FinanceTone.ERROR
-        )
-
-        HomeSyncKind.PENDING -> HomeSyncVisual(
-            text = "${MoneyFormatter.toPersianDigits(pendingSyncCount.toString())} مورد در صف همگام‌سازی",
-            icon = Icons.Rounded.CloudSync,
-            tone = FinanceTone.INFO
-        )
-
-        HomeSyncKind.SYNCED -> HomeSyncVisual(
-            text = "همگام‌سازی ${homeSyncTimeLabel(lastSyncAt)}",
-            icon = Icons.Rounded.CloudDone,
-            tone = FinanceTone.SUCCESS
-        )
-
-        HomeSyncKind.READY -> HomeSyncVisual(
-            text = "همگام‌سازی آماده",
-            icon = Icons.Rounded.CloudSync,
-            tone = FinanceTone.INFO
-        )
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = FinanceSpacing.pageHorizontal)
+            .padding(start = FinanceSpacing.sectionHorizontal, end = FinanceSpacing.xs, top = FinanceSpacing.md, bottom = FinanceSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        FinanceStatusPill(
-            text = visual.text,
-            icon = visual.icon,
-            tone = visual.tone,
-            onClick = onOpenSettings
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = date,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "سلام",
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
+        Surface(
+            onClick = { onAmountsVisibilityChange(!amountsVisible) },
+            modifier = Modifier.size(FinanceSizes.iconButton),
+            shape = CircleShape,
+            color = Color.Transparent
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (amountsVisible) "مخفی کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
-private data class HomeSyncVisual(
-    val text: String,
-    val icon: ImageVector,
-    val tone: FinanceTone
-)
+private data class HomeSyncVisual(val text: String, val icon: ImageVector, val isError: Boolean)
+
+private fun homeSyncVisual(
+    configured: Boolean,
+    lastSyncAt: Long,
+    lastError: String?,
+    pendingSyncCount: Int
+): HomeSyncVisual = when (classifyHomeSync(configured, lastError, pendingSyncCount, lastSyncAt)) {
+    HomeSyncKind.DISABLED -> HomeSyncVisual("همگام‌سازی خاموش", Icons.Rounded.CloudOff, false)
+    HomeSyncKind.ERROR -> HomeSyncVisual("خطای همگام‌سازی", Icons.Rounded.ErrorOutline, true)
+    HomeSyncKind.PENDING -> HomeSyncVisual(
+        "${MoneyFormatter.toPersianDigits(pendingSyncCount.toString())} مورد در صف",
+        Icons.Rounded.CloudSync,
+        false
+    )
+    HomeSyncKind.SYNCED -> HomeSyncVisual("همگام · ${homeSyncTimeLabel(lastSyncAt)}", Icons.Rounded.CloudDone, false)
+    HomeSyncKind.READY -> HomeSyncVisual("همگام‌سازی آماده", Icons.Rounded.CloudSync, false)
+}
 
 private fun homeSyncTimeLabel(timestamp: Long): String {
     val zone = ZoneId.systemDefault()
     val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
-    return "${PersianDateFormatter.dayLabel(date)} · ${PersianDateFormatter.timeLabel(timestamp, zone)}"
+    return if (date == LocalDate.now(zone)) {
+        PersianDateFormatter.timeLabel(timestamp, zone)
+    } else {
+        PersianDateFormatter.dayLabel(date)
+    }
 }
 
 @Composable
-private fun HomeBalanceHero(
+private fun HomeHero(
     snapshot: FinanceSnapshot,
-    amountsVisible: Boolean
+    pace: HomeSpendingPace?,
+    sync: HomeSyncVisual,
+    amountsVisible: Boolean,
+    onOpenSettings: () -> Unit
 ) {
     val semantic = FinanceThemeTokens.colors
-    val balance = selectHomeBalance(
-        hasAccounts = snapshot.accounts.isNotEmpty(),
-        totalLiquidityToman = snapshot.totalLiquidityToman,
-        hasWealth = snapshot.wealth.breakdown.isNotEmpty(),
-        netWorthToman = snapshot.wealth.netWorthToman,
-        monthlyNetToman = snapshot.netToman
-    )
-    val expenseShare = homeExpenseSharePercent(snapshot.incomeToman, snapshot.expenseToman)
-    val expenseProgress = homeExpenseProgress(snapshot.incomeToman, snapshot.expenseToman)
-    val balanceText = privateAmount(
-        amountsVisible,
-        signedFullToman(balance.amountToman, positiveSign = false)
-    )
-    val secondaryMetricLabel: String
-    val secondaryMetricText: String
-    if (balance.kind == HomeBalanceKind.MONTHLY_NET) {
-        secondaryMetricLabel = "پیش‌بینی هزینه ماه"
-        secondaryMetricText = privateAmount(
-            amountsVisible,
-            "${MoneyFormatter.compactToman(snapshot.forecast.projectedMonthExpenseToman)} تومان"
-        )
-    } else {
-        secondaryMetricLabel = "خالص ${PersianDateFormatter.monthLabel()}"
-        secondaryMetricText = privateAmount(
-            amountsVisible,
-            signedCompactToman(snapshot.netToman)
-        )
-    }
-    val expenseStatus = when {
-        snapshot.incomeToman <= 0L && snapshot.expenseToman <= 0L -> "این ماه هنوز جریان مالی ثبت نشده"
-        snapshot.incomeToman <= 0L -> "هزینه ثبت شده، اما درآمدی ثبت نشده"
-        expenseShare != null && expenseShare <= 100.0 ->
-            "${MoneyFormatter.percent(expenseShare)} از درآمد این ماه خرج شده"
-
-        else -> "هزینه‌ها ${MoneyFormatter.percent(expenseShare ?: 0.0)} درآمد این ماه هستند"
+    val netText = privateAmount(amountsVisible, signedGrouped(snapshot.netToman))
+    val incomeText = privateAmount(amountsVisible, MoneyFormatter.compactToman(snapshot.incomeToman))
+    val expenseText = privateAmount(amountsVisible, MoneyFormatter.compactToman(snapshot.expenseToman))
+    val paceText = when {
+        pace == null -> null
+        pace.overspent -> "با پرداخت‌های پیش رو، خرج این ماه از درآمد بیشتر می‌شود"
+        else -> privateAmount(amountsVisible, MoneyFormatter.fullToman(pace.dailyToman))
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal)
             .clip(MaterialTheme.shapes.extraLarge)
             .background(semantic.hero)
-            .semantics {
-                contentDescription = if (amountsVisible) {
-                    "${balance.label}، $balanceText. $secondaryMetricLabel، $secondaryMetricText. $expenseStatus"
-                } else {
-                    "${balance.label} و مبالغ مالی مخفی هستند. $expenseStatus"
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append("خالص ${PersianDateFormatter.monthLabel()}، ")
+                    append(if (amountsVisible) "$netText تومان" else "مخفی")
+                    append(". درآمد $incomeText، هزینه $expenseText.")
+                    paceText?.let { append(" قابل خرج روزانه: $it.") }
                 }
             }
+            .padding(FinanceSpacing.lg)
     ) {
-        Column(modifier = Modifier.padding(FinanceSpacing.lg)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    modifier = Modifier.size(FinanceSizes.iconTile),
-                    shape = MaterialTheme.shapes.small,
-                    color = semantic.onHero.copy(alpha = 0.14f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "مانده خالص ${PersianDateFormatter.monthLabel().substringBefore(' ')}",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = semantic.onHeroMuted
+            )
+            Surface(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(12.dp),
+                color = if (sync.isError) MaterialTheme.colorScheme.errorContainer else semantic.heroTile
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = semantic.onHero,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(FinanceSpacing.sm))
-                Column(modifier = Modifier.weight(1f)) {
+                    Icon(
+                        sync.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHeroMuted
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = balance.label,
+                        sync.text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHero
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(FinanceSpacing.sm))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = netText,
+                style = MaterialTheme.typography.displaySmall,
+                color = semantic.onHero,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (amountsVisible) {
+                Spacer(Modifier.width(FinanceSpacing.xs))
+                Text(
+                    text = "تومان",
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = semantic.onHeroMuted
+                )
+            }
+        }
+        Spacer(Modifier.height(FinanceSpacing.lg))
+        Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)) {
+            HomeHeroFlow(
+                label = "درآمد",
+                value = incomeText,
+                icon = Icons.Rounded.SouthWest,
+                modifier = Modifier.weight(1f)
+            )
+            HomeHeroFlow(
+                label = "هزینه",
+                value = expenseText,
+                icon = Icons.Rounded.NorthEast,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (paceText != null) {
+            Spacer(Modifier.height(FinanceSpacing.md))
+            HorizontalDivider(color = semantic.onHero.copy(alpha = 0.16f))
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = semantic.heroAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(FinanceSpacing.xs))
+                if (pace?.overspent == true) {
+                    Text(
+                        text = paceText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantic.heroAccent
+                    )
+                } else {
+                    Text(
+                        text = "قابل خرج در هر روز تا آخر ماه",
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = semantic.onHeroMuted
                     )
                     Text(
-                        text = balanceText,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        color = semantic.onHero,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        text = paceText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = semantic.heroAccent
                     )
                 }
             }
-
-            Spacer(Modifier.height(FinanceSpacing.lg))
-            Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                HomeHeroMetric(
-                    label = secondaryMetricLabel,
-                    value = secondaryMetricText,
-                    modifier = Modifier.weight(1f)
-                )
-                HomeHeroMetric(
-                    label = "نرخ پس‌انداز",
-                    value = if (snapshot.incomeToman > 0L) MoneyFormatter.percent(snapshot.savingsRate) else "—",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(FinanceSpacing.md))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = expenseStatus,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = semantic.onHeroMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (expenseShare != null) {
-                    Spacer(Modifier.width(FinanceSpacing.xs))
-                    Text(
-                        text = MoneyFormatter.percent(expenseShare),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = semantic.onHero,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-            Spacer(Modifier.height(FinanceSpacing.xs))
-            LinearProgressIndicator(
-                progress = { expenseProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(FinanceSizes.progressHeight),
-                color = semantic.onHero,
-                trackColor = semantic.onHero.copy(alpha = 0.18f)
-            )
         }
     }
 }
 
 @Composable
-private fun HomeHeroMetric(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
+private fun HomeHeroFlow(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
     val semantic = FinanceThemeTokens.colors
-    Surface(
-        modifier = modifier.heightIn(min = 74.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = semantic.onHero.copy(alpha = 0.12f)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = semantic.onHeroMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(FinanceSpacing.xxs))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = semantic.onHero,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeIncomeExpenseCards(
-    snapshot: FinanceSnapshot,
-    amountsVisible: Boolean
-) {
-    val semantic = FinanceThemeTokens.colors
-    val expenseShare = homeExpenseSharePercent(snapshot.incomeToman, snapshot.expenseToman)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FinanceSpacing.pageHorizontal)
-    ) {
-        val stacked = maxWidth < 330.dp
-        if (stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                HomeMetricCard(
-                    label = "درآمد این ماه",
-                    amount = snapshot.incomeToman,
-                    subtitle = "ورودی ثبت‌شده در ${PersianDateFormatter.monthLabel()}",
-                    icon = Icons.Rounded.ArrowUpward,
-                    tone = FinanceTone.SUCCESS,
-                    containerColor = semantic.incomeContainer,
-                    amountsVisible = amountsVisible,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                HomeMetricCard(
-                    label = "هزینه این ماه",
-                    amount = snapshot.expenseToman,
-                    subtitle = expenseMetricSubtitle(expenseShare),
-                    icon = Icons.Rounded.ArrowDownward,
-                    tone = FinanceTone.ERROR,
-                    containerColor = semantic.expenseContainer,
-                    amountsVisible = amountsVisible,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                HomeMetricCard(
-                    label = "درآمد این ماه",
-                    amount = snapshot.incomeToman,
-                    subtitle = "ورودی ثبت‌شده در ماه",
-                    icon = Icons.Rounded.ArrowUpward,
-                    tone = FinanceTone.SUCCESS,
-                    containerColor = semantic.incomeContainer,
-                    amountsVisible = amountsVisible,
-                    modifier = Modifier.weight(1f)
-                )
-                HomeMetricCard(
-                    label = "هزینه این ماه",
-                    amount = snapshot.expenseToman,
-                    subtitle = expenseMetricSubtitle(expenseShare),
-                    icon = Icons.Rounded.ArrowDownward,
-                    tone = FinanceTone.ERROR,
-                    containerColor = semantic.expenseContainer,
-                    amountsVisible = amountsVisible,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-private fun expenseMetricSubtitle(expenseShare: Double?): String = if (expenseShare == null) {
-    "بدون درآمد ثبت‌شده"
-} else {
-    "${MoneyFormatter.percent(expenseShare)} از درآمد ماه"
-}
-
-@Composable
-private fun HomeMetricCard(
-    label: String,
-    amount: Long,
-    subtitle: String,
-    icon: ImageVector,
-    tone: FinanceTone,
-    containerColor: Color,
-    amountsVisible: Boolean,
-    modifier: Modifier = Modifier
-) {
-    FinanceCard(
-        modifier = modifier.heightIn(min = 126.dp),
-        containerColor = containerColor,
-        borderColor = Color.Transparent,
-        contentPadding = PaddingValues(FinanceSpacing.sm)
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(semantic.heroTile)
+            .padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FinanceIconTile(
-                icon = icon,
-                contentDescription = null,
-                tone = tone
-            )
-            Spacer(Modifier.width(FinanceSpacing.xs))
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Icon(icon, contentDescription = null, tint = semantic.onHeroMuted, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = semantic.onHeroMuted)
         }
-        Spacer(Modifier.height(FinanceSpacing.sm))
+        Spacer(Modifier.height(2.dp))
         Text(
-            text = privateAmount(amountsVisible, MoneyFormatter.fullToman(amount)),
+            value,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            color = semantic.onHero,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
 @Composable
-private fun HomeQuickActions(
-    pendingCount: Int,
-    onReview: () -> Unit,
-    onImportSms: () -> Unit,
-    onOpenAnalytics: () -> Unit,
-    onOpenWealth: () -> Unit
-) {
-    val actions = listOf(
-        HomeQuickActionItem(
-            icon = Icons.Rounded.CloudDownload,
-            title = "ورود پیامک‌ها",
-            subtitle = "تراکنش‌های بانکی را از صندوق پیامک بخوان",
-            tone = FinanceTone.PRIMARY,
-            onClick = onImportSms
-        ),
-        HomeQuickActionItem(
-            icon = Icons.Rounded.FactCheck,
-            title = "بررسی تراکنش‌ها",
-            subtitle = if (pendingCount > 0) {
-                "${MoneyFormatter.toPersianDigits(pendingCount.toString())} مورد منتظر تأیید است"
-            } else {
-                "دسته‌بندی و جزئیات ثبت‌ها را مرور کن"
-            },
-            tone = if (pendingCount > 0) FinanceTone.WARNING else FinanceTone.INFO,
-            badgeCount = pendingCount.takeIf { it > 0 },
-            emphasized = pendingCount > 0,
-            onClick = onReview
-        ),
-        HomeQuickActionItem(
-            icon = Icons.Rounded.Analytics,
-            title = "گزارش و بودجه",
-            subtitle = "نمودار، پیش‌بینی و سقف هزینه‌ها",
-            tone = FinanceTone.INFO,
-            onClick = onOpenAnalytics
-        ),
-        HomeQuickActionItem(
-            icon = Icons.Rounded.Flag,
-            title = "دارایی و اهداف",
-            subtitle = "ارزش خالص و برنامه‌های پس‌انداز",
-            tone = FinanceTone.SUCCESS,
-            onClick = onOpenWealth
-        )
-    )
-
-    BoxWithConstraints(
+private fun HomeReviewBanner(pendingCount: Int, onReview: () -> Unit) {
+    val semantic = FinanceThemeTokens.colors
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal)
+            .clip(MaterialTheme.shapes.large)
+            .background(semantic.warningContainer)
+            .clickable(role = Role.Button, onClick = onReview)
+            .padding(horizontal = FinanceSpacing.md, vertical = FinanceSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val singleColumn = maxWidth < 330.dp
-        if (singleColumn) {
-            Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                actions.forEach { action ->
-                    HomeQuickActionCard(action, Modifier.fillMaxWidth())
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                actions.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                        rowItems.forEach { action ->
-                            HomeQuickActionCard(action, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
+        Box(
+            modifier = Modifier
+                .size(FinanceSizes.iconTile)
+                .clip(MaterialTheme.shapes.medium)
+                .background(semantic.onWarningContainer.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.RateReview, contentDescription = null, tint = semantic.onWarningContainer)
         }
-    }
-}
-
-private data class HomeQuickActionItem(
-    val icon: ImageVector,
-    val title: String,
-    val subtitle: String,
-    val tone: FinanceTone,
-    val badgeCount: Int? = null,
-    val emphasized: Boolean = false,
-    val onClick: () -> Unit
-)
-
-@Composable
-private fun HomeQuickActionCard(
-    item: HomeQuickActionItem,
-    modifier: Modifier = Modifier
-) {
-    FinanceCard(
-        modifier = modifier.heightIn(min = 124.dp),
-        containerColor = if (item.emphasized) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-        } else {
-            FinanceThemeTokens.colors.elevatedCard
-        },
-        borderColor = if (item.emphasized) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        },
-        contentPadding = PaddingValues(FinanceSpacing.sm),
-        onClick = item.onClick
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            FinanceIconTile(
-                icon = item.icon,
-                contentDescription = null,
-                tone = item.tone
+        Spacer(Modifier.width(FinanceSpacing.sm))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر تأیید",
+                style = MaterialTheme.typography.titleSmall,
+                color = semantic.onWarningContainer
             )
-            Spacer(Modifier.weight(1f))
-            item.badgeCount?.let { count ->
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.error
-                ) {
-                    Text(
-                        text = MoneyFormatter.toPersianDigits(count.coerceAtMost(99).toString()),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onError,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Text(
+                "دسته پیشنهادی آماده است؛ هر مورد با یک لمس تأیید می‌شود",
+                style = MaterialTheme.typography.bodySmall,
+                color = semantic.onWarningContainer.copy(alpha = 0.85f),
+                maxLines = 2
+            )
         }
-        Spacer(Modifier.height(FinanceSpacing.xs))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = item.subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(Modifier.width(FinanceSpacing.xs))
+        Button(
+            onClick = onReview,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = semantic.onWarningContainer,
+                contentColor = semantic.warningContainer
+            ),
+            contentPadding = PaddingValues(horizontal = FinanceSpacing.md)
+        ) {
+            Text("بررسی", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
-private data class HomeAttentionItem(
+private data class HomeAlert(
     val icon: ImageVector,
     val tone: FinanceTone,
     val title: String,
@@ -690,53 +494,34 @@ private data class HomeAttentionItem(
     val onClick: () -> Unit
 )
 
-private fun buildHomeAttentionItems(
-    pendingCount: Int,
+private fun buildHomeAlerts(
     riskyBudget: BudgetProgress?,
     anomaly: AnomalyExpense?,
     amountsVisible: Boolean,
-    onReview: () -> Unit,
     onOpenAnalytics: () -> Unit
-): List<HomeAttentionItem> = buildList {
-    if (pendingCount > 0) {
+): List<HomeAlert> = buildList {
+    riskyBudget?.let { budget ->
+        val over = budget.ratio >= 1.0
+        val remaining = if (amountsVisible && !over) {
+            " · ${MoneyFormatter.fullToman(budget.remainingToman.coerceAtLeast(0L))} مانده"
+        } else ""
         add(
-            HomeAttentionItem(
-                icon = Icons.Rounded.FactCheck,
-                tone = FinanceTone.INFO,
-                title = "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر تأیید",
-                body = "برای دقیق ماندن گزارش‌ها، دسته و دلیل این موارد را بررسی کن.",
-                onClick = onReview
+            HomeAlert(
+                icon = Icons.Rounded.TrackChanges,
+                tone = if (over) FinanceTone.ERROR else FinanceTone.WARNING,
+                title = if (over) "بودجه ${budget.category} از سقف گذشت" else "بودجه ${budget.category} نزدیک سقف است",
+                body = "${MoneyFormatter.percent(budget.ratio * 100)} مصرف شده$remaining",
+                onClick = onOpenAnalytics
             )
         )
     }
     anomaly?.let { item ->
         add(
-            HomeAttentionItem(
+            HomeAlert(
                 icon = Icons.Rounded.WarningAmber,
                 tone = FinanceTone.WARNING,
                 title = "هزینه غیرعادی در ${item.identity}",
-                body = "${privateAmount(amountsVisible, MoneyFormatter.fullToman(item.amountToman))} · حدود ${MoneyFormatter.oneDecimal(item.multiplier)} برابر الگوی معمول",
-                onClick = onOpenAnalytics
-            )
-        )
-    }
-    riskyBudget?.let { budget ->
-        val title = if (budget.ratio >= 1.0) {
-            "بودجه ${budget.category} از سقف عبور کرده"
-        } else {
-            "بودجه ${budget.category} نزدیک سقف است"
-        }
-        val remaining = if (amountsVisible) {
-            " · ${MoneyFormatter.fullToman(budget.remainingToman.coerceAtLeast(0L))} باقی مانده"
-        } else {
-            ""
-        }
-        add(
-            HomeAttentionItem(
-                icon = Icons.Rounded.TrackChanges,
-                tone = if (budget.ratio >= 1.0) FinanceTone.ERROR else FinanceTone.WARNING,
-                title = title,
-                body = "${MoneyFormatter.percent(budget.ratio * 100)} مصرف شده$remaining",
+                body = "${privateAmount(amountsVisible, MoneyFormatter.fullToman(item.amountToman))} · حدود ${MoneyFormatter.oneDecimal(item.multiplier)} برابر معمول",
                 onClick = onOpenAnalytics
             )
         )
@@ -744,56 +529,350 @@ private fun buildHomeAttentionItems(
 }
 
 @Composable
-private fun HomeAttentionCenter(items: List<HomeAttentionItem>) {
+private fun HomeAlerts(alerts: List<HomeAlert>) {
     FinanceCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal),
         contentPadding = PaddingValues(0.dp)
     ) {
-        items.forEachIndexed { index, item ->
+        alerts.forEachIndexed { index, alert ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = item.onClick)
-                    .heightIn(min = 78.dp)
-                    .padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+                    .clickable(role = Role.Button, onClick = alert.onClick)
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = FinanceSpacing.md, vertical = FinanceSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FinanceIconTile(
-                    icon = item.icon,
-                    contentDescription = null,
-                    tone = item.tone
-                )
+                FinanceIconTile(icon = alert.icon, contentDescription = null, tone = alert.tone)
                 Spacer(Modifier.width(FinanceSpacing.sm))
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(alert.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                     Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.body,
+                        alert.body,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
-                Spacer(Modifier.width(FinanceSpacing.xs))
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            if (index < items.lastIndex) {
+            if (index < alerts.lastIndex) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = FinanceSpacing.md),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionTitle(
+    title: String,
+    trailing: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = FinanceSpacing.sectionHorizontal),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+            style = MaterialTheme.typography.titleMedium
+        )
+        if (trailing != null) {
+            Text(trailing, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = FinanceSpacing.xs, vertical = FinanceSpacing.sm),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeAccountsRow(accounts: List<AccountSummary>, amountsVisible: Boolean) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.pageHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
+    ) {
+        items(accounts, key = { it.key }) { account ->
+            FinanceCard(
+                modifier = Modifier.width(164.dp),
+                contentPadding = PaddingValues(FinanceSpacing.md)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.AccountBalance,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.width(FinanceSpacing.xs))
+                    Column {
+                        Text(account.bankName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            MoneyFormatter.toPersianDigits(account.maskedAccount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(Modifier.height(FinanceSpacing.sm))
+                Text(
+                    privateAmount(amountsVisible, MoneyFormatter.fullToman(account.balanceToman)),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (account.balanceUpdatedAt > 0L) {
+                    Text(
+                        "مانده پیامک · ${homeSyncTimeLabel(account.balanceUpdatedAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class HomeQuickAction(
+    val label: String,
+    val icon: ImageVector,
+    val badge: Int?,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun HomeQuickActions(
+    pendingCount: Int,
+    onImportSms: () -> Unit,
+    onReview: () -> Unit,
+    onOpenAnalytics: () -> Unit,
+    onOpenWealth: () -> Unit
+) {
+    val actions = listOf(
+        HomeQuickAction("ورود پیامک", Icons.Rounded.CloudDownload, null, onImportSms),
+        HomeQuickAction("بررسی", Icons.AutoMirrored.Rounded.ReceiptLong, pendingCount.takeIf { it > 0 }, onReview),
+        HomeQuickAction("بودجه", Icons.Rounded.InsertChart, null, onOpenAnalytics),
+        HomeQuickAction("اهداف", Icons.Rounded.Flag, null, onOpenWealth)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        actions.forEach { action ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(role = Role.Button, onClick = action.onClick)
+                    .padding(vertical = FinanceSpacing.xs),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box {
+                    Surface(
+                        modifier = Modifier.size(56.dp),
+                        shape = MaterialTheme.shapes.large,
+                        color = FinanceThemeTokens.colors.elevatedCard,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        )
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    action.badge?.let { count ->
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.error
+                        ) {
+                            Text(
+                                MoneyFormatter.toPersianDigits(count.coerceAtMost(99).toString()),
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onError
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    action.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeBudgetsCard(
+    monthLabel: String,
+    budgets: List<BudgetProgress>,
+    amountsVisible: Boolean,
+    onOpenAll: () -> Unit
+) {
+    val semantic = FinanceThemeTokens.colors
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        contentPadding = PaddingValues(start = FinanceSpacing.md, end = FinanceSpacing.md, bottom = FinanceSpacing.md, top = FinanceSpacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(
+                "بودجه‌های ${monthLabel.substringBefore(' ')}",
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "همه",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = onOpenAll)
+                    .padding(horizontal = FinanceSpacing.xs, vertical = FinanceSpacing.sm),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        budgets.forEachIndexed { index, budget ->
+            if (index > 0) Spacer(Modifier.height(FinanceSpacing.md))
+            val over = budget.ratio >= 1.0
+            val near = budget.ratio >= 0.85
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(budget.category, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = when {
+                        over -> "${MoneyFormatter.percent(budget.ratio * 100)} · از سقف گذشت"
+                        near -> "${MoneyFormatter.percent(budget.ratio * 100)} · نزدیک سقف"
+                        amountsVisible -> "${MoneyFormatter.compactToman(budget.spentToman)} از ${MoneyFormatter.compactToman(budget.limitToman)}"
+                        else -> MoneyFormatter.percent(budget.ratio * 100)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (near) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (near) semantic.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { budget.ratio.coerceIn(0.0, 1.0).toFloat() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(FinanceSizes.progressHeight),
+                color = if (near) semantic.expense else MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeUpcomingCard(
+    payments: List<RecurringExpensePrediction>,
+    today: LocalDate,
+    amountsVisible: Boolean
+) {
+    val total = payments.sumOf { it.averageAmountToman }
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        contentPadding = PaddingValues(start = FinanceSpacing.md, end = FinanceSpacing.md, bottom = FinanceSpacing.sm, top = FinanceSpacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(
+                "پرداخت‌های پیش رو",
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "۱۰ روز آینده" + if (amountsVisible) " · ${MoneyFormatter.compactToman(total)}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        payments.forEach { payment ->
+            val (day, month) = PersianDateFormatter.shortDayMonth(today.plusDays(payment.daysUntilNext))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .size(FinanceSizes.iconTile)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(FinanceThemeTokens.colors.transferContainer),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(day, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                    Text(month, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(FinanceSpacing.sm))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(payment.identity, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when (payment.daysUntilNext) {
+                            0L -> "امروز"
+                            1L -> "فردا"
+                            else -> "${MoneyFormatter.toPersianDigits(payment.daysUntilNext.toString())} روز دیگر"
+                        } + " · تخمین از ${MoneyFormatter.toPersianDigits(payment.occurrenceCount.toString())} پرداخت قبلی",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    privateAmount(amountsVisible, MoneyFormatter.compactToman(payment.averageAmountToman)),
+                    style = MaterialTheme.typography.titleSmall
                 )
             }
         }
@@ -817,7 +896,7 @@ private fun HomeRecentTransactions(
             FinanceEmptyState(
                 title = "هنوز تراکنشی ثبت نشده",
                 description = "پیامک‌های بانکی را وارد کن تا خلاصه و گزارش‌ها به‌صورت خودکار ساخته شوند.",
-                icon = Icons.Rounded.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 actionLabel = "ورود پیامک‌ها",
                 onAction = onImportSms,
                 compact = true
@@ -826,46 +905,24 @@ private fun HomeRecentTransactions(
         return
     }
 
-    val zone = ZoneId.systemDefault()
-    val grouped = transactions.groupBy {
-        Instant.ofEpochMilli(it.transactionAt).atZone(zone).toLocalDate()
-    }
-    val totalRows = transactions.size
-    var renderedRows = 0
-
     FinanceCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal),
-        contentPadding = PaddingValues(0.dp)
+        contentPadding = PaddingValues(vertical = FinanceSpacing.xxs)
     ) {
-        grouped.forEach { (date, rows) ->
-            Text(
-                text = PersianDateFormatter.dayLabel(date),
-                modifier = Modifier.padding(
-                    start = FinanceSpacing.md,
-                    end = FinanceSpacing.md,
-                    top = FinanceSpacing.sm,
-                    bottom = FinanceSpacing.xxs
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
+        transactions.forEachIndexed { index, transaction ->
+            FinanceTransactionRow(
+                tx = transaction,
+                modifier = Modifier.clickable { onOpenTransaction(transaction) },
+                amountsVisible = amountsVisible,
+                embedded = true
             )
-            rows.forEach { transaction ->
-                FinanceTransactionRow(
-                    tx = transaction,
-                    modifier = Modifier.clickable { onOpenTransaction(transaction) },
-                    amountsVisible = amountsVisible,
-                    embedded = true
+            if (index < transactions.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = FinanceSpacing.md),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
-                renderedRows += 1
-                if (renderedRows < totalRows) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = FinanceSpacing.md),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    )
-                }
             }
         }
     }
@@ -874,14 +931,12 @@ private fun HomeRecentTransactions(
 private fun privateAmount(visible: Boolean, value: String): String =
     if (visible) value else MoneyFormatter.maskedToman()
 
-private fun signedFullToman(amount: Long, positiveSign: Boolean): String = when {
-    amount < 0L -> "− ${MoneyFormatter.fullToman(abs(amount))}"
-    amount > 0L && positiveSign -> "+ ${MoneyFormatter.fullToman(amount)}"
-    else -> MoneyFormatter.fullToman(amount)
-}
-
-private fun signedCompactToman(amount: Long): String = when {
-    amount < 0L -> "− ${MoneyFormatter.compactToman(abs(amount))} تومان"
-    amount > 0L -> "+ ${MoneyFormatter.compactToman(amount)} تومان"
-    else -> "${MoneyFormatter.compactToman(0L)} تومان"
+/** Grouped Persian digits with an explicit sign; the unit is rendered separately. */
+private fun signedGrouped(amount: Long): String {
+    val digits = MoneyFormatter.fullToman(abs(amount)).removeSuffix(" تومان")
+    return when {
+        amount < 0L -> "−$digits"
+        amount > 0L -> "+$digits"
+        else -> digits
+    }
 }

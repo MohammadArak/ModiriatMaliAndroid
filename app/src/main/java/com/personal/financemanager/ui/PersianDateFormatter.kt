@@ -35,6 +35,26 @@ internal object PersianDateFormatter {
         return "${monthNames[month - 1]} ${MoneyFormatter.toPersianDigits(year.toString())}"
     }
 
+    private val weekdayNames = mapOf(
+        java.time.DayOfWeek.SATURDAY to "شنبه",
+        java.time.DayOfWeek.SUNDAY to "یکشنبه",
+        java.time.DayOfWeek.MONDAY to "دوشنبه",
+        java.time.DayOfWeek.TUESDAY to "سه‌شنبه",
+        java.time.DayOfWeek.WEDNESDAY to "چهارشنبه",
+        java.time.DayOfWeek.THURSDAY to "پنجشنبه",
+        java.time.DayOfWeek.FRIDAY to "جمعه"
+    )
+
+    /** e.g. "شنبه، ۵ مهر ۱۴۰۵" */
+    fun fullDayLabel(date: LocalDate = LocalDate.now(ZoneId.systemDefault())): String =
+        "${weekdayNames.getValue(date.dayOfWeek)}، ${format(date)}"
+
+    /** Day number and month name without the year, e.g. "۸ مهر". */
+    fun shortDayMonth(date: LocalDate): Pair<String, String> {
+        val (_, month, day) = toJalali(date.year, date.monthValue, date.dayOfMonth)
+        return MoneyFormatter.toPersianDigits(day.toString()) to monthNames[month - 1]
+    }
+
     fun jalaliDayOfMonth(date: LocalDate): Int =
         toJalali(date.year, date.monthValue, date.dayOfMonth).third
 
