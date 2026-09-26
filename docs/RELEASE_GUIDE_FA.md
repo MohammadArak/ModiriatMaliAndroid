@@ -1,4 +1,4 @@
-# راهنمای نهایی GitHub، Build و Release — ModiriatMali v1.9.0
+# راهنمای نهایی GitHub، Build و Release — ModiriatMali v2.0.0
 
 این نسخه برای انتشار با GitHub Actions آماده شده است. Workflow اصلی:
 
@@ -9,8 +9,8 @@
 نسخه فعلی:
 
 ```text
-versionCode = 19
-versionName = "1.9.0"
+versionCode = 21
+versionName = "2.0.0"
 ```
 
 ## 1) روش پیشنهادی برای آپدیت همان Repository قبلی بدون از دست‌دادن تاریخچه
@@ -51,7 +51,7 @@ Get-ChildItem -LiteralPath $src -Force | Copy-Item -Destination . -Recurse -Forc
 git status
 git add -A
 git diff --cached --stat
-git commit -m "Release v1.9.0"
+git commit -m "Release v2.0.0"
 git push origin main
 ```
 
@@ -95,14 +95,14 @@ Workflow این موارد را انجام می‌دهد:
 بعد از سبزشدن Workflow، دو Artifact مهم خواهید داشت:
 
 ```text
-ModiriatMali-v1.9.0-debug
-room-schema-v1.9.0
+ModiriatMali-v2.0.0-debug
+room-schema-v2.0.0
 ```
 
 داخل Artifact اول:
 
 ```text
-ModiriatMali-v1.9.0-debug.apk
+ModiriatMali-v2.0.0-debug.apk
 ```
 
 این APK برای نصب و تست مستقیم روی گوشی مناسب است.
@@ -115,7 +115,7 @@ Snapshot نسخه 8 از قبل در این مسیر ثبت شده است:
 app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 ```
 
-Release امضاشده عمداً بدون این فایل اجرا نمی‌شود. بعد از Build نیز Workflow بررسی می‌کند Schema تولیدشده با فایل Commit‌شده فرق نکرده باشد. Artifact `room-schema-v1.9.0` فقط یک نسخه قابل دانلود برای کنترل یا بازیابی است.
+Release امضاشده عمداً بدون این فایل اجرا نمی‌شود. بعد از Build نیز Workflow بررسی می‌کند Schema تولیدشده با فایل Commit‌شده فرق نکرده باشد. Artifact `room-schema-v2.0.0` فقط یک نسخه قابل دانلود برای کنترل یا بازیابی است.
 
 ## اجرای Build روی Ubuntu Self-hosted Runner
 
@@ -195,9 +195,9 @@ build_mode: release
 Release فقط پس از موفقیت Unit/Lint/Migration Test اجرا می‌شود و این خروجی‌ها را می‌سازد:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
-ModiriatMali-v1.9.0.aab
-ModiriatMaliAndroid-v1.9.0-source.zip
+ModiriatMali-v2.0.0-release.apk
+ModiriatMali-v2.0.0.aab
+ModiriatMaliAndroid-v2.0.0-source.zip
 SHA256SUMS.txt
 mapping.txt
 ```
@@ -205,7 +205,7 @@ mapping.txt
 سپس GitHub Release با Tag زیر خودکار ایجاد می‌شود:
 
 ```text
-v1.9.0
+v2.0.0
 ```
 
 ### کدام خروجی را استفاده کنم؟
@@ -213,13 +213,13 @@ v1.9.0
 برای نصب مستقیم روی گوشی:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
+ModiriatMali-v2.0.0-release.apk
 ```
 
 برای Google Play:
 
 ```text
-ModiriatMali-v1.9.0.aab
+ModiriatMali-v2.0.0.aab
 ```
 
 ## 7) Build محلی روی Windows

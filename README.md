@@ -1,15 +1,21 @@
-# مدیریت مالی — ModiriatMali v1.9.0
+# مدیریت مالی — ModiriatMali v2.0.0
 
 اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
 ```text
-versionCode = 19
-versionName = 1.9.0
+versionCode = 21
+versionName = 2.0.0
 minSdk = 26
 compileSdk / targetSdk = 36
 ```
 
+![صفحه خانه](docs/screenshots/light-1-home.png)
+
 ## قابلیت‌های اصلی
+
+- طراحی Material 3 با پالت سرمه‌ای و طلایی، فونت وزیرمتن، حالت روشن و تیره
+- خانه با «قابل خرج روزانه تا آخر ماه»، حساب‌ها، پرداخت‌های پیش رو و بودجه‌ها
+- تأیید دسته پیشنهادی مستقیم از اعلان (بدون باز کردن برنامه)
 
 - داشبورد مالی Responsive با حالت مخفی‌کردن مبلغ‌ها
 - تراکنش‌ها با جست‌وجوی فارسی، فیلتر، Review، Swipe و Undo
@@ -23,7 +29,8 @@ compileSdk / targetSdk = 36
 - CSV تراکنش‌ها برای Excel
 - Release APK/AAB امضاشده با GitHub Actions
 - اجرای Debug/Release روی Ubuntu Self-hosted Runner با Artifact و SHA-256
-- تست Migration واقعی Database v1 → v8 روی Emulator در CI
+- تست Migration واقعی Database v1 → v8 روی Emulator در CI (اجرای دستی)
+- اسکرین‌شات واقعی از برنامه روی JVM: `./gradlew :app:testDebugUnitTest -Pscreenshots=true --tests '*AppScreenshotTest*'` (خروجی در `app/build/screenshots/`)
 
 ## Backup و Export
 
@@ -132,9 +139,9 @@ ANDROID_KEY_PASSWORD
 خروجی Release:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
-ModiriatMali-v1.9.0.aab
-ModiriatMaliAndroid-v1.9.0-source.zip
+ModiriatMali-v2.0.0-release.apk
+ModiriatMali-v2.0.0.aab
+ModiriatMaliAndroid-v2.0.0-source.zip
 SHA256SUMS.txt
 ```
 
@@ -180,3 +187,10 @@ uvicorn main:app --host 127.0.0.1 --port 8100
 ```
 
 برای استفاده اینترنتی، سرور را پشت TLS معتبر و Reverse Proxy امن قرار دهید.
+
+## مستندات
+
+- وضعیت پروژه، تصمیم‌ها و ادامه کار: `docs/PROJECT_REVIEW_HANDOFF_FA.md`
+- طرح بصری (mockup): `docs/design-mockup/` و اسکرین‌شات‌ها: `docs/screenshots/`
+- راهنمای Release: `docs/RELEASE_GUIDE_FA.md` · Runner شخصی: `docs/SELF_HOSTED_RUNNER_UBUNTU_FA.md`
+- مستندات نسخه‌های قبل: `docs/archive/`

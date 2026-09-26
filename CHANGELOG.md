@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0 — navy & gold redesign, security and sync fixes
+- New Material 3 design system: navy/gold color scheme (light + dark) generated with Material Color Utilities, Vazirmatn font, new typography and shapes.
+- New flat gold-wallet launcher icon with themed (monochrome) and notification variants; Material Symbols bottom-bar icons.
+- Home redesigned: navy hero with monthly net and "safe to spend per day", review banner, account balances from SMS, quick actions, top budgets, upcoming recurring payments.
+- Transactions redesigned: whole screen scrolls, compact summary, filled search, one-tap confirm with suggestion confidence.
+- Review notification: confirm the suggested category in the background; lock-screen public version hides amounts.
+- Bidi-safe signed amounts (RLM) and Persian thousands separator everywhere.
+- Settings layout fixed (cards were above the title and edge to edge); goals use the gold accent; status-bar inset on home.
+- Security: privacy settings are behind the app lock (launcher shortcut bypass), disabling the lock requires authentication.
+- Sync: pulls keep the device-only raw SMS/sender; profile push is incremental and batched (fixes permanent failure above 500 rows).
+- Server 1.4.0: list limits aligned to 500, rate limiting keyed by IP unless the API key is valid, lifespan startup.
+- CI: emulator migration job only on manual runs, with KVM, timeouts; Dependabot groups for Kotlin/KSP/Compose compiler.
+- Opt-in Robolectric/Roborazzi screenshot test; repository cleanup (stray patch files and old docs archived).
+- versionCode 21 so it installs over both 1.9.0 (19) and 1.10.0 (20).
+
 ## 1.9.0 — release readiness, encrypted backup and migration gates
 - Added a manual-only Ubuntu x64 self-hosted workflow for verified Debug APK or signed Release APK/AAB artifacts.
 - Added idempotent Ubuntu toolchain setup and CI preflight scripts, including optional KVM emulator support.

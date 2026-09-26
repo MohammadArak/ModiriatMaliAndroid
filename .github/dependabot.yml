@@ -5,6 +5,21 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      # Kotlin, the Compose compiler plugin and KSP must move together; a lone bump
+      # of one of them breaks the build.
+      kotlin-toolchain:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
+      androidx:
+        patterns:
+          - "androidx.*"
+      test-tooling:
+        patterns:
+          - "org.robolectric*"
+          - "io.github.takahirom.roborazzi*"
+          - "junit*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

@@ -39,8 +39,8 @@ android {
         applicationId = "com.personal.financemanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.9.0"
+        versionCode = 21
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
