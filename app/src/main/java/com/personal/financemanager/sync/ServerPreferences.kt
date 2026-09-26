@@ -63,6 +63,7 @@ class ServerPreferences(context: Context) {
             edit.putLong(KEY_CURSOR, 0L)
                 .putString(KEY_CURSOR_ID, "")
                 .putLong(KEY_LAST_SYNC, 0L)
+                .putLong(KEY_PROFILE_PUSHED, 0L)
         }
         edit.apply()
     }
@@ -77,6 +78,7 @@ class ServerPreferences(context: Context) {
             .remove(KEY_CURSOR_ID)
             .remove(KEY_LAST_SYNC)
             .remove(KEY_LAST_ERROR)
+            .remove(KEY_PROFILE_PUSHED)
             .apply()
     }
 
@@ -89,8 +91,14 @@ class ServerPreferences(context: Context) {
         .putLong(KEY_CURSOR, 0L)
         .putString(KEY_CURSOR_ID, "")
         .putLong(KEY_LAST_SYNC, 0L)
+        .putLong(KEY_PROFILE_PUSHED, 0L)
         .remove(KEY_LAST_ERROR)
         .apply()
+
+    /** updatedAt watermark of the last profile push; only newer profile rows are sent. */
+    fun profilePushedThrough(): Long = prefs.getLong(KEY_PROFILE_PUSHED, 0L)
+
+    fun setProfilePushedThrough(updatedAt: Long) = prefs.edit().putLong(KEY_PROFILE_PUSHED, updatedAt).apply()
 
     fun markSuccess(at: Long = System.currentTimeMillis()) {
         prefs.edit().putLong(KEY_LAST_SYNC, at).remove(KEY_LAST_ERROR).apply()
@@ -125,6 +133,7 @@ class ServerPreferences(context: Context) {
         private const val KEY_CURSOR_ID = "last_cursor_id"
         private const val KEY_LAST_SYNC = "last_sync_at"
         private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_PROFILE_PUSHED = "profile_pushed_through"
     }
 }
 

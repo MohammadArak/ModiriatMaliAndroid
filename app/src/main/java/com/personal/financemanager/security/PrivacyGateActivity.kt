@@ -27,7 +27,15 @@ class PrivacyGateActivity : FragmentActivity() {
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         setContentView(buildView())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { finishAffinity() }
+            override fun handleOnBackPressed() {
+                // Confirming a lock change: back just cancels. Guarding the app: back leaves it.
+                if (intent.getBooleanExtra(EXTRA_ENABLING, false)) {
+                    setResult(RESULT_CANCELED)
+                    finish()
+                } else {
+                    finishAffinity()
+                }
+            }
         })
         authenticate()
     }

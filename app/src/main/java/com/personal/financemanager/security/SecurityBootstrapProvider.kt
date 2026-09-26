@@ -47,7 +47,9 @@ class SecurityBootstrapProvider : ContentProvider() {
             val appContext = activity.applicationContext
             scheduleCleanup(appContext)
             SyncDiagnosticsStore.get(appContext).refreshWorkManagerState()
-            if (activity is PrivacyGateActivity || activity is PrivacySettingsActivity) return
+            // Only the gate itself is exempt. Privacy settings can be opened straight from the
+            // launcher shortcut and can turn the lock off, so it must sit behind the gate too.
+            if (activity is PrivacyGateActivity) return
             val settings = PrivacyPreferences.get(appContext)
             when {
                 AppSecurityCoordinator.shouldAuthenticate(settings) -> launchGate(activity)

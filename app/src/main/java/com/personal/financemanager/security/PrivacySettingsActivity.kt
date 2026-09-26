@@ -36,6 +36,16 @@ class PrivacySettingsActivity : FragmentActivity() {
         rebuild()
     }
 
+    // Turning the lock off is a security downgrade: confirm identity first, even when the
+    // settings screen is already open (e.g. left in the foreground on an unlocked phone).
+    private val disableLock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            preferences.appLockEnabled = false
+            AppSecurityCoordinator.resetAuthentication()
+        }
+        rebuild()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences = PrivacyPreferences.get(this)
@@ -68,8 +78,7 @@ class PrivacySettingsActivity : FragmentActivity() {
             if (checked) {
                 enableLock.launch(Intent(this, PrivacyGateActivity::class.java).putExtra(PrivacyGateActivity.EXTRA_ENABLING, true))
             } else {
-                preferences.appLockEnabled = false
-                AppSecurityCoordinator.resetAuthentication()
+                disableLock.launch(Intent(this, PrivacyGateActivity::class.java).putExtra(PrivacyGateActivity.EXTRA_ENABLING, true))
             }
         })
         root.addView(toggle("جلوگیری از اسکرین‌شات", "اعمال FLAG_SECURE روی تمام Activityها", preferences.blockScreenshots, true) { checked ->

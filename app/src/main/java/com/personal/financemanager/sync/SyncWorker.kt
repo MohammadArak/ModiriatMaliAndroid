@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.security.PrivacyRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -68,10 +69,10 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                     if (sameSms != null && sameSms.id != remote.id) {
                         if (sameSms.syncStatus == "SYNCED" && remote.updatedAt >= sameSms.updatedAt) {
                             transactionDao.deleteForSyncMerge(sameSms.id)
-                            transactionDao.upsertFromServer(remote)
+                            transactionDao.upsertFromServer(mergeRemoteTransaction(remote, sameSms, PrivacyRuntime::rawSmsForLocalStorage))
                         }
                     } else if (local == null || (local.syncStatus == "SYNCED" && remote.updatedAt >= local.updatedAt)) {
-                        transactionDao.upsertFromServer(remote)
+                        transactionDao.upsertFromServer(mergeRemoteTransaction(remote, local, PrivacyRuntime::rawSmsForLocalStorage))
                     }
                 }
 
@@ -113,13 +114,35 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 }
             }
 
-            client.pushProfile(
-                learningRules = learningDao.getAll(),
-                budgets = budgetDao.getAll(),
-                wealthItems = wealthDao.getAll(),
-                financialGoals = goalDao.getAll(),
-                goalMovements = goalMovementDao.getAll()
-            )
+            // Incremental, batched profile push: only rows changed since the last successful
+            // push, one kind per request, in dependency order (goals before their movements).
+            val pushedThrough = prefs.profilePushedThrough()
+            val rules = learningDao.getAll()
+            val budgets = budgetDao.getAll()
+            val wealth = wealthDao.getAll()
+            val goals = goalDao.getAll()
+            val movements = goalMovementDao.getAll()
+            val watermark = listOf(
+                rules.maxOfOrNull { it.updatedAt }, budgets.maxOfOrNull { it.updatedAt },
+                wealth.maxOfOrNull { it.updatedAt }, goals.maxOfOrNull { it.updatedAt },
+                movements.maxOfOrNull { it.updatedAt }
+            ).maxOf { it ?: 0L }
+            planProfileBatches(ProfileKind.LEARNING_RULES, rules, { it.updatedAt }, pushedThrough).forEach {
+                client.pushProfile(it.rows, emptyList(), emptyList(), emptyList(), emptyList())
+            }
+            planProfileBatches(ProfileKind.BUDGETS, budgets, { it.updatedAt }, pushedThrough).forEach {
+                client.pushProfile(emptyList(), it.rows, emptyList(), emptyList(), emptyList())
+            }
+            planProfileBatches(ProfileKind.WEALTH_ITEMS, wealth, { it.updatedAt }, pushedThrough).forEach {
+                client.pushProfile(emptyList(), emptyList(), it.rows, emptyList(), emptyList())
+            }
+            planProfileBatches(ProfileKind.FINANCIAL_GOALS, goals, { it.updatedAt }, pushedThrough).forEach {
+                client.pushProfile(emptyList(), emptyList(), emptyList(), it.rows, emptyList())
+            }
+            planProfileBatches(ProfileKind.GOAL_MOVEMENTS, movements, { it.updatedAt }, pushedThrough).forEach {
+                client.pushProfile(emptyList(), emptyList(), emptyList(), emptyList(), it.rows)
+            }
+            if (watermark > pushedThrough) prefs.setProfilePushedThrough(watermark)
 
             prefs.markSuccess()
         }.fold(

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -107,8 +108,11 @@ class _SlidingWindowLimiter:
 
 
 def _client_key(request: Request) -> str:
+    # Only a *valid* key gets its own bucket. Keying on whatever the caller sends would
+    # hand every guessed key a fresh allowance and make brute force unlimited.
     api_key = request.headers.get("x-api-key", "")
-    if api_key:
+    configured = os.getenv("FINANCE_API_KEY", "").strip()
+    if api_key and configured and hmac.compare_digest(api_key, configured):
         return "key:" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:20]
     host = request.client.host if request.client else "unknown"
     return "ip:" + host
