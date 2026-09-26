@@ -54,7 +54,7 @@ class AppScreenshotTest {
 
     /** The whole home feed in one tall frame, for reviewing every section at once. */
     @Test
-    @Config(qualifiers = "w393dp-h2300dp-xxhdpi")
+    @Config(qualifiers = "w393dp-h3000dp-xxhdpi")
     fun homeFullLength() {
         compose.setContent {
             FinanceManagerTheme {
@@ -68,6 +68,9 @@ class AppScreenshotTest {
             compose.waitForIdle()
         }
         save("light-0-home-full")
+        clickLast("گزارش‌ها")
+        settle(10)
+        save("light-0-reports-full")
     }
 
     /** Review sheet and the goals tab: screens reached by a tap, not by the bottom bar. */

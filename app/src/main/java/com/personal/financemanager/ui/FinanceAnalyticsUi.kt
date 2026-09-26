@@ -164,6 +164,18 @@ internal fun FinanceAnalyticsScreen(
 
                 item {
                     FinanceSection(
+                        title = "تقویم هزینه",
+                        subtitle = "روزهای پرخرج این ماه؛ روی هر روز بزن"
+                    )
+                    FinanceSpendingCalendarCard(
+                        transactions = transactions,
+                        amountsVisible = amountsVisible
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
                         title = "هزینه به تفکیک دسته",
                         subtitle = "برای جزئیات هر دسته روی آن بزن"
                     )
