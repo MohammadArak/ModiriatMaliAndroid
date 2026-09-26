@@ -34,6 +34,11 @@
     - همه JVMها (Gradle) از طریق `JAVA_TOOL_OPTIONS`
     - دانلود cmdline-tools با `scripts/ci-net.py fetch` (فقط کتابخانه استاندارد Python، با بررسی SHA-256)
   - هر دو حالت در محیط Claude تست شد.
+- **انتشار Release:** Workflow self-hosted در حالت `release` روی `main` (با ورودی `publish_release=true`، پیش‌فرض) یک GitHub Release با تگ `v<versionName>` می‌سازد.
+  - فایل‌ها: APK، AAB و `SHA256SUMS.txt`؛ متن Release از `RELEASE_NOTES.md` می‌آید.
+  - با `scripts/ci-github-release.py` (فقط کتابخانه استاندارد Python) انجام می‌شود، چون `gh` روی سرور نصب نیست.
+  - اگر آن تگ از قبل وجود داشته باشد، خطا می‌دهد. برای نسخه بعدی، versionName و versionCode را بالا ببرید.
+  - Releaseهای قدیمی تگ `v29` تا `v31` دارند (شماره‌گذاری قبلی).
 - **تست امولاتور** به `/dev/kvm` با دسترسی خواندن و نوشتن برای کاربر runner نیاز دارد. اگر نباشد، با warning رد می‌شود و build شکست نمی‌خورد. برای فعال کردن: `sudo usermod -aG kvm github-runner` و بعد سرویس runner را restart کنید.
 - **وضعیت:** ✅ run 5 (۲۶ سپتامبر ۲۰۲۶) موفق بود: تست‌ها، lint، APK و AAB امضاشده. حدود ۲۲ دقیقه طول کشید (اولین build، دانلود وابستگی‌ها از پراکسی SOCKS5).
   - Artifact: `ModiriatMali-v2.0.0-release-self-hosted`، حدود ۲۰ مگابایت.

@@ -14,6 +14,11 @@ on:
         required: true
         default: false
         type: boolean
+      publish_release:
+        description: "Release mode on main: also publish a GitHub Release (tag v<versionName>)"
+        required: true
+        default: true
+        type: boolean
       proxy:
         description: "Proxy on the runner for Google hosts (host:port, HTTP or SOCKS5; empty for none)"
         required: false
@@ -21,7 +26,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write  # publishing the GitHub Release in release mode
 
 concurrency:
   group: android-self-hosted-${{ github.ref }}
@@ -282,6 +287,27 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # gh is not installed on the runner, so the REST API is called from Python.
+      - name: Publish GitHub Release
+        if: success() && inputs.build_mode == 'release' && inputs.publish_release && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.app_version.outputs.version }}
+        run: |
+          output_dir="$RUNNER_TEMP/modiriatmali-output"
+          release_dir="$RUNNER_TEMP/modiriatmali-release"
+          rm -rf "$release_dir" && mkdir -p "$release_dir"
+          cp "$output_dir/ModiriatMali-v${APP_VERSION}-release.apk" "$output_dir/ModiriatMali-v${APP_VERSION}.aab" "$release_dir/"
+          (cd "$release_dir" && sha256sum -- *.apk *.aab > SHA256SUMS.txt)
+          python3 scripts/ci-github-release.py \
+            "v${APP_VERSION}" \
+            "ModiriatMali v${APP_VERSION}" \
+            RELEASE_NOTES.md \
+            "$release_dir/ModiriatMali-v${APP_VERSION}-release.apk" \
+            "$release_dir/ModiriatMali-v${APP_VERSION}.aab" \
+            "$release_dir/SHA256SUMS.txt"
+
       - name: Upload diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -308,4 +334,5 @@ jobs:
           rm -rf -- \
             "$RUNNER_TEMP/modiriatmali-server-venv" \
             "$RUNNER_TEMP/android-avd" \
-            "$RUNNER_TEMP/modiriatmali-output"
+            "$RUNNER_TEMP/modiriatmali-output" \
+            "$RUNNER_TEMP/modiriatmali-release"
