@@ -189,7 +189,7 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace \
             :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest,com.personal.financemanager.data.DatabaseEncryptionTest
 
       - name: Upload emulator log on failure
         if: failure()
