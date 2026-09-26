@@ -36,12 +36,11 @@
 
 ## خروجی Release
 
-در اجرای `Android CI & Release` با `build_mode=release`:
+در اجرای دستی `Android Build & Release (server)` با `build_mode=release` روی `main` (GitHub Release با تگ `v2.0.0`):
 
 ```text
 ModiriatMali-v2.0.0-release.apk
 ModiriatMali-v2.0.0.aab
-ModiriatMaliAndroid-v2.0.0-source.zip
 SHA256SUMS.txt
 ```
 

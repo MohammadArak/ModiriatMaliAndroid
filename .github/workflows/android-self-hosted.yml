@@ -1,4 +1,4 @@
-name: Android Self-hosted Build
+name: Android Build & Release (server)
 
 on:
   workflow_dispatch:

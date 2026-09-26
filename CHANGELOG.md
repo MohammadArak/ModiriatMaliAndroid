@@ -19,6 +19,7 @@
 - Balance-gap alert on home when a bank's reported balance does not match the recorded transactions (likely missed SMS).
 - Home-screen widget: today's safe-to-spend and pending reviews; amounts masked while app lock or hide-amounts is on.
 - Database encrypted with SQLCipher 4.17 (Keystore-wrapped random key); existing plaintext databases are migrated in place with verification and a safe fallback.
+- CI: a single manual workflow, "Android Build & Release (server)", runs on the self-hosted runner. It provisions JDK, Python and the SDK itself, routes Google hosts through the runner proxy, and publishes the GitHub Release. The push-triggered GitHub-hosted workflow was removed.
 
 ## 1.9.0 — release readiness, encrypted backup and migration gates
 - Added a manual-only Ubuntu x64 self-hosted workflow for verified Debug APK or signed Release APK/AAB artifacts.

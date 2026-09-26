@@ -1,9 +1,9 @@
 # راهنمای نهایی GitHub، Build و Release — ModiriatMali v2.0.0
 
-این نسخه برای انتشار با GitHub Actions آماده شده است. Workflow اصلی:
+این نسخه برای انتشار با GitHub Actions آماده شده است. Workflow فقط دستی اجرا می‌شود و روی runner خودمیزبان `server` اجرا می‌شود (نه runnerهای GitHub):
 
 ```text
-.github/workflows/android-apk.yml
+.github/workflows/android-self-hosted.yml
 ```
 
 نسخه فعلی:
@@ -78,7 +78,7 @@ server/backups/
 
 1. Repository را در GitHub باز کنید.
 2. وارد تب **Actions** شوید.
-3. Workflow با نام **Android CI & Release** را باز کنید.
+3. Workflow با نام **Android Build & Release (server)** را باز کنید.
 4. **Run workflow** را بزنید.
 5. branch را `main` قرار دهید.
 6. `build_mode = debug` را انتخاب کنید.
@@ -90,13 +90,12 @@ Workflow این موارد را انجام می‌دهد:
 - `lintRelease`
 - ساخت Debug APK
 - تولید Room Schema نسخه 8
-- اجرای تست واقعی Migration از Database v1 تا v8 روی Emulator API 35
+- اجرای تست Migration (v1 تا v8) و رمزنگاری دیتابیس روی Emulator API 35. اختیاری است (`run_migration_test`) و روی سرور `/dev/kvm` لازم دارد.
 
 بعد از سبزشدن Workflow، دو Artifact مهم خواهید داشت:
 
 ```text
-ModiriatMali-v2.0.0-debug
-room-schema-v2.0.0
+ModiriatMali-v2.0.0-debug-self-hosted   (شامل APK دیباگ، room-schema-v8.json و SHA256SUMS.txt)
 ```
 
 داخل Artifact اول:
@@ -115,7 +114,7 @@ Snapshot نسخه 8 از قبل در این مسیر ثبت شده است:
 app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 ```
 
-Release امضاشده عمداً بدون این فایل اجرا نمی‌شود. بعد از Build نیز Workflow بررسی می‌کند Schema تولیدشده با فایل Commit‌شده فرق نکرده باشد. Artifact `room-schema-v2.0.0` فقط یک نسخه قابل دانلود برای کنترل یا بازیابی است.
+Release امضاشده عمداً بدون این فایل اجرا نمی‌شود. بعد از Build نیز Workflow بررسی می‌کند Schema تولیدشده با فایل Commit‌شده فرق نکرده باشد. فایل `room-schema-v8.json` داخل Artifact فقط یک نسخه قابل دانلود برای کنترل یا بازیابی است.
 
 ## اجرای Build روی Ubuntu Self-hosted Runner
 
@@ -182,7 +181,7 @@ ANDROID_KEY_ALIAS = modiriatmali
 به این مسیر بروید:
 
 ```text
-Actions → Android CI & Release → Run workflow
+Actions → Android Build & Release (server) → Run workflow
 ```
 
 و انتخاب کنید:
@@ -197,7 +196,6 @@ Release فقط پس از موفقیت Unit/Lint/Migration Test اجرا می‌�
 ```text
 ModiriatMali-v2.0.0-release.apk
 ModiriatMali-v2.0.0.aab
-ModiriatMaliAndroid-v2.0.0-source.zip
 SHA256SUMS.txt
 mapping.txt
 ```
