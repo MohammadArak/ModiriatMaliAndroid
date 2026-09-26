@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed (monochrome) icon: coin silhouette with the bars cut out. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Themed icon: wallet silhouette with the strap cut out and the clasp kept. -->
     <path
         android:fillColor="#FFFFFFFF"
+        android:pathData="M34,38 L66,29 Q70,28 71,32 L72,38 Z" />
+    <path
         android:fillType="evenOdd"
-        android:pathData="M30,54 A24,24 0 1 1 78,54 A24,24 0 1 1 30,54 Z M46.5,54 H46.5 A3,3 0 0 1 49.5,57 V61 A3,3 0 0 1 46.5,64 H46.5 A3,3 0 0 1 43.5,61 V57 A3,3 0 0 1 46.5,54 Z M54,48 H54 A3,3 0 0 1 57,51 V61 A3,3 0 0 1 54,64 H54 A3,3 0 0 1 51,61 V51 A3,3 0 0 1 54,48 Z M61.5,42 H61.5 A3,3 0 0 1 64.5,45 V61 A3,3 0 0 1 61.5,64 H61.5 A3,3 0 0 1 58.5,61 V45 A3,3 0 0 1 61.5,42 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,38 H70 A8,8 0 0 1 78,46 V66 A8,8 0 0 1 70,74 H38 A8,8 0 0 1 30,66 V46 A8,8 0 0 1 38,38 Z M64,48 H72 A8,8 0 0 1 80,56 V56 A8,8 0 0 1 72,64 H64 A8,8 0 0 1 56,56 V56 A8,8 0 0 1 64,48 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M60.5,56 A3.5,3.5 0 1 1 67.5,56 A3.5,3.5 0 1 1 60.5,56 Z" />
 </vector>

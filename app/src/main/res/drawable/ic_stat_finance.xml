@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icon: same coin-and-bars mark as the launcher icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Notification icon: same wallet mark as the launcher icon. -->
     <path
         android:fillColor="#FFFFFFFF"
+        android:pathData="M3.6,5.88 L17.04,2.1 Q18.72,1.68 19.14,3.36 L19.56,5.88 Z" />
+    <path
         android:fillType="evenOdd"
-        android:pathData="M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 Z M8.875,12 H8.875 A1.25,1.25 0 0 1 10.125,13.25 V14.917 A1.25,1.25 0 0 1 8.875,16.167 H8.875 A1.25,1.25 0 0 1 7.625,14.917 V13.25 A1.25,1.25 0 0 1 8.875,12 Z M12,9.5 H12 A1.25,1.25 0 0 1 13.25,10.75 V14.917 A1.25,1.25 0 0 1 12,16.167 H12 A1.25,1.25 0 0 1 10.75,14.917 V10.75 A1.25,1.25 0 0 1 12,9.5 Z M15.125,7 H15.125 A1.25,1.25 0 0 1 16.375,8.25 V14.917 A1.25,1.25 0 0 1 15.125,16.167 H15.125 A1.25,1.25 0 0 1 13.875,14.917 V8.25 A1.25,1.25 0 0 1 15.125,7 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.28,5.88 H18.72 A3.36,3.36 0 0 1 22.08,9.24 V17.64 A3.36,3.36 0 0 1 18.72,21 H5.28 A3.36,3.36 0 0 1 1.92,17.64 V9.24 A3.36,3.36 0 0 1 5.28,5.88 Z M16.2,10.08 H19.56 A3.36,3.36 0 0 1 22.92,13.44 V13.44 A3.36,3.36 0 0 1 19.56,16.8 H16.2 A3.36,3.36 0 0 1 12.84,13.44 V13.44 A3.36,3.36 0 0 1 16.2,10.08 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14.73,13.44 A1.47,1.47 0 1 1 17.67,13.44 A1.47,1.47 0 1 1 14.73,13.44 Z" />
 </vector>
