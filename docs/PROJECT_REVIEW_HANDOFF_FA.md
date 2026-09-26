@@ -25,9 +25,15 @@
   - JDK 17 و Python 3.12 در tool cache runner.
   - SDK در `~/Android/Sdk` و در اجراهای بعدی دوباره استفاده می‌شود.
   - `unzip` لازم نیست؛ استخراج با Python انجام می‌شود.
-- **مسدود:** دانلود از `dl.google.com` روی این سرور HTTP 404 می‌دهد، در حالی که همان آدرس از بیرون 200 است. Google این دامنه‌ها را برای بعضی کشورها می‌بندد. Gradle هم به `maven.google.com` نیاز دارد.
-  - **راه‌حل:** در GitHub بروید به Settings → Secrets and variables → Actions → Variables و متغیر `CI_HTTPS_PROXY` را بسازید (مثلاً `http://127.0.0.1:10808`). پراکسی باید از خود سرور در دسترس باشد.
-  - Workflow این پراکسی را به Python، sdkmanager و Gradle (از طریق `JAVA_TOOL_OPTIONS`) می‌دهد.
+- **پراکسی:** Google دامنه‌های `dl.google.com` و `maven.google.com` را برای بعضی کشورها می‌بندد و روی این سرور HTTP 404 برمی‌گرداند.
+  - مالک پراکسی `127.0.0.1:40000` را روی خود runner معرفی کرد. این آدرس پیش‌فرض ورودی `proxy` در Workflow است.
+  - اولویت: ورودی `proxy`، بعد متغیر مخزن `CI_HTTPS_PROXY`. اگر ورودی خالی بماند، اتصال مستقیم است.
+  - `scripts/ci-net.py probe` نوع پراکسی را تشخیص می‌دهد (HTTP CONNECT یا SOCKS5؛ پورت 40000 معمولاً پراکسی محلی Cloudflare WARP است).
+  - پراکسی به این‌ها داده می‌شود:
+    - sdkmanager با `--proxy=http|socks`
+    - همه JVMها (Gradle) از طریق `JAVA_TOOL_OPTIONS`
+    - دانلود cmdline-tools با `scripts/ci-net.py fetch` (فقط کتابخانه استاندارد Python، با بررسی SHA-256)
+  - هر دو حالت در محیط Claude تست شد.
 - **تست امولاتور** به `/dev/kvm` با دسترسی خواندن و نوشتن برای کاربر runner نیاز دارد. اگر نباشد، با warning رد می‌شود و build شکست نمی‌خورد. برای فعال کردن: `sudo usermod -aG kvm github-runner` و بعد سرویس runner را restart کنید.
 - اجراهای ناموفق تا الان:
   - run 1: JDK پیدا نشد.
@@ -142,7 +148,7 @@
 
 ## ۳. کارهای باقی‌مانده
 **نیاز به مالک:**
-- [ ] ساخت متغیر `CI_HTTPS_PROXY` برای runner `server` (پایین بخش ۰)، بعد اجرای دوباره `Android Self-hosted Build` با `build_mode=release`
+- [ ] اگر اجرای self-hosted با پراکسی `127.0.0.1:40000` هم شکست خورد، لاگ مرحله «Configure outbound proxy» بررسی شود
 - [ ] تست روی گوشی واقعی:
   - قفل و بیومتریک (صفحه‌های جدید Compose)
   - مهاجرت خودکار دیتابیس به نسخه رمزشده روی گوشی‌ای که نسخه قبلی نصب است (**قبلش از داخل برنامه پشتیبان رمزدار بگیرید**)
