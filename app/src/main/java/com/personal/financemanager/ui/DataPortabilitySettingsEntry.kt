@@ -129,19 +129,17 @@ internal fun DataPortabilitySettingsEntry() {
         }
     }
 
-    Card(
+    FinanceCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .padding(horizontal = com.personal.financemanager.ui.theme.FinanceSpacing.pageHorizontal)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("پشتیبان و خروجی", style = MaterialTheme.typography.titleMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("پشتیبان و خروجی", style = MaterialTheme.typography.titleSmall)
             Text(
-                "پشتیبان رمزگذاری‌شده برای انتقال داده‌ها و CSV برای استفاده در اکسل. متن خام پیامک و کلید سرور وارد Backup نمی‌شوند.",
-                style = MaterialTheme.typography.bodyMedium
+                "پشتیبان رمزگذاری‌شده برای انتقال داده‌ها و CSV برای استفاده در اکسل. متن خام پیامک و کلید سرور وارد پشتیبان نمی‌شوند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

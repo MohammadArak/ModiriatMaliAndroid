@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -475,11 +476,23 @@ private fun TransactionDetailCard(
             transaction.amount,
             transaction.amountUnit
         )
+        val income = transaction.type == "INCOME"
+        val transfer = transaction.type == "TRANSFER" || transaction.contextKind == "TRANSFER"
+        val semantic = FinanceThemeTokens.colors
         Text(
-            if (amountsVisible) displayAmount else MoneyFormatter.maskedToman(),
+            when {
+                !amountsVisible -> MoneyFormatter.maskedToman()
+                income -> MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, displayAmount)
+                transfer -> displayAmount
+                else -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, displayAmount)
+            },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.primary,
+            color = when {
+                income -> semantic.income
+                transfer -> semantic.transfer
+                else -> semantic.expense
+            },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics {

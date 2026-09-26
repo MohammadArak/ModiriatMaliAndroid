@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,8 +111,7 @@ internal fun FinanceHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black
+                style = MaterialTheme.typography.headlineSmall
             )
             if (subtitle.isNotBlank()) {
                 Text(
@@ -125,14 +125,14 @@ internal fun FinanceHeader(
         }
         Spacer(Modifier.width(FinanceSpacing.sm))
         if (actionIcon != null && onAction != null) {
-            FilledTonalIconButton(
+            IconButton(
                 modifier = Modifier.size(FinanceSizes.iconButton),
                 onClick = onAction
             ) {
                 Icon(
                     imageVector = actionIcon,
                     contentDescription = actionContentDescription,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {

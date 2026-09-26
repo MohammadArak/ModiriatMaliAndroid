@@ -191,8 +191,6 @@ internal fun FinanceSettingsScreen(
     }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
-        item { PrivacySecuritySettingsEntry() }
-        item { DataPortabilitySettingsEntry() }
         item { FinanceHeader("تنظیمات", "همگام‌سازی، دسترسی‌ها و تنظیمات هوشمند") }
         item {
             SettingsOverviewCard(
@@ -203,6 +201,14 @@ internal fun FinanceSettingsScreen(
                 pendingSync = pendingSync
             )
             Spacer(Modifier.height(14.dp))
+        }
+        item {
+            PrivacySecuritySettingsEntry()
+            Spacer(Modifier.height(9.dp))
+        }
+        item {
+            DataPortabilitySettingsEntry()
+            Spacer(Modifier.height(9.dp))
         }
 
         item {

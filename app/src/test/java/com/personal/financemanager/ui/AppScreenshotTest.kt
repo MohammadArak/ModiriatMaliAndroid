@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.personal.financemanager.data.BudgetEntity
 import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.data.FinancialGoalEntity
+import com.personal.financemanager.data.GoalMovementEntity
 import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
@@ -66,6 +68,39 @@ class AppScreenshotTest {
             compose.waitForIdle()
         }
         save("light-0-home-full")
+    }
+
+    /** Review sheet and the goals tab: screens reached by a tap, not by the bottom bar. */
+    @Test
+    fun reviewSheetAndGoals() {
+        compose.setContent {
+            FinanceManagerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    FinanceManagerAppUi()
+                }
+            }
+        }
+        settle(20)
+        clickLast("دارایی")
+        settle(8)
+        clickLast("هدف‌ها", substring = true)
+        settle(8)
+        save("light-6-goals")
+        clickLast("تراکنش‌ها")
+        settle(8)
+        clickLast("رستوران برگ")
+        settle(12)
+        save("light-7-review-sheet")
+    }
+
+    private fun settle(times: Int) = repeat(times) {
+        Thread.sleep(250)
+        compose.waitForIdle()
+    }
+
+    private fun clickLast(text: String, substring: Boolean = false) {
+        val nodes = compose.onAllNodesWithText(text, substring = substring)
+        nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
     }
 
     @Test
@@ -159,5 +194,10 @@ class AppScreenshotTest {
         db.wealthItemDao().upsert(WealthItemEntity("w1", "ASSET", "سپرده بلندمدت", "سپرده", 150_000_000, null, true, t, t, null))
         db.wealthItemDao().upsert(WealthItemEntity("w2", "ASSET", "طلا", "طلا", 280_000_000, null, true, t, t, null))
         db.wealthItemDao().upsert(WealthItemEntity("w3", "LIABILITY", "وام مسکن", "وام", 70_000_000, null, true, t, t, null))
+        val day = 24L * hour
+        db.financialGoalDao().upsert(FinancialGoalEntity("g1", "صندوق اضطراری", "پس‌انداز", 200_000_000, t + 150 * day, "HIGH", "ACTIVE", t - 200 * day, t, null))
+        db.financialGoalDao().upsert(FinancialGoalEntity("g2", "خرید لپ‌تاپ", "خرید", 60_000_000, t + 60 * day, "MEDIUM", "ACTIVE", t - 90 * day, t, null))
+        db.goalMovementDao().upsert(GoalMovementEntity("m1", "g1", 120_000_000, null, t - 30 * day, t - 30 * day, t - 30 * day, null))
+        db.goalMovementDao().upsert(GoalMovementEntity("m2", "g2", 21_000_000, null, t - 10 * day, t - 10 * day, t - 10 * day, null))
     }
 }
