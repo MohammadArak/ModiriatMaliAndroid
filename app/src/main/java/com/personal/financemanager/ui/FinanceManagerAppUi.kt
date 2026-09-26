@@ -1,5 +1,7 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.personal.financemanager.security.PrivacyPreferences
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import com.personal.financemanager.R
@@ -80,7 +82,12 @@ private fun FinanceManagerContent(
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
     var importSmsRequested by rememberSaveable { mutableStateOf(false) }
-    var amountsVisible by rememberSaveable { mutableStateOf(true) }
+    // "Hide amounts" in privacy settings decides how the app opens; the eye button then
+    // reveals or hides amounts for the current session only.
+    val context = LocalContext.current
+    var amountsVisible by rememberSaveable {
+        mutableStateOf(!PrivacyPreferences.get(context).hideAmounts)
+    }
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
