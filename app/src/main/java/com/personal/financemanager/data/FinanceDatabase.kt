@@ -243,14 +243,16 @@ abstract class FinanceDatabase : RoomDatabase() {
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
         )
 
+        const val DATABASE_NAME = "finance_manager.db"
+
         fun get(context: Context): FinanceDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: Room.databaseBuilder(
-                context.applicationContext,
-                FinanceDatabase::class.java,
-                "finance_manager.db"
-            ).addMigrations(*ALL_MIGRATIONS)
-                .build()
-                .also { INSTANCE = it }
+            INSTANCE ?: run {
+                val app = context.applicationContext
+                val builder = Room.databaseBuilder(app, FinanceDatabase::class.java, DATABASE_NAME)
+                    .addMigrations(*ALL_MIGRATIONS)
+                DatabaseEncryption.openHelperFactory(app, DATABASE_NAME)?.let(builder::openHelperFactory)
+                builder.build()
+            }.also { INSTANCE = it }
         }
     }
 }

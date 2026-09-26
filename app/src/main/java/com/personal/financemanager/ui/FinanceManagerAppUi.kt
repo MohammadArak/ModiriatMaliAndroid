@@ -1,17 +1,19 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.personal.financemanager.security.PrivacyPreferences
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.res.painterResource
+import com.personal.financemanager.R
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -22,7 +24,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,12 +40,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.financemanager.data.TransactionEntity
 import kotlinx.coroutines.launch
 
-private enum class AppTab(val title: String) {
-    HOME("خانه"),
-    TRANSACTIONS("تراکنش‌ها"),
-    ANALYTICS("گزارش‌ها"),
-    WEALTH("دارایی"),
-    SETTINGS("تنظیمات")
+private enum class AppTab(
+    val title: String,
+    @DrawableRes val selectedIcon: Int,
+    @DrawableRes val unselectedIcon: Int
+) {
+    HOME("خانه", R.drawable.nav_home_filled, R.drawable.nav_home_outline),
+    TRANSACTIONS("تراکنش‌ها", R.drawable.nav_transactions_filled, R.drawable.nav_transactions_outline),
+    ANALYTICS("گزارش‌ها", R.drawable.nav_reports_filled, R.drawable.nav_reports_outline),
+    WEALTH("دارایی", R.drawable.nav_wealth_filled, R.drawable.nav_wealth_outline),
+    SETTINGS("تنظیمات", R.drawable.nav_settings_filled, R.drawable.nav_settings_outline)
 }
 
 @Composable
@@ -78,7 +82,12 @@ private fun FinanceManagerContent(
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
     var importSmsRequested by rememberSaveable { mutableStateOf(false) }
-    var amountsVisible by rememberSaveable { mutableStateOf(true) }
+    // "Hide amounts" in privacy settings decides how the app opens; the eye button then
+    // reveals or hides amounts for the current session only.
+    val context = LocalContext.current
+    var amountsVisible by rememberSaveable {
+        mutableStateOf(!PrivacyPreferences.get(context).hideAmounts)
+    }
     var selected by remember { mutableStateOf<TransactionEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -369,60 +378,52 @@ private fun FinanceBottomBar(
     pendingCount: Int,
     onSelect: (AppTab) -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp
     ) {
-        NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp
-        ) {
-            AppTab.entries.forEach { item ->
-                NavigationBarItem(
-                    selected = current == item,
-                    onClick = { onSelect(item) },
-                    icon = {
-                        Box {
-                            val icon = when (item) {
-                                AppTab.HOME -> Icons.Rounded.Home
-                                AppTab.WEALTH -> Icons.Rounded.AccountBalanceWallet
-                                AppTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
-                                AppTab.ANALYTICS -> Icons.Rounded.BarChart
-                                AppTab.SETTINGS -> Icons.Rounded.Settings
-                            }
-                            Icon(icon, contentDescription = item.title)
-                            if (item == AppTab.TRANSACTIONS && pendingCount > 0) {
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .size(17.dp),
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.error
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            MoneyFormatter.toPersianDigits(
-                                                pendingCount.coerceAtMost(9).toString()
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onError
-                                        )
+        AppTab.entries.forEach { item ->
+            val selected = current == item
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelect(item) },
+                icon = {
+                    // Material Symbols: filled when selected, outlined otherwise.
+                    val icon = painterResource(if (selected) item.selectedIcon else item.unselectedIcon)
+                    if (item == AppTab.TRANSACTIONS && pendingCount > 0) {
+                        val badgeText = MoneyFormatter.toPersianDigits(
+                            if (pendingCount > 99) "99+" else pendingCount.toString()
+                        )
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "$badgeText تراکنش منتظر بررسی"
                                     }
-                                }
+                                ) { Text(badgeText) }
                             }
+                        ) {
+                            Icon(icon, contentDescription = null)
                         }
-                    },
-                    label = { Text(item.title, style = MaterialTheme.typography.labelSmall) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        Icon(icon, contentDescription = null)
+                    }
+                },
+                label = {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     )
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
+            )
         }
     }
 }

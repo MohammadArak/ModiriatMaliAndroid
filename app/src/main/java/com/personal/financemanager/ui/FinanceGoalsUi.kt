@@ -151,7 +151,7 @@ internal fun GoalPortfolioSummary(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(FinanceSizes.progressHeight),
-            color = MaterialTheme.colorScheme.primary,
+            color = FinanceThemeTokens.colors.gold,
             trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)
         )
         Spacer(Modifier.height(FinanceSpacing.xs))
@@ -257,9 +257,9 @@ internal fun GoalCard(
                 FinanceTone.ERROR -> MaterialTheme.colorScheme.error
                 FinanceTone.WARNING -> FinanceThemeTokens.colors.onWarningContainer
                 FinanceTone.SUCCESS -> FinanceThemeTokens.colors.income
-                else -> MaterialTheme.colorScheme.primary
+                else -> FinanceThemeTokens.colors.gold
             },
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
         Spacer(Modifier.height(FinanceSpacing.xs))
         Row(verticalAlignment = Alignment.Top) {
@@ -861,6 +861,7 @@ internal fun GoalDetailsSheet(
                         LinearProgressIndicator(
                             progress = { progress.progress.coerceIn(0.0, 1.0).toFloat() },
                             modifier = Modifier.fillMaxWidth().height(FinanceSizes.progressHeight),
+                            color = FinanceThemeTokens.colors.gold,
                             trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f)
                         )
                         Spacer(Modifier.height(FinanceSpacing.xs))
@@ -1189,7 +1190,7 @@ private fun GoalMovementRow(
                 Text(
                     text = buildString {
                         if (amountsVisible) {
-                            append(if (deposit) "+ " else "− ")
+                            append(if (deposit) "\u200F+" else "\u200F−")
                             append(MoneyFormatter.fullToman(kotlin.math.abs(movement.amountToman)))
                         } else {
                             append(MoneyFormatter.maskedToman())
@@ -1273,8 +1274,8 @@ internal fun FinanceGoalMiniCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(FinanceSizes.progressHeight),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            color = FinanceThemeTokens.colors.gold,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
         Spacer(Modifier.height(FinanceSpacing.xs))
         Row(verticalAlignment = Alignment.CenterVertically) {

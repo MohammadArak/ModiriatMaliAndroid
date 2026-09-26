@@ -6,7 +6,7 @@ import os
 import secrets
 import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -24,7 +24,13 @@ BACKUP_RETENTION = max(1, int(os.getenv("FINANCE_BACKUP_RETENTION", "10")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Modiriat Mali Sync API", version="1.3.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Modiriat Mali Sync API", version="1.4.0", lifespan=lifespan)
 
 install_security_hardening(app)
 
@@ -140,11 +146,6 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_goal_movements_updated ON goal_movements(updated_at, id)")
 
 
-@app.on_event("startup")
-def startup() -> None:
-    init_db()
-
-
 def require_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
     if not API_KEY:
         raise HTTPException(503, "FINANCE_API_KEY is not configured on the server")
@@ -255,15 +256,15 @@ class GoalMovementIn(BaseModel):
 
 
 class PushBody(BaseModel):
-    transactions: list[TransactionIn] = Field(max_length=1000)
+    transactions: list[TransactionIn] = Field(max_length=500)
 
 
 class ProfilePushBody(BaseModel):
-    learning_rules: list[LearningRuleIn] = Field(default_factory=list, max_length=5000)
-    budgets: list[BudgetIn] = Field(default_factory=list, max_length=5000)
-    wealth_items: list[WealthItemIn] = Field(default_factory=list, max_length=5000)
-    financial_goals: list[FinancialGoalIn] = Field(default_factory=list, max_length=5000)
-    goal_movements: list[GoalMovementIn] = Field(default_factory=list, max_length=20_000)
+    learning_rules: list[LearningRuleIn] = Field(default_factory=list, max_length=500)
+    budgets: list[BudgetIn] = Field(default_factory=list, max_length=500)
+    wealth_items: list[WealthItemIn] = Field(default_factory=list, max_length=500)
+    financial_goals: list[FinancialGoalIn] = Field(default_factory=list, max_length=500)
+    goal_movements: list[GoalMovementIn] = Field(default_factory=list, max_length=500)
 
 
 TRANSACTION_COLUMNS = [
@@ -334,7 +335,7 @@ def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tup
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "version": "1.3.0", "time": int(time.time() * 1000)}
+    return {"ok": True, "service": "modiriat-mali", "version": "1.4.0", "time": int(time.time() * 1000)}
 
 
 @app.get("/api/v1/auth/check", dependencies=[Depends(require_key)])

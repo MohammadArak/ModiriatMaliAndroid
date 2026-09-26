@@ -389,8 +389,8 @@ private fun CategoryPerformanceCard(
     val changeText = when {
         !amountsVisible -> "مخفی"
         change == null && category.amountToman > 0L -> "جدید"
-        change != null && change > 0.0 -> "+${MoneyFormatter.percent(change)}"
-        change != null && change < 0.0 -> "−${MoneyFormatter.percent(abs(change))}"
+        change != null && change > 0.0 -> MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, MoneyFormatter.percent(change))
+        change != null && change < 0.0 -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, MoneyFormatter.percent(abs(change)))
         else -> "بدون تغییر"
     }
 

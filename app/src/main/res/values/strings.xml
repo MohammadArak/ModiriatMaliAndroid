@@ -3,4 +3,7 @@
     <string name="app_name">مدیریت مالی</string>
     <string name="privacy_continue">ادامه به برنامه</string>
     <string name="close">بستن</string>
+    <string name="widget_description">خرج مجاز امروز و تراکنش‌های منتظر تأیید</string>
+    <string name="widget_label_default">امروز می‌توانید خرج کنید</string>
+    <string name="widget_amount_placeholder">—</string>
 </resources>

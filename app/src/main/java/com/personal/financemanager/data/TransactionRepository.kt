@@ -351,6 +351,20 @@ class TransactionRepository(context: Context) {
         scheduleSyncIfNeeded(syncStatus)
     }
 
+    /**
+     * Confirms the parser's suggested category without opening the app (notification
+     * action). Returns false when there is nothing to confirm, e.g. the row was already
+     * reviewed in the app or has no suggestion.
+     */
+    suspend fun confirmSuggestion(transactionId: String): Boolean {
+        val transaction = dao.findById(transactionId) ?: return false
+        val category = transaction.suggestedCategory ?: return false
+        if (transaction.status != "PENDING" || transaction.deletedAt != null) return false
+        updateTransaction(transaction, transaction.type, category, transaction.suggestedReason)
+        learnFromConfirmedEdit(transaction, transaction.type, category, transaction.suggestedReason)
+        return true
+    }
+
     suspend fun learnFromConfirmedEdit(
         transaction: TransactionEntity,
         type: String,

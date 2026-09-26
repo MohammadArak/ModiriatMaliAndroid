@@ -39,8 +39,8 @@ android {
         applicationId = "com.personal.financemanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.9.0"
+        versionCode = 21
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -97,6 +97,13 @@ android {
         schemaDirectory("$projectDir/schemas")
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric screenshot tests render real resources (fonts, drawables).
+            isIncludeAndroidResources = true
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -124,6 +131,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    // 4.18+ requires compileSdk 37; bump together with the SDK.
+    implementation("net.zetetic:sqlcipher-android:4.17.0@aar")
+    implementation("androidx.sqlite:sqlite:2.6.2")
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
@@ -131,7 +141,28 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime:2.11.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.75.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.75.0")
+    testImplementation("androidx.test:core:1.7.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+}
+
+// Screenshot tests are opt-in: ./gradlew :app:testDebugUnitTest -Pscreenshots=true
+// PNGs are written to app/build/screenshots/.
+tasks.withType<Test>().configureEach {
+    systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
+    systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    if (project.findProperty("screenshots") == "true") {
+        systemProperty("roborazzi.test.record", "true")
+    } else {
+        // Keep regular CI runs fast: Robolectric would otherwise download its Android jar.
+        filter.excludeTestsMatching("*AppScreenshotTest")
+        filter.excludeTestsMatching("*SecurityScreensScreenshotTest")
+    }
 }

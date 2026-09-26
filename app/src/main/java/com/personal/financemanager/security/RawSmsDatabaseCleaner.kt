@@ -2,9 +2,8 @@
 package com.personal.financemanager.security
 
 import android.content.Context
-import android.database.Cursor
-import android.database.sqlite.SQLiteDatabase
-import java.io.File
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.personal.financemanager.data.FinanceDatabase
 
 /**
  * Clears legacy raw SMS columns without changing the Room schema. Column discovery
@@ -21,31 +20,20 @@ object RawSmsDatabaseCleaner {
     }
 
     private fun clean(context: Context, retentionDays: Int): CleanupResult {
-        var rows = 0
-        var dbCount = 0
-        val errors = mutableListOf<String>()
-        context.databaseList()
-            .asSequence()
-            .filterNot { it.endsWith("-wal") || it.endsWith("-shm") || it.contains("workmanager", ignoreCase = true) }
-            .forEach { name ->
-                val file = context.getDatabasePath(name)
-                if (!file.exists() || file.length() == 0L) return@forEach
-                try {
-                    SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-                        dbCount += 1
-                        rows += cleanDatabase(db, retentionDays)
-                    }
-                } catch (error: Throwable) {
-                    errors += "$name: ${error.javaClass.simpleName}"
-                }
-            }
-        return CleanupResult(rows, dbCount, errors)
+        // Goes through Room's own connection: the file may be encrypted, so a plain
+        // framework SQLiteDatabase could no longer open it.
+        return try {
+            val db = FinanceDatabase.get(context).openHelper.writableDatabase
+            CleanupResult(cleanDatabase(db, retentionDays), 1, emptyList())
+        } catch (error: Throwable) {
+            CleanupResult(0, 0, listOf("${FinanceDatabase.DATABASE_NAME}: ${error.javaClass.simpleName}"))
+        }
     }
 
-    private fun cleanDatabase(db: SQLiteDatabase, retentionDays: Int): Int {
+    private fun cleanDatabase(db: SupportSQLiteDatabase, retentionDays: Int): Int {
         var changed = 0
         val tables = mutableListOf<String>()
-        db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", null).use { cursor ->
+        db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").use { cursor ->
             while (cursor.moveToNext()) tables += cursor.getString(0)
         }
         db.beginTransaction()
@@ -66,7 +54,7 @@ object RawSmsDatabaseCleaner {
                         else -> continue
                     }
                     db.execSQL("UPDATE ${q(table)} SET ${q(column.name)} = '' WHERE $where")
-                    db.rawQuery("SELECT changes()", null).use { c -> if (c.moveToFirst()) changed += c.getInt(0) }
+                    db.query("SELECT changes()").use { c -> if (c.moveToFirst()) changed += c.getInt(0) }
                 }
             }
             db.setTransactionSuccessful()
@@ -78,9 +66,9 @@ object RawSmsDatabaseCleaner {
 
     private data class ColumnInfo(val name: String, val type: String)
 
-    private fun columns(db: SQLiteDatabase, table: String): List<ColumnInfo> {
+    private fun columns(db: SupportSQLiteDatabase, table: String): List<ColumnInfo> {
         val result = mutableListOf<ColumnInfo>()
-        db.rawQuery("PRAGMA table_info(${q(table)})", null).use { cursor ->
+        db.query("PRAGMA table_info(${q(table)})").use { cursor ->
             val nameIndex = cursor.getColumnIndex("name")
             val typeIndex = cursor.getColumnIndex("type")
             while (cursor.moveToNext()) {
@@ -104,5 +92,7 @@ object RawSmsDatabaseCleaner {
     private fun isNumericType(type: String): Boolean {
         val value = type.uppercase()
         return value.contains("INT") || value.contains("REAL") || value.contains("NUM")
-    }    private fun q(identifier: String): String = "\"" + identifier.replace("\"", "\"\"") + "\""
+    }
+
+    private fun q(identifier: String): String = "\"" + identifier.replace("\"", "\"\"") + "\""
 }

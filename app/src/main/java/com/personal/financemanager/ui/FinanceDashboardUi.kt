@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -109,8 +111,7 @@ internal fun FinanceHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black
+                style = MaterialTheme.typography.headlineSmall
             )
             if (subtitle.isNotBlank()) {
                 Text(
@@ -124,14 +125,14 @@ internal fun FinanceHeader(
         }
         Spacer(Modifier.width(FinanceSpacing.sm))
         if (actionIcon != null && onAction != null) {
-            FilledTonalIconButton(
+            IconButton(
                 modifier = Modifier.size(FinanceSizes.iconButton),
                 onClick = onAction
             ) {
                 Icon(
                     imageVector = actionIcon,
                     contentDescription = actionContentDescription,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
@@ -324,12 +325,13 @@ internal fun FinanceCategoryChart(categories: List<CategorySlice>) {
         categories.take(5) + CategorySlice("سایر", categories.drop(5).sumOf { it.amountToman })
     } else categories
 
+    // Ranked slices use one navy ramp (largest = darkest); "other" stays neutral.
     val colors = listOf(
         MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.tertiary,
-        Color(0xFF7A5BE7),
-        Color(0xFFEF6470),
+        Color(0xFF515B90),
+        Color(0xFF6974AB),
+        Color(0xFF838EC6),
+        Color(0xFFB9C3FF),
         MaterialTheme.colorScheme.outlineVariant
     )
 
@@ -461,9 +463,9 @@ internal fun FinanceTransactionRow(
     }
 
     val visibleAmount = when {
-        income -> "+ " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        income -> MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, MoneyFormatter.display(tx.amount, tx.amountUnit))
         transfer -> MoneyFormatter.display(tx.amount, tx.amountUnit)
-        else -> "− " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        else -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, MoneyFormatter.display(tx.amount, tx.amountUnit))
     }
     val amountText = if (amountsVisible) visibleAmount else MoneyFormatter.maskedToman()
     val amountDescription = if (amountsVisible) {
@@ -525,7 +527,12 @@ internal fun FinanceTransactionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (tx.status == "PENDING") {
-                    Text("نیازمند بررسی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "منتظر تأیید",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FinanceThemeTokens.colors.onWarningContainer
+                    )
                 }
             }
             Column(
@@ -550,18 +557,24 @@ internal fun FinanceTransactionRow(
 }
 
 @Composable
-internal fun categoryTint(category: String): Color = when {
-    category.contains("خوراک") -> MaterialTheme.colorScheme.tertiary
-    category.contains("خرید") -> Color(0xFFEF6470)
-    category.contains("حمل") -> MaterialTheme.colorScheme.secondary
-    category.contains("خانه") -> Color(0xFF7A5BE7)
-    category.contains("قبوض") -> Color(0xFF38A6C4)
-    category.contains("درمان") -> Color(0xFFE35E79)
-    category.contains("آموزش") -> Color(0xFF6279D8)
-    category.contains("سرمایه") -> MaterialTheme.colorScheme.primary
-    category.contains("کسب") -> Color(0xFF8A6B43)
-    category.contains("تفریح") -> Color(0xFF9A62D1)
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+internal fun categoryTint(category: String): Color {
+    // Category hues are harmonized toward the navy seed (Material Color Utilities) so
+    // they read as one family; the dark theme uses the lighter tone of the same hue.
+    val dark = isSystemInDarkTheme()
+    fun tone(light: Long, darkTone: Long) = Color(if (dark) darkTone else light)
+    return when {
+        category.contains("خوراک") -> tone(0xFFAF2F20, 0xFFFFB4A7)
+        category.contains("خرید") -> tone(0xFFB60075, 0xFFFFAFD1)
+        category.contains("حمل") -> tone(0xFF285FA2, 0xFFA7C8FF)
+        category.contains("خانه") -> tone(0xFF7344B7, 0xFFD7BAFF)
+        category.contains("قبوض") -> tone(0xFF006A66, 0xFF61D9D2)
+        category.contains("درمان") -> tone(0xFFB12746, 0xFFFFB2B9)
+        category.contains("آموزش") -> tone(0xFF394377, 0xFFB9C3FF)
+        category.contains("سرمایه") -> tone(0xFF006C4F, 0xFF55DDAD)
+        category.contains("کسب") -> tone(0xFF7F5600, 0xFFFCBB49)
+        category.contains("تفریح") -> tone(0xFF755B00, 0xFFECC246)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 }
 
 internal fun categoryIcon(category: String, income: Boolean, transfer: Boolean): ImageVector = when {

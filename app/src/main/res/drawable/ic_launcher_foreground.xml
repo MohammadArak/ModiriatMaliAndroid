@@ -4,25 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- All artwork stays inside the adaptive-icon safe zone. -->
+    <!-- Gold wallet: body, white card flap, navy strap with gold clasp. Inside the 66dp safe zone. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M29,47 H70 C77,47 81,51 81,58 V73 C81,80 77,84 70,84 H29 C22,84 18,80 18,73 V59 C18,52 22,47 29,47 Z" />
+        android:pathData="M34,38 L66,29 Q70,28 71,32 L72,38 Z" />
     <path
-        android:fillColor="#FFDDF7F0"
-        android:pathData="M62,59 H82 C86,59 89,62 89,66 V72 C89,76 86,79 82,79 H62 C57,79 54,75 54,69 C54,63 57,59 62,59 Z" />
+        android:fillColor="#FFE9B93A"
+        android:pathData="M38,38 H70 A8,8 0 0 1 78,46 V66 A8,8 0 0 1 70,74 H38 A8,8 0 0 1 30,66 V46 A8,8 0 0 1 38,38 Z" />
     <path
-        android:fillColor="#FF079B78"
-        android:pathData="M66,65 A4,4 0,1 0,66,73 A4,4 0,1 0,66,65" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M31,35 H37 V46 H31 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M43,29 H49 V46 H43 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M55,23 H61 V46 H55 Z" />
+        android:fillColor="#FF2D386A"
+        android:pathData="M64,48 H72 A8,8 0 0 1 80,56 V56 A8,8 0 0 1 72,64 H64 A8,8 0 0 1 56,56 V56 A8,8 0 0 1 64,48 Z" />
     <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M28,46 L40,40 L51,44 L75,28" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M69,27 L81,24 L79,36 Z" />
+        android:fillColor="#FFE9B93A"
+        android:pathData="M60.5,56 A3.5,3.5 0 1 1 67.5,56 A3.5,3.5 0 1 1 60.5,56 Z" />
 </vector>

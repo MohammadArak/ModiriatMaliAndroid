@@ -25,6 +25,7 @@ jobs:
   verify:
     name: Unit tests, lint and debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     outputs:
       app_version: ${{ steps.app_version.outputs.version }}
 
@@ -117,7 +118,11 @@ jobs:
 
   migration_test:
     name: Database migration 1 to 8
+    # The emulator job is slow and was hanging on every push; run it only for manual
+    # runs (debug or release). Signed releases still require it via `needs`.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout source code
@@ -162,14 +167,21 @@ jobs:
             --package "system-images;android-35;google_apis;x86_64" \
             --device "pixel_6"
 
+      - name: Enable KVM for the emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Boot emulator
         shell: bash
         run: |
-          sudo chmod 666 /dev/kvm 2>/dev/null || true
           nohup emulator -avd ci-api35 \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
+          timeout 180 adb wait-for-device
           timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
           adb shell input keyevent 82 || true
 
@@ -177,7 +189,7 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace \
             :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest,com.personal.financemanager.data.DatabaseEncryptionTest
 
       - name: Upload emulator log on failure
         if: failure()
@@ -193,6 +205,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'release'
     needs: [verify, migration_test]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
 

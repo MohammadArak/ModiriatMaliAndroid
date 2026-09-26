@@ -32,3 +32,17 @@ def test_oversized_text_is_rejected():
     client = make_client()
     response = client.post("/echo", json={"title": "x" * 241})
     assert response.status_code == 422
+
+
+def test_guessed_api_keys_share_one_rate_limit_bucket(monkeypatch):
+    # Rotating random keys must not reset the limit (brute-force protection).
+    from server import security_hardening as hardening
+    monkeypatch.setenv("FINANCE_API_KEY", "the-real-key")
+    monkeypatch.setattr(hardening, "RATE_LIMIT_PER_MINUTE", 10)
+    client = make_client()
+    statuses = [
+        client.post("/echo", json={"n": i}, headers={"x-api-key": f"guess-{i}"}).status_code
+        for i in range(12)
+    ]
+    assert statuses[:10] == [200] * 10
+    assert statuses[10:] == [429, 429]

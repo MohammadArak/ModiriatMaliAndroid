@@ -70,4 +70,45 @@ class FinanceHomeLogicTest {
         assertEquals(HomeSyncKind.SYNCED, classifyHomeSync(true, null, 0, 100L))
         assertEquals(HomeSyncKind.READY, classifyHomeSync(true, null, 0, 0L))
     }
+
+    @Test
+    fun `spending pace spreads net minus upcoming bills over remaining days`() {
+        val pace = homeSpendingPace(netToman = 12_480_000L, upcomingThisMonthToman = 1_900_000L, daysLeft = 25)!!
+
+        assertEquals(423_000L, pace.dailyToman)
+        assertEquals(1_900_000L, pace.reservedToman)
+        assertEquals(false, pace.overspent)
+    }
+
+    @Test
+    fun `spending pace reports overspending instead of a negative daily amount`() {
+        val pace = homeSpendingPace(netToman = 1_000_000L, upcomingThisMonthToman = 1_500_000L, daysLeft = 10)!!
+
+        assertEquals(0L, pace.dailyToman)
+        assertEquals(true, pace.overspent)
+    }
+
+    @Test
+    fun `spending pace is undefined when no days are left`() {
+        assertNull(homeSpendingPace(netToman = 5_000_000L, upcomingThisMonthToman = 0L, daysLeft = 0))
+    }
+
+    @Test
+    fun `days left counts today through the last day of the Persian month`() {
+        // 2026-09-27 is 5 Mehr 1405; Mehr has 30 days, so 26 days remain including today.
+        assertEquals(26, homeDaysLeftInMonth(java.time.LocalDate.of(2026, 9, 27)))
+    }
+
+    @Test
+    fun `upcoming payments keep only the near horizon, soonest first`() {
+        fun prediction(name: String, days: Long) = RecurringExpensePrediction(
+            identity = name, category = null, averageAmountToman = 100_000L, occurrenceCount = 3,
+            cadenceDays = 30, nextExpectedAt = 0L, daysUntilNext = days, confidence = 0.9
+        )
+        val result = homeUpcomingPayments(
+            listOf(prediction("far", 20), prediction("late", 9), prediction("soon", 2), prediction("past", -1))
+        )
+
+        assertEquals(listOf("soon", "late"), result.map { it.identity })
+    }
 }
