@@ -9,7 +9,7 @@ fail() {
 [[ "$(uname -s)" == "Linux" ]] || fail "Linux is required."
 [[ "$(uname -m)" == "x86_64" ]] || fail "x86_64 is required."
 
-for command_name in bash git python3 zip unzip; do
+for command_name in bash git python3; do
     command -v "${command_name}" >/dev/null 2>&1 || fail "Missing command: ${command_name}"
 done
 
@@ -54,7 +54,7 @@ if [[ "${RUN_MIGRATION_TEST:-false}" == "true" ]]; then
     [[ -e /dev/kvm ]] || fail "/dev/kvm is required for the migration emulator test."
     [[ -r /dev/kvm && -w /dev/kvm ]] || fail "The runner user needs read/write access to /dev/kvm."
     [[ -x "${android_sdk_root}/emulator/emulator" ]] || fail "Android Emulator is missing."
-    [[ -x "${android_sdk_root}/cmdline-tools/latest/bin/avdmanager" ]] || fail "avdmanager is missing."
+    [[ -x "${android_sdk_root}/cmdline-tools/latest/bin/avdmanager" ]] || command -v avdmanager >/dev/null 2>&1 || fail "avdmanager is missing."
     [[ -d "${android_sdk_root}/system-images/android-35/google_apis/x86_64" ]] || fail "The API 35 Google APIs x86_64 image is missing."
 fi
 
