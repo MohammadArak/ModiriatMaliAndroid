@@ -96,17 +96,15 @@ app\build\outputs\bundle\release\app-release.aab
 
 ## GitHub Actions
 
-Workflow:
-
-```text
-.github/workflows/android-apk.yml
-```
-
-Workflow مستقل Self-hosted:
+فقط یک Workflow وجود دارد. این Workflow **دستی** است (روی push اجرا نمی‌شود) و روی runner خودمیزبان `server` اجرا می‌شود:
 
 ```text
 .github/workflows/android-self-hosted.yml
+Actions → Android Build & Release (server) → Run workflow
 ```
+
+- `build_mode=debug`: تست، lint و APK دیباگ به‌صورت Artifact.
+- `build_mode=release` روی `main`: APK و AAB امضاشده، به‌همراه GitHub Release با تگ `v<versionName>`.
 
 راهنمای نصب ابزارها، ثبت Runner و اجرای Debug/Release:
 

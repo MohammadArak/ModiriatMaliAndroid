@@ -11,7 +11,7 @@
 | # | موضوع | وضعیت |
 |---|---|---|
 | 1 | ادغام در `main` | ✅ مالک خواست؛ با PR از `claude/eloquent-bardeen-s4mcli` ادغام شد (لینک PR در پیام نهایی جلسه). |
-| 2 | اجرا نشدن GitHub Actions روی runnerهای GitHub (PRهای Dependabot ۲۴ و ۲۵ در ~۲ ثانیه شکست می‌خورند) | ⏳ هنوز باز است. محتمل: billing یا دقیقه‌های Actions. مالک حالا از runner خودش (`server`) استفاده می‌کند. |
+| 2 | اجرا نشدن GitHub Actions روی runnerهای GitHub | ✅ دیگر مهم نیست: Workflow روی GitHub-hosted حذف شد و همه چیز دستی روی `server` اجرا می‌شود. (کارهای خود Dependabot سمت GitHub اجرا می‌شوند.) |
 | 3 | Secretهای امضای Release | ✅ مالک هر چهار Secret را تنظیم کرد: `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD`. |
 | 4 | نسخه 2.0.0 / versionCode 21 | ✅ پیش‌فرض ماند. |
 | 5 | استقرار سرور 1.4.0 | ⏳ با مالک. پشت reverse proxy باید `X-Forwarded-For` تنظیم شود. |
@@ -20,7 +20,10 @@
 | 8 | امکانات جدید | ✅ هر چهار مورد انجام شد: تقویم هزینه، هشدار ناهمخوانی مانده، ویجت، رمزنگاری SQLCipher. |
 | 9 | تست روی گوشی واقعی | ⏳ با مالک. فهرست موارد در بخش ۳. |
 
-**Runner `server`:** لینوکس x64 با برچسب‌های `self-hosted, linux, x64`، پس با Workflow `Android Self-hosted Build` سازگار است و Job را برمی‌دارد.
+**Workflow:** به خواست مالک، فقط یک Workflow دستی وجود دارد: `Android Build & Release (server)` در فایل `.github/workflows/android-self-hosted.yml`. روی push اجرا نمی‌شود.
+- Workflow قبلی `android-apk.yml` («Android CI & Release») حذف شد. روی runnerهای GitHub اجرا می‌شد و به‌خاطر مشکل billing روی هر push در ~۳ ثانیه شکست می‌خورد و کنار commitها ✗ قرمز می‌گذاشت.
+
+**Runner `server`:** لینوکس x64 با برچسب‌های `self-hosted, linux, x64`.
 - روی این سرور JDK، Python و Android SDK نصب نبود. Workflow حالا هر سه را خودش نصب می‌کند و sudo لازم ندارد:
   - JDK 17 و Python 3.12 در tool cache runner.
   - SDK در `~/Android/Sdk` و در اجراهای بعدی دوباره استفاده می‌شود.
@@ -157,14 +160,13 @@
 
 ## ۳. کارهای باقی‌مانده
 **نیاز به مالک:**
-- [ ] دانلود APK امضاشده از Artifact آخرین اجرای `Android Self-hosted Build` و نصب روی گوشی
+- [ ] دانلود APK امضاشده از Artifact آخرین اجرای `Android Build & Release (server)` و نصب روی گوشی
 - [ ] (اختیاری) فعال کردن KVM روی سرور برای تست‌های migration و رمزنگاری
 - [ ] تست روی گوشی واقعی:
   - قفل و بیومتریک (صفحه‌های جدید Compose)
   - مهاجرت خودکار دیتابیس به نسخه رمزشده روی گوشی‌ای که نسخه قبلی نصب است (**قبلش از داخل برنامه پشتیبان رمزدار بگیرید**)
   - ویجت (افزودن به صفحه اصلی، ماسک شدن با قفل)
   - دکمه‌های اعلان، دسترسی پیامک، TalkBack و فونت بزرگ
-- [ ] علت شکست Actions روی runnerهای GitHub (billing)
 - [ ] استقرار سرور 1.4.0
 
 **فنی (اختیاری):**
