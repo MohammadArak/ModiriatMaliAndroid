@@ -46,10 +46,38 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Installed into the runner user's home and reused by later runs. Python does the
+      # download and extraction so the runner needs neither curl nor unzip.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+        shell: bash
+        run: |
+          sdk_root="${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}"
+          tools="$sdk_root/cmdline-tools/latest"
+          if [[ ! -x "$tools/bin/sdkmanager" ]]; then
+            archive="$RUNNER_TEMP/commandlinetools.zip"
+            python3 - "$archive" <<'PY'
+          import hashlib, sys, urllib.request
+          url = "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+          expected = "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
+          data = urllib.request.urlopen(url, timeout=300).read()
+          actual = hashlib.sha256(data).hexdigest()
+          if actual != expected:
+              sys.exit(f"cmdline-tools checksum mismatch: {actual}")
+          open(sys.argv[1], "wb").write(data)
+          PY
+            rm -rf "$RUNNER_TEMP/cmdline-extract"
+            python3 -m zipfile -e "$archive" "$RUNNER_TEMP/cmdline-extract"
+            chmod +x "$RUNNER_TEMP/cmdline-extract/cmdline-tools/bin/"*
+            mkdir -p "$sdk_root/cmdline-tools"
+            rm -rf "$tools"
+            mv "$RUNNER_TEMP/cmdline-extract/cmdline-tools" "$tools"
+            rm -f "$archive"
+          fi
+          yes | "$tools/bin/sdkmanager" --sdk_root="$sdk_root" --licenses > /dev/null || true
+          "$tools/bin/sdkmanager" --sdk_root="$sdk_root" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "$tools/bin" >> "$GITHUB_PATH"
 
       - name: Install emulator packages
         if: inputs.run_migration_test

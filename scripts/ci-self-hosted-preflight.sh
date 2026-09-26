@@ -9,7 +9,7 @@ fail() {
 [[ "$(uname -s)" == "Linux" ]] || fail "Linux is required."
 [[ "$(uname -m)" == "x86_64" ]] || fail "x86_64 is required."
 
-for command_name in bash git python3 zip unzip; do
+for command_name in bash git python3; do
     command -v "${command_name}" >/dev/null 2>&1 || fail "Missing command: ${command_name}"
 done
 
