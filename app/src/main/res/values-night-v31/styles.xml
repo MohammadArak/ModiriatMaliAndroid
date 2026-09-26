@@ -3,10 +3,10 @@
     <style name="Theme.FinanceManager" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">#0D1513</item>
-        <item name="android:statusBarColor">#0D1513</item>
+        <item name="android:navigationBarColor">#131316</item>
+        <item name="android:statusBarColor">#131316</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowSplashScreenBackground">#079B78</item>
+        <item name="android:windowSplashScreenBackground">#162153</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenAnimationDuration">150</item>
     </style>

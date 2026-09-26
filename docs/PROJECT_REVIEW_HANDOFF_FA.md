@@ -117,9 +117,9 @@
 **تصمیم:** ادامه با Material 3. اپ همین حالا هم روی `androidx.compose.material3` است و نیازی به کتابخانه دیگر نیست. پچ قدیمی `ModiriatMaliAndroid_UIUX_Material3_v1.10.0.patch` دوباره اعمال **نمی‌شود**: با کد فعلی تداخل دارد (`git apply --check` در ۸ فایل شکست می‌خورد) و CI همان کامیت (`54701cf`) هم قرمز بوده است. ری‌دیزاین از نو و مرحله‌به‌مرحله انجام می‌شود.
 
 **طرح بصری (mockup):** پنج صفحه خانه، تراکنش‌ها، بررسی تراکنش (bottom sheet)، گزارش‌ها و دارایی/اهداف. سورس HTML طرح در `docs/design-mockup/*.dc.html` است و نسخه قابل مشاهده روی بوم claude.ai منتشر شده (لینک خصوصی مالک).
-**وضعیت:** مالک ساختار طرح را تأیید کرد. دو پالت (سبز-آبی و آبی سلطنتی) رد شد. چهار گزینه جدید روی بوم است و انتخاب مالک لازم است. بعد از انتخاب: پیاده‌سازی در کد.
+**وضعیت:** مالک ساختار طرح را تأیید کرد و پالت «سرمه‌ای و طلایی» را انتخاب کرد. مراحل ۱ و ۲ پیاده‌سازی (سیستم طراحی و نوار پایین) و بازطراحی آیکن انجام شد. جزئیات در بخش ۴.۶ آمده است.
 
-**پالت رنگ — در انتظار انتخاب مالک**
+**پالت رنگ — انتخاب نهایی مالک: «ب · سرمه‌ای و طلایی» (پیاده‌سازی شد)**
 تاریخچه: سبز-آبی (رد شد) ← آبی سلطنتی `#2A56D6` (رد شد) ← چهار گزینه جدید روی بوم (`docs/design-mockup/Palettes.dc.html`). صفحه‌ها فعلاً با گزینه «الف» (پیشنهاد) رنگ شده‌اند. همه گزینه‌ها با `@material/material-color-utilities` ساخته شده‌اند؛ درآمد، هزینه و هشدار با `Blend.harmonize` هماهنگ شده‌اند و کنتراست متن‌ها ≥ 4.5:1 است.
 
 | گزینه | hero | primary (دکمه) | primaryContainer / on | background / کارت / border | درآمد / هزینه |
@@ -166,9 +166,69 @@ Dark (الف): primary `#CFBDFF`، onPrimary `#3A0093`، primaryContainer `#521D
 
 **مانع فعلی:** محیط ابری Claude Code به `dl.google.com` دسترسی ندارد (پراکسی پاسخ 403 می‌دهد)، پس Android SDK نصب نمی‌شود و بیلد محلی ممکن نیست. `maven.google.com` در دسترس است. راه‌حل: مالک `dl.google.com` را در Network access محیط اضافه کند، یا هر مرحله با CI گیت‌هاب (PR به `main`) تأیید شود.
 
+## ۴.۶ پیشرفت پیاده‌سازی ری‌دیزاین (۲۶ سپتامبر)
+
+### انجام‌شده
+- [x] **مرحله ۱: سیستم طراحی** (`ui/theme/Theme.kt`)
+  - ColorScheme کامل Light و Dark با پالت سرمه‌ای و طلایی. primary `#394377`، tertiary طلایی `#755B00`، hero `#162153`، accent طلایی روی hero `#ECC246`.
+  - رنگ‌های معنایی جدید (`hero`، `heroAccent`، `gold`، `goldContainer`، `onExpenseContainer`، `transferContainer`، `chartIncome`، `chartExpense`). فیلدهای گرادیان قدیمی `heroStart/Middle/End` حذف شدند.
+  - فونت **Vazirmatn** در ۵ وزن (`res/font/vazirmatn_*.ttf`، مجوز در `assets/licenses/Vazirmatn-OFL.txt`). فایل‌های Vazir قدیمی که استفاده نمی‌شدند حذف شدند.
+  - Typography و Shapes جدید.
+  - رنگ دسته‌ها در `categoryTint()` هماهنگ با رنگ اصلی و با نسخه Dark. نمودار دسته‌ها از طیف سرمه‌ای استفاده می‌کند.
+  - کارت اصلی خانه و دارایی رنگ یکدست `hero` گرفتند (گرادیان حذف شد). یک باگ کنتراست رفع شد: کارت دارایی در Dark پس‌زمینه روشن با متن سفید داشت.
+  - رنگ‌های XML (status/navigation bar، splash) به‌روز شدند.
+- [x] **مرحله ۲: نوار پایین**
+  - آیکن‌ها از Material Symbols Rounded (Apache 2.0) در `res/drawable/nav_*_{filled,outline}.xml`: پر برای تب انتخاب‌شده و خطی برای بقیه.
+  - تب دارایی آیکن قلک (savings) و تب گزارش‌ها آیکن donut گرفت.
+  - Badge استاندارد M3 با شمارش تا ۹۹+ و توضیح برای TalkBack.
+  - نوار با رنگ `surfaceContainer` و indicator `primaryContainer`.
+- [x] **آیکن برنامه بازطراحی شد:** سکه طلایی با نمودار میله‌ای سرمه‌ای روی پس‌زمینه گرادیان سرمه‌ای.
+  - فایل‌ها: `ic_launcher_background.xml`، `ic_launcher_foreground.xml`، نسخه تک‌رنگ `ic_launcher_monochrome.xml` (themed icon اندروید ۱۳+) و آیکن اعلان `ic_stat_finance.xml` با همان نماد.
+  - پوشه `mipmap-anydpi-v33` حذف شد؛ `v26` حالا تگ monochrome دارد. `values/colors.xml` و `finance_app_icon.xml` که استفاده نمی‌شدند حذف شدند.
+  - پیش‌نمایش: `docs/screenshots/app-icon.png`.
+- [x] کد مرده `FinanceHomeV09Ui.kt` حذف شد.
+- [x] **اسکرین‌شات واقعی از اپ روی JVM** (`app/src/test/.../ui/AppScreenshotTest.kt`، با Robolectric 4.16 و Roborazzi 1.75):
+  - اجرا: `./gradlew :app:testDebugUnitTest -Pscreenshots=true --tests '*AppScreenshotTest*'`
+  - خروجی: `app/build/screenshots/` (Light و Dark، ۵ تب). نسخه فعلی در `docs/screenshots/` کپی شده.
+  - بدون `-Pscreenshots=true` این تست از اجرای عادی حذف می‌شود تا CI کند نشود.
+
+**اعتبارسنجی این مرحله:**
+- `testDebugUnitTest`: ۶۸ تست موفق
+- `lintRelease`: ۰ خطا (۴۲ هشدار قبلی از نوع KTX و نسخه وابستگی‌ها)
+- `assembleDebug`: موفق
+- اسکیمای Room تغییری نکرد
+
+### باقی‌مانده (به ترتیب)
+- [ ] مرحله ۳: بازطراحی صفحه خانه طبق mockup:
+  - کارت hero با «قابل خرج روزانه» به رنگ طلایی
+  - کارت «نیازمند توجه»
+  - ردیف «حساب‌ها» با مانده آخرین پیامک
+  - «پرداخت‌های پیش رو» (از منطق پرداخت‌های تکرارشونده در `FinanceAnalytics`)
+  - بودجه‌ها و آخرین تراکنش‌ها
+  - حذف ایموجی 👋 از سلام
+- [ ] مرحله ۴: تراکنش‌ها (گروه‌بندی روزانه، بنر ادغام تکراری‌ها) و Review sheet.
+- [ ] مرحله ۵: گزارش‌ها و بودجه (نمودار شش‌ماهه، نوار دسته‌ها، کارت بینش).
+- [ ] مرحله ۶: دارایی و اهداف. نوار پیشرفت اهداف به رنگ طلایی `gold` باشد.
+- [ ] مرحله ۷: تنظیمات و مرکز پیامک. مرحله ۸: صفحات امنیت از View به Compose.
+- [ ] اکشن‌های اعلان («تأیید: خوراک» و «دسته دیگر») در `NotificationHelper` + receiver.
+- [ ] بعد از اتمام: `versionCode` حداقل 21 (نسخه 1.10.0 قبلاً روی دستگاه‌ها ممکن است نصب باشد)، CHANGELOG و RELEASE_NOTES، و اجرای CI.
+- [ ] باگ‌های بخش ۳ (قفل برنامه، پاک شدن rawSms، سینک پروفایل ۵۰۰+) هنوز باز هستند.
+
 ## ۵. خطاها و نکاتی که AI بعدی باید بداند
 
-- محیط Claude Code ابری Android SDK ندارد؛ بیلد اندروید را فقط CI یا ماشین محلی تأیید می‌کند. تست سرور محلی کار می‌کند:
+- **راه‌اندازی بیلد در محیط ابری Claude Code** (دسترسی شبکه محیط روی Full است):
+  ```bash
+  SDK=$HOME/android-sdk; mkdir -p $SDK/cmdline-tools && cd /tmp
+  curl -sSo clt.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+  unzip -qo clt.zip -d $SDK/cmdline-tools && mv $SDK/cmdline-tools/cmdline-tools $SDK/cmdline-tools/latest
+  yes | $SDK/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK --licenses
+  $SDK/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+  echo "sdk.dir=$SDK" > local.properties   # local.properties در .gitignore است
+  ```
+  - JDK 21 موجود کار می‌کند. `/dev/kvm` وجود ندارد، پس امولاتور عملی نیست و برای دیدن UI از تست اسکرین‌شات استفاده کنید.
+  - **خطای شناخته‌شده:** دانلودکننده داخلی Robolectric از پراکسی عبور نمی‌کند (`Failed to fetch maven artifact org.robolectric:android-all-instrumented:15-robolectric-13954326-i7`). راه‌حل: jar و pom را با curl از `https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/<ver>/` در `~/.m2/repository/org/robolectric/android-all-instrumented/<ver>/` بگذارید.
+  - **خطای شناخته‌شده:** `captureToImage()` در Robolectric timeout می‌دهد؛ به‌جای آن `captureRoboImage` از Roborazzi استفاده شود.
+- تست سرور محلی:
   ```bash
   python3 -m venv .venv && .venv/bin/pip install -r server/requirements-dev.txt
   .venv/bin/python server/smoke_test.py && .venv/bin/python -m pytest -q server/tests

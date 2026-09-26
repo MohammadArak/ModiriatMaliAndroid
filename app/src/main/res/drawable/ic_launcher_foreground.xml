@@ -1,28 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: gold coin with a rising navy bar chart.
+     Everything sits inside the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- All artwork stays inside the adaptive-icon safe zone. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M29,47 H70 C77,47 81,51 81,58 V73 C81,80 77,84 70,84 H29 C22,84 18,80 18,73 V59 C18,52 22,47 29,47 Z" />
-    <path
-        android:fillColor="#FFDDF7F0"
-        android:pathData="M62,59 H82 C86,59 89,62 89,66 V72 C89,76 86,79 82,79 H62 C57,79 54,75 54,69 C54,63 57,59 62,59 Z" />
-    <path
-        android:fillColor="#FF079B78"
-        android:pathData="M66,65 A4,4 0,1 0,66,73 A4,4 0,1 0,66,65" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M31,35 H37 V46 H31 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M43,29 H49 V46 H43 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M55,23 H61 V46 H55 Z" />
+    <path android:pathData="M30,54 A24,24 0 1 1 78,54 A24,24 0 1 1 30,54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="30"
+                android:endX="54"
+                android:endY="78">
+                <item android:offset="0" android:color="#FFFFE08E" />
+                <item android:offset="1" android:color="#FFCEA72C" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M28,46 L40,40 L51,44 L75,28" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M69,27 L81,24 L79,36 Z" />
+        android:strokeColor="#73927300"
+        android:strokeWidth="1.2"
+        android:pathData="M34,54 A20,20 0 1 1 74,54 A20,20 0 1 1 34,54 Z" />
+    <path
+        android:fillColor="#FF162153"
+        android:pathData="M46.5,54 H46.5 A3,3 0 0 1 49.5,57 V61 A3,3 0 0 1 46.5,64 H46.5 A3,3 0 0 1 43.5,61 V57 A3,3 0 0 1 46.5,54 Z M54,48 H54 A3,3 0 0 1 57,51 V61 A3,3 0 0 1 54,64 H54 A3,3 0 0 1 51,61 V51 A3,3 0 0 1 54,48 Z M61.5,42 H61.5 A3,3 0 0 1 64.5,45 V61 A3,3 0 0 1 61.5,64 H61.5 A3,3 0 0 1 58.5,61 V45 A3,3 0 0 1 61.5,42 Z" />
 </vector>

@@ -631,7 +631,7 @@ private fun NetWorthHero(
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primary
+        color = semantic.hero
     ) {
         Box(
             modifier = Modifier

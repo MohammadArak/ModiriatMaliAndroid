@@ -45,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -296,11 +295,7 @@ private fun HomeBalanceHero(
             .fillMaxWidth()
             .padding(horizontal = FinanceSpacing.pageHorizontal)
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(
-                Brush.linearGradient(
-                    listOf(semantic.heroStart, semantic.heroMiddle, semantic.heroEnd)
-                )
-            )
+            .background(semantic.hero)
             .semantics {
                 contentDescription = if (amountsVisible) {
                     "${balance.label}، $balanceText. $secondaryMetricLabel، $secondaryMetricText. $expenseStatus"
