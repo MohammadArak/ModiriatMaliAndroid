@@ -14,6 +14,11 @@ on:
         required: true
         default: false
         type: boolean
+      proxy:
+        description: "Proxy on the runner for Google hosts (host:port, HTTP or SOCKS5; empty for none)"
+        required: false
+        default: "127.0.0.1:40000"
+        type: string
 
 permissions:
   contents: read
@@ -32,32 +37,6 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      # Google blocks dl.google.com / maven.google.com from some regions (HTTP 403/404).
-      # Set the repository variable CI_HTTPS_PROXY (e.g. http://127.0.0.1:10808) to route
-      # this job's downloads through a proxy reachable from the runner.
-      - name: Configure outbound proxy (optional)
-        if: vars.CI_HTTPS_PROXY != ''
-        shell: bash
-        env:
-          PROXY_URL: ${{ vars.CI_HTTPS_PROXY }}
-        run: |
-          hostport="${PROXY_URL#*://}"
-          hostport="${hostport%%/*}"
-          host="${hostport%:*}"
-          port="${hostport##*:}"
-          [[ -n "$host" && "$port" =~ ^[0-9]+$ ]] || { echo "CI_HTTPS_PROXY must look like http://host:port" >&2; exit 1; }
-          {
-            echo "HTTPS_PROXY=$PROXY_URL"
-            echo "HTTP_PROXY=$PROXY_URL"
-            echo "https_proxy=$PROXY_URL"
-            echo "http_proxy=$PROXY_URL"
-            echo "NO_PROXY=localhost,127.0.0.1,::1"
-            echo "no_proxy=localhost,127.0.0.1,::1"
-            echo "SDKMANAGER_PROXY_ARGS=--proxy=http --proxy_host=$host --proxy_port=$port"
-            echo "JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=$host -Dhttp.proxyPort=$port -Dhttps.proxyHost=$host -Dhttps.proxyPort=$port -Dhttp.nonProxyHosts=localhost|127.0.0.1"
-          } >> "$GITHUB_ENV"
-          echo "Using proxy $host:$port for this job."
-
       # The runner only needs bash, git, zip/unzip and (for the emulator) /dev/kvm.
       # JDK, Python and the Android SDK are provisioned per run into the runner's
       # tool cache, so no sudo or manual setup is required.
@@ -72,8 +51,58 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Google blocks dl.google.com / maven.google.com from some regions. The proxy
+      # (input 'proxy', else repository variable CI_HTTPS_PROXY) is probed for HTTP
+      # CONNECT or SOCKS5 and handed to Python, sdkmanager and every JVM (Gradle).
+      - name: Configure outbound proxy
+        shell: bash
+        env:
+          PROXY_INPUT: ${{ inputs.proxy || vars.CI_HTTPS_PROXY }}
+        run: |
+          target="${PROXY_INPUT#*://}"
+          target="${target%%/*}"
+          if [[ -z "$target" ]]; then
+            echo "No proxy configured; connecting directly."
+            exit 0
+          fi
+          host="${target%:*}"
+          port="${target##*:}"
+          [[ -n "$host" && "$port" =~ ^[0-9]+$ ]] || { echo "Proxy must look like host:port, got '$PROXY_INPUT'" >&2; exit 1; }
+          mode="$(python3 scripts/ci-net.py probe "$host:$port")"
+          loopback='localhost|127.*|[::1]'
+          case "$mode" in
+            http)
+              {
+                echo "HTTPS_PROXY=http://$host:$port"
+                echo "https_proxy=http://$host:$port"
+                echo "HTTP_PROXY=http://$host:$port"
+                echo "http_proxy=http://$host:$port"
+                echo "SDKMANAGER_PROXY_ARGS=--proxy=http --proxy_host=$host --proxy_port=$port"
+                echo "JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=$host -Dhttp.proxyPort=$port -Dhttps.proxyHost=$host -Dhttps.proxyPort=$port -Dhttp.nonProxyHosts=$loopback"
+              } >> "$GITHUB_ENV"
+              ;;
+            socks)
+              {
+                echo "SDKMANAGER_PROXY_ARGS=--proxy=socks --proxy_host=$host --proxy_port=$port"
+                echo "JAVA_TOOL_OPTIONS=-DsocksProxyHost=$host -DsocksProxyPort=$port -DsocksNonProxyHosts=$loopback"
+              } >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::Proxy $host:$port did not accept HTTP CONNECT or SOCKS5 to dl.google.com. Is it running on the runner?"
+              exit 1
+              ;;
+          esac
+          {
+            echo "PROXY_MODE=$mode"
+            echo "PROXY_HOST=$host"
+            echo "PROXY_PORT=$port"
+            echo "NO_PROXY=localhost,127.0.0.1,::1"
+            echo "no_proxy=localhost,127.0.0.1,::1"
+          } >> "$GITHUB_ENV"
+          echo "Using $mode proxy at $host:$port."
+
       # Installed into the runner user's home and reused by later runs. Python does the
-      # download and extraction so the runner needs neither curl nor unzip.
+      # download (scripts/ci-net.py, proxy-aware) and extraction, so no curl or unzip is needed.
       - name: Set up Android SDK
         shell: bash
         run: |
@@ -81,20 +110,10 @@ jobs:
           tools="$sdk_root/cmdline-tools/latest"
           if [[ ! -x "$tools/bin/sdkmanager" ]]; then
             archive="$RUNNER_TEMP/commandlinetools.zip"
-            python3 - "$archive" <<'PY'
-          import hashlib, sys, urllib.request
-          url = "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
-          expected = "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
-          try:
-              data = urllib.request.urlopen(url, timeout=300).read()
-          except Exception as error:
-              sys.exit(f"Cannot download Android cmdline-tools ({error}). Google blocks dl.google.com "
-                       "from some regions; set the repository variable CI_HTTPS_PROXY to a proxy the runner can reach.")
-          actual = hashlib.sha256(data).hexdigest()
-          if actual != expected:
-              sys.exit(f"cmdline-tools checksum mismatch: {actual}")
-          open(sys.argv[1], "wb").write(data)
-          PY
+            python3 scripts/ci-net.py fetch \
+              "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" \
+              "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583" \
+              "$archive"
             rm -rf "$RUNNER_TEMP/cmdline-extract"
             python3 -m zipfile -e "$archive" "$RUNNER_TEMP/cmdline-extract"
             chmod +x "$RUNNER_TEMP/cmdline-extract/cmdline-tools/bin/"*

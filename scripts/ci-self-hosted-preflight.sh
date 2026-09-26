@@ -26,7 +26,7 @@ for command_name in java javac keytool jarsigner; do
     [[ -x "${jdk_bin}/${command_name}" ]] || fail "Missing JDK command: ${command_name}"
 done
 
-javac_version="$(${jdk_bin}/javac -version 2>&1 | awk '{print $2}')"
+javac_version="$(env -u JAVA_TOOL_OPTIONS "${jdk_bin}/javac" -version 2>&1 | awk '$1 == "javac" {print $2}')"
 [[ "${javac_version}" == 17.* ]] || fail "JDK 17 is required; found javac ${javac_version}."
 
 java_home="$(dirname "${jdk_bin}")"
