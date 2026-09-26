@@ -1189,7 +1189,7 @@ private fun GoalMovementRow(
                 Text(
                     text = buildString {
                         if (amountsVisible) {
-                            append(if (deposit) "+ " else "− ")
+                            append(if (deposit) "\u200F+" else "\u200F−")
                             append(MoneyFormatter.fullToman(kotlin.math.abs(movement.amountToman)))
                         } else {
                             append(MoneyFormatter.maskedToman())

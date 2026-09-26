@@ -35,7 +35,7 @@ object MoneyFormatter {
             absolute >= 1_000L -> "${oneDecimal(absolute / 1_000.0)} هزار"
             else -> toPersianDigits(absolute.toString())
         }
-        return if (negative) "− $value" else value
+        return if (negative) signed(SIGN_MINUS, value) else value
     }
 
     fun toToman(amount: Long, unit: String): Long = when (unit) {
@@ -55,6 +55,16 @@ object MoneyFormatter {
         }
         return toPersianDigits(raw)
     }
+
+    const val SIGN_PLUS = "+"
+    const val SIGN_MINUS = "−"
+
+    /**
+     * Prefixes [sign] so it always renders at the start (right side) of the number in RTL
+     * text. Persian digits are bidi-weak, so without the RIGHT-TO-LEFT MARK the sign can
+     * jump to the other side depending on surrounding words.
+     */
+    fun signed(sign: String, value: String): String = "\u200F$sign$value"
 
     fun toPersianDigits(value: String): String = buildString(value.length) {
         value.forEach { ch ->

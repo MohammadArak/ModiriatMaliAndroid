@@ -463,10 +463,9 @@ internal fun FinanceTransactionRow(
     }
 
     val visibleAmount = when {
-        // Sign attached to the digits (no space) so bidi keeps it at the start in RTL.
-        income -> "+" + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        income -> MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, MoneyFormatter.display(tx.amount, tx.amountUnit))
         transfer -> MoneyFormatter.display(tx.amount, tx.amountUnit)
-        else -> "−" + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        else -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, MoneyFormatter.display(tx.amount, tx.amountUnit))
     }
     val amountText = if (amountsVisible) visibleAmount else MoneyFormatter.maskedToman()
     val amountDescription = if (amountsVisible) {

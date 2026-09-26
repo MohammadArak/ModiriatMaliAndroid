@@ -935,8 +935,8 @@ private fun privateAmount(visible: Boolean, value: String): String =
 private fun signedGrouped(amount: Long): String {
     val digits = MoneyFormatter.fullToman(abs(amount)).removeSuffix(" تومان")
     return when {
-        amount < 0L -> "−$digits"
-        amount > 0L -> "+$digits"
+        amount < 0L -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, digits)
+        amount > 0L -> MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, digits)
         else -> digits
     }
 }

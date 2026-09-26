@@ -717,10 +717,10 @@ private fun TransactionDayHeader(
             }
             val compact = buildList {
                 if (summary.incomeToman > 0L) {
-                    add("+${if (amountsVisible) MoneyFormatter.compactToman(summary.incomeToman) else "••••"}")
+                    add(MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS, if (amountsVisible) MoneyFormatter.compactToman(summary.incomeToman) else "••••"))
                 }
                 if (summary.expenseToman > 0L) {
-                    add("−${if (amountsVisible) MoneyFormatter.compactToman(summary.expenseToman) else "••••"}")
+                    add(MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, if (amountsVisible) MoneyFormatter.compactToman(summary.expenseToman) else "••••"))
                 }
                 if (summary.transferToman > 0L) {
                     add("انتقال ${if (amountsVisible) MoneyFormatter.compactToman(summary.transferToman) else "••••"}")

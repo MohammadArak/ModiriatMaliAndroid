@@ -10,6 +10,6 @@ internal fun privateCompactToman(amountToman: Long, amountsVisible: Boolean): St
 
 internal fun privateSignedToman(amountToman: Long, amountsVisible: Boolean): String = when {
     !amountsVisible -> MoneyFormatter.maskedToman()
-    amountToman < 0L -> "− ${MoneyFormatter.fullToman(abs(amountToman))}"
+    amountToman < 0L -> MoneyFormatter.signed(MoneyFormatter.SIGN_MINUS, MoneyFormatter.fullToman(abs(amountToman)))
     else -> MoneyFormatter.fullToman(amountToman)
 }
