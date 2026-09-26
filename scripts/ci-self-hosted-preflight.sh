@@ -54,7 +54,7 @@ if [[ "${RUN_MIGRATION_TEST:-false}" == "true" ]]; then
     [[ -e /dev/kvm ]] || fail "/dev/kvm is required for the migration emulator test."
     [[ -r /dev/kvm && -w /dev/kvm ]] || fail "The runner user needs read/write access to /dev/kvm."
     [[ -x "${android_sdk_root}/emulator/emulator" ]] || fail "Android Emulator is missing."
-    [[ -x "${android_sdk_root}/cmdline-tools/latest/bin/avdmanager" ]] || fail "avdmanager is missing."
+    [[ -x "${android_sdk_root}/cmdline-tools/latest/bin/avdmanager" ]] || command -v avdmanager >/dev/null 2>&1 || fail "avdmanager is missing."
     [[ -d "${android_sdk_root}/system-images/android-35/google_apis/x86_64" ]] || fail "The API 35 Google APIs x86_64 image is missing."
 fi
 
