@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Grant execute permission for Gradle Wrapper
         run: chmod +x ./gradlew
@@ -126,7 +126,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Grant execute permission for Gradle Wrapper
         run: chmod +x ./gradlew
@@ -219,7 +219,7 @@ jobs:
           fi
 
       - name: Checkout release source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Require committed Room schema snapshot
         shell: bash
