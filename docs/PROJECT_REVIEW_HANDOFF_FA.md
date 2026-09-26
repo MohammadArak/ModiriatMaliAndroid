@@ -20,7 +20,19 @@
 | 8 | امکانات جدید | ✅ هر چهار مورد انجام شد: تقویم هزینه، هشدار ناهمخوانی مانده، ویجت، رمزنگاری SQLCipher. |
 | 9 | تست روی گوشی واقعی | ⏳ با مالک. فهرست موارد در بخش ۳. |
 
-**Runner:** مالک یک runner خودمیزبان به نام `server` دارد. Workflow `Android Self-hosted Build` (`.github/workflows/android-self-hosted.yml`) روی برچسب‌های `[self-hosted, linux, x64]` اجرا می‌شود. اگر `server` این برچسب‌ها را ندارد (مثلاً ویندوز است یا برچسب سفارشی دارد)، `runs-on` را اصلاح کنید. runner قبلی مالک `DESKTOP-OJV3GOG` با برچسب‌های `self-hosted, Windows, X64` بود و با این Workflow سازگار نیست.
+**Runner `server`:** لینوکس x64 با برچسب‌های `self-hosted, linux, x64`، پس با Workflow `Android Self-hosted Build` سازگار است و Job را برمی‌دارد.
+- روی این سرور JDK، Python و Android SDK نصب نبود. Workflow حالا هر سه را خودش نصب می‌کند و sudo لازم ندارد:
+  - JDK 17 و Python 3.12 در tool cache runner.
+  - SDK در `~/Android/Sdk` و در اجراهای بعدی دوباره استفاده می‌شود.
+  - `unzip` لازم نیست؛ استخراج با Python انجام می‌شود.
+- **مسدود:** دانلود از `dl.google.com` روی این سرور HTTP 404 می‌دهد، در حالی که همان آدرس از بیرون 200 است. Google این دامنه‌ها را برای بعضی کشورها می‌بندد. Gradle هم به `maven.google.com` نیاز دارد.
+  - **راه‌حل:** در GitHub بروید به Settings → Secrets and variables → Actions → Variables و متغیر `CI_HTTPS_PROXY` را بسازید (مثلاً `http://127.0.0.1:10808`). پراکسی باید از خود سرور در دسترس باشد.
+  - Workflow این پراکسی را به Python، sdkmanager و Gradle (از طریق `JAVA_TOOL_OPTIONS`) می‌دهد.
+- **تست امولاتور** به `/dev/kvm` با دسترسی خواندن و نوشتن برای کاربر runner نیاز دارد. اگر نباشد، با warning رد می‌شود و build شکست نمی‌خورد. برای فعال کردن: `sudo usermod -aG kvm github-runner` و بعد سرویس runner را restart کنید.
+- اجراهای ناموفق تا الان:
+  - run 1: JDK پیدا نشد.
+  - run 2: setup-android شکست خورد (احتمالاً `unzip` نبود).
+  - run 3: 404 از dl.google.com.
 
 ---
 
@@ -130,6 +142,7 @@
 
 ## ۳. کارهای باقی‌مانده
 **نیاز به مالک:**
+- [ ] ساخت متغیر `CI_HTTPS_PROXY` برای runner `server` (پایین بخش ۰)، بعد اجرای دوباره `Android Self-hosted Build` با `build_mode=release`
 - [ ] تست روی گوشی واقعی:
   - قفل و بیومتریک (صفحه‌های جدید Compose)
   - مهاجرت خودکار دیتابیس به نسخه رمزشده روی گوشی‌ای که نسخه قبلی نصب است (**قبلش از داخل برنامه پشتیبان رمزدار بگیرید**)
