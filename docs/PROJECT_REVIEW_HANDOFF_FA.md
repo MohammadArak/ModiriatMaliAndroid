@@ -110,6 +110,43 @@
 8. [ ] بهبودهای سرور (بند I).
 9. [ ] بعداً (اختیاری): شکستن فایل‌های بزرگ UI، Navigation Compose، ViewModel جدا برای هر صفحه، DI (مثلاً Hilt/Koin)، رمزنگاری DB.
 
+## ۴.۵ ری‌دیزاین UI/UX (درخواست مالک — ۲۶ سپتامبر)
+
+مالک خواسته طراحی تمیز با UI/UX عالی داشته باشیم و Material 3 را ترجیح می‌دهد.
+
+**تصمیم:** ادامه با Material 3. اپ همین حالا هم روی `androidx.compose.material3` است و نیازی به کتابخانه دیگر نیست. پچ قدیمی `ModiriatMaliAndroid_UIUX_Material3_v1.10.0.patch` دوباره اعمال **نمی‌شود**: با کد فعلی تداخل دارد (`git apply --check` در ۸ فایل شکست می‌خورد) و CI همان کامیت (`54701cf`) هم قرمز بوده است. ری‌دیزاین از نو و مرحله‌به‌مرحله انجام می‌شود.
+
+**طرح بصری (mockup):** پنج صفحه خانه، تراکنش‌ها، بررسی تراکنش (bottom sheet)، گزارش‌ها و دارایی/اهداف. سورس HTML طرح در `docs/design-mockup/*.dc.html` است و نسخه قابل مشاهده روی بوم claude.ai منتشر شده (لینک خصوصی مالک).
+**وضعیت:** منتظر تأیید یا بازخورد مالک روی طرح.
+
+**توکن‌های طراحی پیشنهادی (Light):**
+| نقش | رنگ |
+|---|---|
+| primary | `#0B6B5C` (سبز-آبی عمیق) |
+| primaryContainer / onPrimaryContainer | `#D2EEE6` / `#053A31` |
+| background | `#F4F6F4` |
+| surface / surfaceContainer | `#FFFFFF` / `#EDF1EE` |
+| outlineVariant / outline | `#DDE3DF` / `#8A968F` |
+| onSurface / onSurfaceVariant | `#17211E` / `#56625D` |
+| income (+ container) | `#0A6B4F` (`#E3F3EC`) |
+| expense (+ container) | `#B8481A` (`#FBE9DF`) |
+| transfer (+ container) | `#2F5E9E` (`#E6EEF8`) |
+| warning container / on | `#FBF0DA` / `#684A0C` |
+| رنگ دوم نمودار (هزینه) | `#E8905F` |
+
+- فونت: **Vazirmatn** (جانشین Vazir، مجوز OFL). فایل‌های `res/font/vazir_*.ttf` موجودند ولی در `Theme.kt` از `FontFamily.SansSerif` استفاده شده، یعنی فونت اصلاً اعمال نمی‌شود. باید `FontFamily(Font(R.font.…))` ساخته و به Typography داده شود.
+- شکل‌ها: کارت‌ها ۲۲–۲۸dp، چیپ ۱۰dp، دکمه‌ها pill. حداقل ناحیه لمس ۴۸dp.
+- مبلغ‌ها همیشه با علامت +/− و آیکن، نه فقط رنگ (دسترس‌پذیری).
+- Dark theme از همین توکن‌ها مشتق شود. Dynamic color (Android 12+) فقط به‌صورت گزینه در تنظیمات باشد و رنگ‌های درآمد و هزینه ثابت بمانند.
+
+**برنامه پیاده‌سازی (هر مرحله یک کامیت، بعد از هر مرحله بیلد و CI):**
+1. سیستم طراحی: `ui/theme/Theme.kt` (رنگ Light/Dark، فونت Vazirmatn، Typography، Shapes) و `FinanceDesignSystem.kt` (کامپوننت‌های مشترک: SectionCard، MoneyText، TransactionRow، ProgressRow، InsightCard، AppTopBar).
+2. پوسته اپ: NavigationBar طبق طرح (pill indicator و badge)، و در صورت امکان Navigation Compose به‌جای `when(tab)`.
+3. خانه ← 4. تراکنش‌ها و Review sheet ← 5. گزارش‌ها و بودجه ← 6. دارایی و اهداف ← 7. تنظیمات و مرکز پیامک ← 8. صفحات امنیت (`PrivacyGate`/`PrivacySettings`) از View به Compose.
+9. حذف کد مرده (`FinanceHomeV09Ui.kt` و …) و شکستن فایل‌های بزرگ‌تر از ۱۰۰۰ خط.
+
+**مانع فعلی:** محیط ابری Claude Code به `dl.google.com` دسترسی ندارد (پراکسی پاسخ 403 می‌دهد)، پس Android SDK نصب نمی‌شود و بیلد محلی ممکن نیست. `maven.google.com` در دسترس است. راه‌حل: مالک `dl.google.com` را در Network access محیط اضافه کند، یا هر مرحله با CI گیت‌هاب (PR به `main`) تأیید شود.
+
 ## ۵. خطاها و نکاتی که AI بعدی باید بداند
 
 - محیط Claude Code ابری Android SDK ندارد؛ بیلد اندروید را فقط CI یا ماشین محلی تأیید می‌کند. تست سرور محلی کار می‌کند:
