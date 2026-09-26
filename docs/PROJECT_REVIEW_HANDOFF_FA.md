@@ -37,6 +37,12 @@
     - همه JVMها (Gradle) از طریق `JAVA_TOOL_OPTIONS`
     - دانلود cmdline-tools با `scripts/ci-net.py fetch` (فقط کتابخانه استاندارد Python، با بررسی SHA-256)
   - هر دو حالت در محیط Claude تست شد.
+- **پل HTTP به SOCKS5:** پراکسی سرور (`127.0.0.1:40000`) فقط SOCKS5 است، ولی Actionهای Node (مثل `upload-artifact`) و `urllib` پایتون فقط پراکسی HTTP می‌فهمند.
+  - بدون پراکسی، آپلود Artifact به blob storage گیت‌هاب از سرور `ECONNREFUSED` می‌گیرد.
+  - برای همین، در حالت socks دستور `scripts/ci-net.py bridge 40080` در پس‌زمینه اجرا می‌شود و `HTTPS_PROXY=http://127.0.0.1:40080` برای کل Job تنظیم می‌شود.
+  - در انتهای Job، پل kill می‌شود.
+  - مراحل آپلود Artifact `continue-on-error` دارند تا خطای آن مانع انتشار Release نشود.
+- **Release `v2.0.0` منتشر شد** (run 7، ۲۶ سپتامبر ۲۰۲۶): https://github.com/MohammadArak/ModiriatMaliAndroid/releases/tag/v2.0.0
 - **انتشار Release:** Workflow self-hosted در حالت `release` روی `main` (با ورودی `publish_release=true`، پیش‌فرض) یک GitHub Release با تگ `v<versionName>` می‌سازد.
   - فایل‌ها: APK، AAB و `SHA256SUMS.txt`؛ متن Release از `RELEASE_NOTES.md` می‌آید.
   - با `scripts/ci-github-release.py` (فقط کتابخانه استاندارد Python) انجام می‌شود، چون `gh` روی سرور نصب نیست.
@@ -160,7 +166,7 @@
 
 ## ۳. کارهای باقی‌مانده
 **نیاز به مالک:**
-- [ ] دانلود APK امضاشده از Artifact آخرین اجرای `Android Build & Release (server)` و نصب روی گوشی
+- [ ] دانلود APK امضاشده از Release `v2.0.0` و نصب روی گوشی (قبلش از داخل اپ پشتیبان رمزدار بگیرید)
 - [ ] (اختیاری) فعال کردن KVM روی سرور برای تست‌های migration و رمزنگاری
 - [ ] تست روی گوشی واقعی:
   - قفل و بیومتریک (صفحه‌های جدید Compose)

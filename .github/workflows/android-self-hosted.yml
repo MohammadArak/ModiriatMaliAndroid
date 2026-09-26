@@ -87,7 +87,21 @@ jobs:
               } >> "$GITHUB_ENV"
               ;;
             socks)
+              # Node-based actions (upload-artifact) and Python urllib only speak HTTP
+              # proxies, so a local HTTP CONNECT bridge forwards them into SOCKS5.
+              bridge_port=40080
+              PROXY_MODE=socks PROXY_HOST="$host" PROXY_PORT="$port" \
+                nohup python3 scripts/ci-net.py bridge "$bridge_port" > "$RUNNER_TEMP/proxy-bridge.log" 2>&1 &
+              echo "$!" > "$RUNNER_TEMP/proxy-bridge.pid"
+              for _ in $(seq 1 20); do
+                python3 -c "import socket; socket.create_connection(('127.0.0.1', $bridge_port), 1).close()" 2>/dev/null && break
+                sleep 0.5
+              done
               {
+                echo "HTTPS_PROXY=http://127.0.0.1:$bridge_port"
+                echo "https_proxy=http://127.0.0.1:$bridge_port"
+                echo "HTTP_PROXY=http://127.0.0.1:$bridge_port"
+                echo "http_proxy=http://127.0.0.1:$bridge_port"
                 echo "SDKMANAGER_PROXY_ARGS=--proxy=socks --proxy_host=$host --proxy_port=$port"
                 echo "JAVA_TOOL_OPTIONS=-DsocksProxyHost=$host -DsocksProxyPort=$port -DsocksNonProxyHosts=$loopback"
               } >> "$GITHUB_ENV"
@@ -333,6 +347,10 @@ jobs:
             if [[ "$emulator_pid" =~ ^[0-9]+$ ]]; then
               kill "$emulator_pid" 2>/dev/null || true
             fi
+          fi
+          if [[ -f "$RUNNER_TEMP/proxy-bridge.pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/proxy-bridge.pid")" 2>/dev/null || true
+            rm -f -- "$RUNNER_TEMP/proxy-bridge.pid"
           fi
           rm -f -- "$RUNNER_TEMP/release.keystore"
           rm -rf -- \
