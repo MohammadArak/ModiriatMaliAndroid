@@ -463,9 +463,10 @@ internal fun FinanceTransactionRow(
     }
 
     val visibleAmount = when {
-        income -> "+ " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        // Sign attached to the digits (no space) so bidi keeps it at the start in RTL.
+        income -> "+" + MoneyFormatter.display(tx.amount, tx.amountUnit)
         transfer -> MoneyFormatter.display(tx.amount, tx.amountUnit)
-        else -> "− " + MoneyFormatter.display(tx.amount, tx.amountUnit)
+        else -> "−" + MoneyFormatter.display(tx.amount, tx.amountUnit)
     }
     val amountText = if (amountsVisible) visibleAmount else MoneyFormatter.maskedToman()
     val amountDescription = if (amountsVisible) {
@@ -527,7 +528,12 @@ internal fun FinanceTransactionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (tx.status == "PENDING") {
-                    Text("نیازمند بررسی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "منتظر تأیید",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FinanceThemeTokens.colors.onWarningContainer
+                    )
                 }
             }
             Column(

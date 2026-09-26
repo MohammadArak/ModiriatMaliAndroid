@@ -1,5 +1,7 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -143,145 +145,113 @@ internal fun FinanceTransactionListScreen(
         applyFilterState(TransactionFilterState(query = if (keepQuery) query else ""))
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        FinanceHeader(
-            title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
-            subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
-                "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
-            } else {
-                "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
-            },
-            actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-            actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
-            onAction = { onAmountsVisibilityChange(!amountsVisible) }
-        )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
+    ) {
+        // Header, search, filters and summary scroll with the list so the transactions
+        // get the whole screen instead of a thin strip below a fixed header.
+        item(key = "header") {
+            Column {
+                FinanceHeader(
+                    title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
+                    subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
+                        "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
+                    } else {
+                        "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
+                    },
+                    actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+                    onAction = { onAmountsVisibilityChange(!amountsVisible) }
+                )
 
-        TransactionSearchBar(
-            query = query,
-            onQueryChange = { query = it },
-            activeFilterCount = filterState.activeFilterCount,
-            onOpenFilters = { showFilters = true }
-        )
+                TransactionSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    activeFilterCount = filterState.activeFilterCount,
+                    onOpenFilters = { showFilters = true }
+                )
 
-        if (pendingCount > 0) {
-            TransactionReviewBanner(
-                pendingCount = pendingCount,
-                active = filterState.status == TransactionStatusFilter.PENDING,
-                onClick = {
-                    query = ""
-                    applyFilterState(
-                        TransactionFilterState(status = TransactionStatusFilter.PENDING)
+                if (pendingCount > 0) {
+                    TransactionReviewBanner(
+                        pendingCount = pendingCount,
+                        active = filterState.status == TransactionStatusFilter.PENDING,
+                        onClick = {
+                            query = ""
+                            applyFilterState(
+                                TransactionFilterState(status = TransactionStatusFilter.PENDING)
+                            )
+                        }
                     )
                 }
-            )
-        }
 
-        TransactionQuickFilters(
-            state = filterState,
-            pendingCount = pendingCount,
-            onStateChange = ::applyFilterState,
-            onClear = { clearFilters(keepQuery = true) }
-        )
+                TransactionQuickFilters(
+                    state = filterState,
+                    pendingCount = pendingCount,
+                    onStateChange = ::applyFilterState,
+                    onClear = { clearFilters(keepQuery = true) }
+                )
 
-        TransactionSummaryCard(
-            result = result,
-            amountsVisible = amountsVisible
-        )
+                TransactionSummaryCard(
+                    result = result,
+                    amountsVisible = amountsVisible
+                )
 
-        TransactionListToolbar(
-            visibleCount = result.rows.size,
-            totalCount = rows.count { it.deletedAt == null },
-            sort = filterState.sort,
-            hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
-            onOpenFilters = { showFilters = true },
-            onClear = { clearFilters(keepQuery = false) }
-        )
-
-        if (result.rows.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                FinanceEmptyState(
-                    title = when {
-                        filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 -> "همه تراکنش‌ها بررسی شده‌اند"
-                        query.isNotBlank() || filterState.activeFilterCount > 0 -> "تراکنشی با این فیلتر پیدا نشد"
-                        else -> "هنوز تراکنشی ثبت نشده"
-                    },
-                    description = when {
-                        filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 ->
-                            "صف بررسی خالی است و همه موارد موجود تأیید شده‌اند."
-                        query.isNotBlank() || filterState.activeFilterCount > 0 ->
-                            "عبارت جست‌وجو یا یکی از فیلترها را تغییر بده."
-                        else -> "پس از ورود پیامک بانکی، تراکنش‌ها اینجا نمایش داده می‌شوند."
-                    },
-                    icon = if (filterState.status == TransactionStatusFilter.PENDING) {
-                        Icons.Rounded.CheckCircle
-                    } else {
-                        Icons.Rounded.ReceiptLong
-                    },
-                    actionLabel = if (query.isNotBlank() || filterState.activeFilterCount > 0) "پاک‌کردن فیلترها" else null,
-                    onAction = if (query.isNotBlank() || filterState.activeFilterCount > 0) {
-                        { clearFilters(keepQuery = false) }
-                    } else {
-                        null
-                    }
+                TransactionListToolbar(
+                    visibleCount = result.rows.size,
+                    totalCount = rows.count { it.deletedAt == null },
+                    sort = filterState.sort,
+                    hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
+                    onOpenFilters = { showFilters = true },
+                    onClear = { clearFilters(keepQuery = false) }
                 )
             }
+        }
+        if (result.rows.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = FinanceSpacing.xl),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FinanceEmptyState(
+                        title = when {
+                            filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 -> "همه تراکنش‌ها بررسی شده‌اند"
+                            query.isNotBlank() || filterState.activeFilterCount > 0 -> "تراکنشی با این فیلتر پیدا نشد"
+                            else -> "هنوز تراکنشی ثبت نشده"
+                        },
+                        description = when {
+                            filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 ->
+                                "صف بررسی خالی است و همه موارد موجود تأیید شده‌اند."
+                            query.isNotBlank() || filterState.activeFilterCount > 0 ->
+                                "عبارت جست‌وجو یا یکی از فیلترها را تغییر بده."
+                            else -> "پس از ورود پیامک بانکی، تراکنش‌ها اینجا نمایش داده می‌شوند."
+                        },
+                        icon = if (filterState.status == TransactionStatusFilter.PENDING) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Rounded.ReceiptLong
+                        },
+                        actionLabel = if (query.isNotBlank() || filterState.activeFilterCount > 0) "پاک‌کردن فیلترها" else null,
+                        onAction = if (query.isNotBlank() || filterState.activeFilterCount > 0) {
+                            { clearFilters(keepQuery = false) }
+                        } else {
+                            null
+                        }
+                    )
+                }
+            }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
-            ) {
-                if (groupedRows.isNotEmpty()) {
-                    groupedRows.forEach { (day, dayRows) ->
-                        stickyHeader {
-                            TransactionDayHeader(
-                                summary = transactionDaySummary(day, dayRows),
-                                amountsVisible = amountsVisible
-                            )
-                        }
-                        items(dayRows, key = { it.id }) { transaction ->
-                            SwipeableTransactionCard(
-                                transaction = transaction,
-                                amountsVisible = amountsVisible,
-                                onClick = { onClick(transaction) },
-                                onQuickConfirm = { onQuickConfirm(transaction) },
-                                onDelete = { onDelete(transaction) }
-                            )
-                        }
+            if (groupedRows.isNotEmpty()) {
+                groupedRows.forEach { (day, dayRows) ->
+                    stickyHeader {
+                        TransactionDayHeader(
+                            summary = transactionDaySummary(day, dayRows),
+                            amountsVisible = amountsVisible
+                        )
                     }
-                } else {
-                    item(key = "amount-sort-info") {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Sort,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.width(FinanceSpacing.xs))
-                                Text(
-                                    "فهرست بر اساس ${filterState.sort.label} مرتب شده است",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    items(result.rows, key = { it.id }) { transaction ->
+                    items(dayRows, key = { it.id }) { transaction ->
                         SwipeableTransactionCard(
                             transaction = transaction,
                             amountsVisible = amountsVisible,
@@ -290,6 +260,43 @@ internal fun FinanceTransactionListScreen(
                             onDelete = { onDelete(transaction) }
                         )
                     }
+                }
+            } else {
+                item(key = "amount-sort-info") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(FinanceSpacing.xs))
+                            Text(
+                                "فهرست بر اساس ${filterState.sort.label} مرتب شده است",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                items(result.rows, key = { it.id }) { transaction ->
+                    SwipeableTransactionCard(
+                        transaction = transaction,
+                        amountsVisible = amountsVisible,
+                        onClick = { onClick(transaction) },
+                        onQuickConfirm = { onQuickConfirm(transaction) },
+                        onDelete = { onDelete(transaction) }
+                    )
                 }
             }
         }
@@ -342,8 +349,13 @@ private fun TransactionSearchBar(
             } else {
                 null
             },
-            placeholder = { Text("بانک، دسته، مبلغ یا توضیح...") },
-            shape = RoundedCornerShape(18.dp)
+            placeholder = { Text("فروشگاه، دسته، بانک یا مبلغ") },
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedBorderColor = Color.Transparent
+            )
         )
         FilledTonalIconButton(
             modifier = Modifier.size(52.dp),
@@ -383,12 +395,12 @@ private fun TransactionReviewBanner(
     val container = if (active) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
-        FinanceThemeTokens.colors.infoContainer
+        FinanceThemeTokens.colors.warningContainer
     }
     val content = if (active) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
-        FinanceThemeTokens.colors.onInfoContainer
+        FinanceThemeTokens.colors.onWarningContainer
     }
     FinanceCard(
         modifier = Modifier
@@ -402,7 +414,7 @@ private fun TransactionReviewBanner(
             FinanceIconTile(
                 icon = if (active) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
                 contentDescription = null,
-                tone = if (active) FinanceTone.PRIMARY else FinanceTone.INFO
+                tone = if (active) FinanceTone.PRIMARY else FinanceTone.WARNING
             )
             Spacer(Modifier.width(FinanceSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
@@ -535,60 +547,31 @@ private fun TransactionSummaryCard(
             .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
         contentPadding = PaddingValues(FinanceSpacing.sm)
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val narrow = maxWidth < 345.dp
-            if (narrow) {
-                Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
-                    TransactionSummaryMetric(
-                        label = "ورودی",
-                        valueToman = result.incomeToman,
-                        amountsVisible = amountsVisible,
-                        tone = FinanceTone.SUCCESS,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    TransactionSummaryMetric(
-                        label = "خروجی",
-                        valueToman = result.expenseToman,
-                        amountsVisible = amountsVisible,
-                        tone = FinanceTone.ERROR,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    TransactionSummaryMetric(
-                        label = "خالص",
-                        valueToman = result.netToman,
-                        amountsVisible = amountsVisible,
-                        tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
-                ) {
-                    TransactionSummaryMetric(
-                        label = "ورودی",
-                        valueToman = result.incomeToman,
-                        amountsVisible = amountsVisible,
-                        tone = FinanceTone.SUCCESS,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TransactionSummaryMetric(
-                        label = "خروجی",
-                        valueToman = result.expenseToman,
-                        amountsVisible = amountsVisible,
-                        tone = FinanceTone.ERROR,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TransactionSummaryMetric(
-                        label = "خالص",
-                        valueToman = result.netToman,
-                        amountsVisible = amountsVisible,
-                        tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
+        ) {
+            TransactionSummaryMetric(
+                label = "ورودی",
+                valueToman = result.incomeToman,
+                amountsVisible = amountsVisible,
+                tone = FinanceTone.SUCCESS,
+                modifier = Modifier.weight(1f)
+            )
+            TransactionSummaryMetric(
+                label = "خروجی",
+                valueToman = result.expenseToman,
+                amountsVisible = amountsVisible,
+                tone = FinanceTone.ERROR,
+                modifier = Modifier.weight(1f)
+            )
+            TransactionSummaryMetric(
+                label = "خالص",
+                valueToman = result.netToman,
+                amountsVisible = amountsVisible,
+                tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
+                modifier = Modifier.weight(1f)
+            )
         }
         if (result.transferToman > 0L || result.unknownUnitCount > 0) {
             Spacer(Modifier.height(FinanceSpacing.xs))
@@ -642,9 +625,9 @@ private fun TransactionSummaryMetric(
         FinanceTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
-        modifier = modifier.heightIn(min = 66.dp),
+        modifier = modifier.heightIn(min = 60.dp),
         shape = MaterialTheme.shapes.medium,
-        color = color.copy(alpha = 0.08f)
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xs),
@@ -656,11 +639,11 @@ private fun TransactionSummaryMetric(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                if (amountsVisible) "${MoneyFormatter.compactToman(valueToman)} تومان" else MoneyFormatter.maskedToman(),
+                if (amountsVisible) MoneyFormatter.compactToman(valueToman) else "••••",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = color,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -845,29 +828,45 @@ private fun SwipeableTransactionCard(
                     ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        transaction.suggestedCategory?.let { "پیشنهاد: $it" } ?: "نیازمند دسته‌بندی",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = FinanceThemeTokens.colors.warningContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = FinanceThemeTokens.colors.onWarningContainer
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                transaction.suggestedCategory?.let { suggestion ->
+                                    val confidence = transaction.suggestionConfidence
+                                        ?.let { " · ${MoneyFormatter.percent(it * 100)}" }.orEmpty()
+                                    "پیشنهاد: $suggestion$confidence"
+                                } ?: "نیازمند دسته‌بندی",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = FinanceThemeTokens.colors.onWarningContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (quickConfirm) {
-                        AssistChip(
+                        Button(
                             onClick = onQuickConfirm,
-                            label = { Text("تأیید سریع") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                        )
+                            contentPadding = PaddingValues(horizontal = FinanceSpacing.md),
+                            modifier = Modifier.heightIn(min = 40.dp)
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("تأیید", style = MaterialTheme.typography.labelLarge)
+                        }
                     } else {
                         TextButton(onClick = onClick) { Text("بررسی") }
                     }
