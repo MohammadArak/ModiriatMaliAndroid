@@ -278,8 +278,11 @@ jobs:
           (cd "$output_dir" && sha256sum -- *) > "$checksum_file"
           mv "$checksum_file" "$output_dir/SHA256SUMS.txt"
 
+      # Artifacts use the account's Actions storage quota, which may be exhausted.
+      # Releases are stored separately, so a failed upload must not block publishing.
       - name: Upload build outputs
         if: success()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ inputs.build_mode }}-self-hosted
@@ -310,6 +313,7 @@ jobs:
 
       - name: Upload diagnostics on failure
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}
