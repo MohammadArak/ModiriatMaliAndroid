@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SouthWest
+import androidx.compose.material.icons.rounded.SmsFailed
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,8 +106,10 @@ internal fun FinanceHomeScreen(
     val alerts = buildHomeAlerts(
         riskyBudget = snapshot.budgets.firstOrNull { it.ratio >= 0.85 },
         anomaly = snapshot.anomalies.firstOrNull(),
+        mismatch = remember(transactions) { BalanceMismatchDetector.detect(transactions).firstOrNull() },
         amountsVisible = amountsVisible,
-        onOpenAnalytics = onOpenAnalytics
+        onOpenAnalytics = onOpenAnalytics,
+        onImportSms = onImportSms
     )
     val budgets = snapshot.budgets.sortedByDescending { it.ratio }.take(3)
 
@@ -499,9 +503,24 @@ private data class HomeAlert(
 private fun buildHomeAlerts(
     riskyBudget: BudgetProgress?,
     anomaly: AnomalyExpense?,
+    mismatch: BalanceMismatch?,
     amountsVisible: Boolean,
-    onOpenAnalytics: () -> Unit
+    onOpenAnalytics: () -> Unit,
+    onImportSms: () -> Unit
 ): List<HomeAlert> = buildList {
+    mismatch?.let { gap ->
+        val account = gap.accountHint?.takeLast(4)?.let { " ${MoneyFormatter.toPersianDigits(it)}" }.orEmpty()
+        val direction = if (gap.differenceToman < 0) "کمتر" else "بیشتر"
+        add(
+            HomeAlert(
+                icon = Icons.Rounded.SmsFailed,
+                tone = FinanceTone.WARNING,
+                title = "موجودی ${gap.bankName}$account با تراکنش‌ها نمی‌خواند",
+                body = "${privateAmount(amountsVisible, MoneyFormatter.fullToman(abs(gap.differenceToman)))} $direction از انتظار · شاید پیامکی جا افتاده؛ صندوق پیامک را دوباره بخوانید",
+                onClick = onImportSms
+            )
+        )
+    }
     riskyBudget?.let { budget ->
         val over = budget.ratio >= 1.0
         val remaining = if (amountsVisible && !over) {
