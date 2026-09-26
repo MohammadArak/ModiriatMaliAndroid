@@ -1,5 +1,6 @@
 package com.personal.financemanager.sms
 
+import com.personal.financemanager.widget.FinanceWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,10 @@ class SmsReceiver : BroadcastReceiver() {
                 val body = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
                 val smsTimestamp = messages.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
                 val transaction = TransactionRepository(context).ingestSms(sender = sender, body = body, smsTimestamp = smsTimestamp)
-                if (transaction != null) NotificationHelper.showReviewNotification(context, transaction)
+                if (transaction != null) {
+                    NotificationHelper.showReviewNotification(context, transaction)
+                    FinanceWidgetProvider.refresh(context)
+                }
             } finally {
                 pendingResult.finish()
             }

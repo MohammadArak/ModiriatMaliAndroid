@@ -1,5 +1,6 @@
 package com.personal.financemanager.sms
 
+import com.personal.financemanager.widget.FinanceWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             try {
                 TransactionRepository(context).confirmSuggestion(transactionId)
                 NotificationManagerCompat.from(context).cancel(NotificationHelper.notificationId(transactionId))
+                FinanceWidgetProvider.refresh(context)
             } finally {
                 pendingResult.finish()
             }

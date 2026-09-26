@@ -115,6 +115,12 @@ class PrivacySettingsActivity : FragmentActivity() {
         window.decorView.postDelayed({ refreshDiagnostics() }, 250)
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Lock / hide-amounts decide whether the widget may show figures.
+        com.personal.financemanager.widget.FinanceWidgetProvider.refresh(this)
+    }
+
     override fun onDestroy() {
         executor.shutdown()
         super.onDestroy()

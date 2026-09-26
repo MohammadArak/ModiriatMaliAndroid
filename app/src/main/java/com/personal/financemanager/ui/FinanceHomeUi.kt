@@ -93,16 +93,8 @@ internal fun FinanceHomeScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit
 ) {
     val today = LocalDate.now(ZoneId.systemDefault())
-    val monthEnd = PersianDateFormatter.monthRange(today).endExclusive
     val upcoming = homeUpcomingPayments(snapshot.recurringExpenses)
-    val upcomingThisMonth = snapshot.recurringExpenses
-        .filter { it.daysUntilNext >= 0L && today.plusDays(it.daysUntilNext).isBefore(monthEnd) }
-        .sumOf { it.averageAmountToman }
-    val pace = if (snapshot.incomeToman > 0L) {
-        homeSpendingPace(snapshot.netToman, upcomingThisMonth, homeDaysLeftInMonth(today))
-    } else {
-        null
-    }
+    val pace = homeSafeToSpend(snapshot, today)
     val alerts = buildHomeAlerts(
         riskyBudget = snapshot.budgets.firstOrNull { it.ratio >= 0.85 },
         anomaly = snapshot.anomalies.firstOrNull(),

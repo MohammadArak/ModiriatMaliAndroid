@@ -81,6 +81,16 @@ internal fun homeSpendingPace(
     }
 }
 
+/** Safe-to-spend per day for the rest of this month, after reserving the bills still to come. */
+internal fun homeSafeToSpend(snapshot: FinanceSnapshot, today: java.time.LocalDate): HomeSpendingPace? {
+    if (snapshot.incomeToman <= 0L) return null
+    val monthEnd = PersianDateFormatter.monthRange(today).endExclusive
+    val upcomingThisMonth = snapshot.recurringExpenses
+        .filter { it.daysUntilNext >= 0L && today.plusDays(it.daysUntilNext).isBefore(monthEnd) }
+        .sumOf { it.averageAmountToman }
+    return homeSpendingPace(snapshot.netToman, upcomingThisMonth, homeDaysLeftInMonth(today))
+}
+
 /** Days left in the current Persian month, today included. */
 internal fun homeDaysLeftInMonth(today: java.time.LocalDate): Int =
     java.time.temporal.ChronoUnit.DAYS

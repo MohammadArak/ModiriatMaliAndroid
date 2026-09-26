@@ -1,5 +1,6 @@
 package com.personal.financemanager
 
+import com.personal.financemanager.widget.FinanceWidgetProvider
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,6 +33,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Anything reviewed or imported in this session shows up on the home screen right away.
+        FinanceWidgetProvider.refresh(this)
     }
 
     override fun onNewIntent(intent: Intent) {
