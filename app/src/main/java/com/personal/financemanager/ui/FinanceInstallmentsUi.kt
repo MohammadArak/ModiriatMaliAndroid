@@ -116,7 +116,7 @@ internal fun InstallmentCard(
             Spacer(Modifier.width(FinanceSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    maskSensitiveSms(series.title),
+                    MoneyFormatter.toPersianDigits(maskSensitiveSms(series.title)),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -182,7 +182,7 @@ internal fun InstallmentTotalDialog(
         text = {
             Column {
                 Text(
-                    "${maskSensitiveSms(series.title)} · ${MoneyFormatter.toPersianDigits(series.paidCount.toString())} قسط تاکنون پرداخت شده. " +
+                    "${MoneyFormatter.toPersianDigits(maskSensitiveSms(series.title))} · ${MoneyFormatter.toPersianDigits(series.paidCount.toString())} قسط تاکنون پرداخت شده. " +
                         "با تعداد کل، مانده بدهی و قسط‌های باقی‌مانده حساب می‌شود.",
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -243,7 +243,7 @@ internal fun HomeInstallmentsCard(
                 )
                 Spacer(Modifier.width(FinanceSpacing.sm))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(maskSensitiveSms(item.title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(MoneyFormatter.toPersianDigits(maskSensitiveSms(item.title)), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         dueLabel(item, nowMillis),
                         style = MaterialTheme.typography.bodySmall,
