@@ -77,6 +77,11 @@ private fun FinanceManagerContent(
     }
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Tags used before, most frequent first, offered as one-tap suggestions.
+    val knownTags = remember(transactions) {
+        transactions.flatMap { com.personal.financemanager.data.TransactionTags.parse(it.tags) }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+    }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
@@ -361,6 +366,7 @@ private fun FinanceManagerContent(
             transaction = tx,
             alternatives = alternatives,
             onCreateRule = { merchant, category -> ruleDraft = merchant to category },
+            knownTags = knownTags,
             amountsVisible = amountsVisible,
             snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },
@@ -383,7 +389,7 @@ private fun FinanceManagerContent(
                     )
                 }
             },
-            onSave = { type, category, reason, amountUnit ->
+            onSave = { type, category, reason, amountUnit, extras ->
                 val next = pending.firstOrNull { it.id != tx.id }
                 vm.updateTransaction(
                     transaction = tx,
@@ -391,6 +397,8 @@ private fun FinanceManagerContent(
                     category = category,
                     reason = reason,
                     amountUnit = amountUnit,
+                    tags = extras.tags,
+                    splits = extras.splits,
                     onComplete = {
                         selected = if (reviewOnly && tx.status == "PENDING") next else null
                         showEditUndo(

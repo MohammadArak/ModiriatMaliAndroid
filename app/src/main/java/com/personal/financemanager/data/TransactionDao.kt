@@ -163,4 +163,7 @@ interface TransactionDao {
         """
     )
     suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?, updatedAt: Long)
+
+    @Query("UPDATE transactions SET tags = :tags, splits = :splits, syncStatus = :syncStatus, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateTagsAndSplits(id: String, tags: String?, splits: String?, syncStatus: String, updatedAt: Long)
 }

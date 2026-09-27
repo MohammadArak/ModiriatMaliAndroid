@@ -520,6 +520,7 @@ internal fun FinanceTransactionRow(
                 Text(
                     buildString {
                         append(if (transfer) "انتقال بین حساب‌ها" else category)
+                        if (!tx.splits.isNullOrBlank() && !transfer) append(" +تقسیم")
                         tx.bankName?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
                         append(" · ").append(PersianDateFormatter.timeLabel(tx.transactionAt))
                     },
@@ -528,6 +529,15 @@ internal fun FinanceTransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                com.personal.financemanager.data.TransactionTags.parse(tx.tags).takeIf { it.isNotEmpty() }?.let { tags ->
+                    Text(
+                        tags.joinToString("  ") { "#$it" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (tx.status == "PENDING") {
                     Text(
                         "منتظر تأیید",

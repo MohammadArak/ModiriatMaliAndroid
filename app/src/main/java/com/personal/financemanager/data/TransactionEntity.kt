@@ -45,5 +45,9 @@ data class TransactionEntity(
     val suggestionConfidence: Double?,
     val createdAt: Long,
     val updatedAt: Long,
-    val deletedAt: Long?
+    val deletedAt: Long?,
+    /** Comma-separated user tags such as "سفر مشهد"; see [TransactionTags]. */
+    val tags: String? = null,
+    /** Extra categories for part of the amount; see [TransactionSplits]. */
+    val splits: String? = null
 )

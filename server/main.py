@@ -30,7 +30,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Modiriat Mali Sync API", version="1.4.0", lifespan=lifespan)
+app = FastAPI(title="Modiriat Mali Sync API", version="1.5.0", lifespan=lifespan)
 
 install_security_hardening(app)
 
@@ -78,6 +78,9 @@ def init_db() -> None:
         )
         # Backward-compatible migration for databases created by <= 1.2.0.
         _ensure_column(conn, "transactions", "dedupe_key", "TEXT")
+        # 1.5.0: tags and category splits.
+        _ensure_column(conn, "transactions", "tags", "TEXT")
+        _ensure_column(conn, "transactions", "splits", "TEXT")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_dedupe "
             "ON transactions(dedupe_key) WHERE dedupe_key IS NOT NULL"
@@ -192,6 +195,9 @@ class TransactionIn(BaseModel):
     created_at: int
     updated_at: int
     deleted_at: int | None = None
+    # 1.5.0: user tags ("a,b") and category splits ("category|toman;...").
+    tags: str | None = Field(default=None, max_length=300)
+    splits: str | None = Field(default=None, max_length=1000)
 
 
 class LearningRuleIn(BaseModel):
@@ -272,7 +278,7 @@ TRANSACTION_COLUMNS = [
     "account_hint", "sender", "raw_sms", "transaction_at", "received_at", "category", "subcategory", "note",
     "status", "source", "confidence", "merchant_name", "counterparty_hint", "context_kind", "context_amount",
     "context_amount_unit", "fee_amount", "suggested_category", "suggested_reason", "suggestion_confidence",
-    "created_at", "updated_at", "deleted_at",
+    "created_at", "updated_at", "deleted_at", "tags", "splits",
 ]
 RULE_COLUMNS = ["id", "match_type", "match_value", "display_value", "category", "reason", "confirmations", "corrections", "confidence", "created_at", "updated_at", "deleted_at"]
 BUDGET_COLUMNS = ["category", "monthly_limit_toman", "enabled", "created_at", "updated_at", "deleted_at"]
@@ -335,7 +341,7 @@ def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tup
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "version": "1.4.0", "time": int(time.time() * 1000)}
+    return {"ok": True, "service": "modiriat-mali", "version": "1.5.0", "time": int(time.time() * 1000)}
 
 
 @app.get("/api/v1/auth/check", dependencies=[Depends(require_key)])

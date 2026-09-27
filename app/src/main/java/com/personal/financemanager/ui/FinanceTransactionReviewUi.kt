@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.TransactionSplits
+import com.personal.financemanager.data.TransactionTags
 import com.personal.financemanager.ui.theme.FinanceSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,10 +70,11 @@ internal fun FinanceReviewSheet(
     snackbarHostState: SnackbarHostState,
     onDismiss: () -> Unit,
     onAcceptSuggestion: (String?) -> Unit,
-    onSave: (String, String, String?, String?) -> Unit,
+    onSave: (String, String, String?, String?, ReviewExtras) -> Unit,
     onDelete: () -> Unit,
     alternatives: List<Pair<String, Double>> = emptyList(),
-    onCreateRule: ((merchant: String, category: String) -> Unit)? = null
+    onCreateRule: ((merchant: String, category: String) -> Unit)? = null,
+    knownTags: List<String> = emptyList()
 ) {
     val transfer = isTransferTransaction(transaction)
     var type by remember(transaction.id) {
@@ -104,12 +107,23 @@ internal fun FinanceReviewSheet(
         CategoryCatalog.forType(type, transfer)
     }
     val cleanReason = reason.trim().takeIf { it.isNotEmpty() }
+    var tags by remember(transaction.id) { mutableStateOf(TransactionTags.parse(transaction.tags)) }
+    var splits by remember(transaction.id) { mutableStateOf(TransactionSplits.parse(transaction.splits)) }
+    val totalToman = MoneyFormatter.toToman(transaction.amount, amountUnit.ifBlank { transaction.amountUnit })
+    val splitsAllowed = !transfer && type == "EXPENSE"
+    val extras = ReviewExtras(
+        tags = TransactionTags.encode(tags),
+        splits = if (splitsAllowed) TransactionSplits.encode(splits) else null
+    )
     val changed = type != transaction.type ||
         category.trim() != transaction.category.orEmpty().trim() ||
         cleanReason != transaction.note?.trim()?.takeIf { it.isNotEmpty() } ||
-        amountUnit != transaction.amountUnit
+        amountUnit != transaction.amountUnit ||
+        extras.tags != transaction.tags ||
+        extras.splits != transaction.splits
     val canSave = category.isNotBlank() &&
         amountUnit.isNotBlank() &&
+        (!splitsAllowed || splitsValid(totalToman, splits)) &&
         (transaction.status == "PENDING" || changed)
 
     ModalBottomSheet(
@@ -340,6 +354,18 @@ internal fun FinanceReviewSheet(
                             Text("ساخت قانون برای «${MoneyFormatter.toPersianDigits(merchant)}»")
                         }
                     }
+                    if (splitsAllowed && totalToman > 0L) {
+                        FormSectionTitle("تقسیم بین دسته‌ها")
+                        SplitEditor(
+                            totalToman = totalToman,
+                            mainCategory = category.trim(),
+                            categoryOptions = categoryOptions,
+                            splits = splits,
+                            onChange = { splits = it }
+                        )
+                    }
+                    FormSectionTitle("برچسب‌ها")
+                    TagEditor(tags = tags, knownTags = knownTags, onChange = { tags = it })
                     Spacer(Modifier.height(FinanceSpacing.sm))
                     OutlinedTextField(
                         value = reason,
@@ -379,7 +405,8 @@ internal fun FinanceReviewSheet(
                                     type,
                                     if (transfer) "انتقال" else category.trim(),
                                     cleanReason,
-                                    amountUnit
+                                    amountUnit,
+                                    extras
                                 )
                             }
                         },
@@ -615,3 +642,6 @@ private fun FormSectionTitle(title: String) {
     )
     Spacer(Modifier.height(4.dp))
 }
+
+/** Tags and category splits edited in the review sheet, already encoded for storage. */
+internal data class ReviewExtras(val tags: String?, val splits: String?)

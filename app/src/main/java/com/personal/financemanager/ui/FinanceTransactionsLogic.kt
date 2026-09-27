@@ -260,6 +260,9 @@ private fun transactionSearchText(transaction: TransactionEntity): String {
             transaction.suggestedCategory,
             transaction.suggestedReason,
             transaction.note,
+            // "#سفر" and "سفر" both find tagged transactions; split categories are searchable too.
+            transaction.tags?.split(',')?.joinToString(" ") { "#${it.trim()} ${it.trim()}" },
+            transaction.splits?.split(';')?.joinToString(" ") { it.substringBefore('|') },
             transaction.sender,
             transaction.rawSms,
             transaction.amount.toString(),

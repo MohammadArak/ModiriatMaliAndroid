@@ -99,6 +99,25 @@ class AppScreenshotTest {
         save("light-7-review-sheet")
     }
 
+    /** The whole review sheet, including the split and tag editors near the bottom. */
+    @Test
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    fun reviewSheetFullLength() {
+        compose.setContent {
+            FinanceManagerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    FinanceManagerAppUi()
+                }
+            }
+        }
+        settle(20)
+        clickLast("تراکنش‌ها")
+        settle(8)
+        clickLast("رستوران برگ")
+        settle(12)
+        save("light-10-review-sheet-full")
+    }
+
     private fun settle(times: Int) = repeat(times) {
         Thread.sleep(250)
         compose.waitForIdle()
@@ -162,7 +181,9 @@ class AppScreenshotTest {
             pending: Boolean = false,
             suggestion: String? = null,
             balance: Long? = null,
-            account: String = "۱۲۳۴"
+            account: String = "۱۲۳۴",
+            tags: String? = null,
+            splits: String? = null
         ) {
             val at = now - hoursAgo * hour
             index++
@@ -178,7 +199,7 @@ class AppScreenshotTest {
                     contextAmountUnit = null, feeAmount = null, suggestedCategory = suggestion,
                     suggestedReason = suggestion?.let { "بر اساس ۴ تأیید قبلی" },
                     suggestionConfidence = suggestion?.let { 0.92 },
-                    createdAt = at, updatedAt = at, deletedAt = null
+                    createdAt = at, updatedAt = at, deletedAt = null, tags = tags, splits = splits
                 )
             )
         }
@@ -190,7 +211,7 @@ class AppScreenshotTest {
         tx("TRANSFER", 5_000_000, "مهر ایران", "انتقال به پس‌انداز", "انتقال", 50, balance = 13_000_000, account = "۸۰۲۲")
         tx("EXPENSE", 15_000_000, "ملی", "اجاره", "خانه", 70)
         tx("EXPENSE", 2_880_000, "ملت", "سینما و کافه", "تفریح", 80)
-        tx("EXPENSE", 4_910_000, "ملت", "هایپر استار", "خوراک", 90)
+        tx("EXPENSE", 4_910_000, "ملت", "هایپر استار", "خوراک", 90, tags = "خرید ماهانه", splits = "خانه|1200000")
         // Monthly bills with a stable cadence feed the "upcoming payments" section.
         listOf(27L, 57L, 87L).forEach { days -> tx("EXPENSE", 680_000, "ملت", "قبض گاز", "قبوض", days * 24) }
         listOf(23L, 53L, 83L).forEach { days -> tx("EXPENSE", 890_000, "ملت", "اینترنت", "قبوض", days * 24) }

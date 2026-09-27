@@ -31,7 +31,7 @@ class FinanceDatabaseMigrationTest {
     }
 
     @Test
-    fun migrateFromVersion1To8PreservesTransactionAndBuildsCurrentSchema() = runBlocking {
+    fun migrateFromVersion1To9PreservesTransactionAndBuildsCurrentSchema() = runBlocking {
         createVersion1Database()
 
         val room = Room.databaseBuilder(context, FinanceDatabase::class.java, TEST_DB)
@@ -45,9 +45,11 @@ class FinanceDatabaseMigrationTest {
         assertEquals(125_000L, legacy.amount)
         assertNull(legacy.deletedAt)
         assertNull(legacy.merchantName)
+        assertNull(legacy.tags)
+        assertNull(legacy.splits)
 
         val sqlite = room.openHelper.writableDatabase
-        assertEquals(8, sqlite.version)
+        assertEquals(9, sqlite.version)
         val expectedTables = setOf(
             "transactions", "sms_patterns", "sms_contexts", "learning_rules",
             "budgets", "wealth_items", "financial_goals", "goal_movements"
@@ -142,6 +144,6 @@ class FinanceDatabaseMigrationTest {
     }
 
     private companion object {
-        const val TEST_DB = "migration-v1-to-v8.db"
+        const val TEST_DB = "migration-v1-to-v9.db"
     }
 }

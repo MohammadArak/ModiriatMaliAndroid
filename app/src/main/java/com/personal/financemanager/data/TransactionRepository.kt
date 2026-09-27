@@ -312,7 +312,9 @@ class TransactionRepository(context: Context) {
         type: String,
         category: String,
         note: String?,
-        correctedAmountUnit: String? = null
+        correctedAmountUnit: String? = null,
+        tags: String? = transaction.tags,
+        splits: String? = transaction.splits
     ) {
         val cleanType = type.takeIf { it == "INCOME" || it == "EXPENSE" || it == "TRANSFER" }
             ?: transaction.type
@@ -334,6 +336,11 @@ class TransactionRepository(context: Context) {
             syncStatus = syncStatus,
             updatedAt = System.currentTimeMillis()
         )
+        // Transfers never split: the whole amount moved between accounts.
+        val safeSplits = if (safeType == "EXPENSE" && transaction.contextKind != "TRANSFER") splits else null
+        if (tags != transaction.tags || safeSplits != transaction.splits) {
+            dao.updateTagsAndSplits(transaction.id, tags, safeSplits, syncStatus, System.currentTimeMillis())
+        }
         scheduleSyncIfNeeded(syncStatus)
     }
 

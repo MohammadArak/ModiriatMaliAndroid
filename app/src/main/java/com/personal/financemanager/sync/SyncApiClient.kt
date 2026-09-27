@@ -209,6 +209,8 @@ private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("suggested_category", suggestedCategory)
     putNullable("suggested_reason", suggestedReason)
     putNullable("suggestion_confidence", suggestionConfidence)
+    putNullable("tags", tags)
+    putNullable("splits", splits)
     put("created_at", createdAt)
     put("updated_at", updatedAt)
     putNullable("deleted_at", deletedAt)
@@ -334,7 +336,9 @@ private fun JSONObject.toEntity(): TransactionEntity {
         suggestionConfidence = nullableDouble("suggestion_confidence"),
         createdAt = getLong("created_at"),
         updatedAt = getLong("updated_at"),
-        deletedAt = nullableLong("deleted_at")
+        deletedAt = nullableLong("deleted_at"),
+        tags = nullableString("tags"),
+        splits = nullableString("splits")
     )
 }
 

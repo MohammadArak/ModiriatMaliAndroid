@@ -60,7 +60,7 @@ def main() -> None:
         with TestClient(api.app) as client:
             health = client.get("/health")
             assert health.status_code == 200, health.text
-            assert health.json()["version"] == "1.4.0"
+            assert health.json()["version"] == "1.5.0"
 
             auth_ok = client.get("/api/v1/auth/check", headers=headers)
             auth_bad = client.get("/api/v1/auth/check", headers={"X-API-Key": "wrong"})
@@ -81,6 +81,13 @@ def main() -> None:
             assert duplicate_push.json()["id_aliases"] == {"tx-other-device": "tx-smoke-1"}
             stats_after_dedupe = client.get("/api/v1/stats", headers=headers).json()
             assert stats_after_dedupe["transactions"] == 1
+
+            # 1.5.0: tags and category splits round-trip.
+            tagged = {**make_tx(2, 1787150000500, tx_id="tx-tagged", dedupe="tagged-dedupe"),
+                      "tags": "سفر مشهد,کار", "splits": "خوراک|30000;خرید|20000"}
+            assert client.post("/api/v1/sync/push", headers=headers, json={"transactions": [tagged]}).status_code == 200
+            tagged_row = next(t for t in client.get("/api/v1/sync/pull?updated_after=0", headers=headers).json()["transactions"] if t["id"] == "tx-tagged")
+            assert tagged_row["tags"] == "سفر مشهد,کار" and tagged_row["splits"] == "خوراک|30000;خرید|20000"
 
             # Legacy cleanup: two pre-dedupe rows may already exist with NULL dedupe_key.
             legacy_a = make_tx(20, tx["updated_at"] + 10, tx_id="legacy-a")

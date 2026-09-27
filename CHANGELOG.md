@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0 — split transactions, tags, lock cover
+- Split a transaction across several categories; the transaction's own category keeps the remainder. Category totals, budgets and history use the split parts.
+- Tags on transactions (e.g. a trip), searchable with or without '#', shown on rows, suggested from earlier tags.
+- Database v9 (two nullable columns, simple migration). Backups include tags and splits; v8 backups still restore. CSV export has a tags column.
+- Server 1.5.0 stores tags and splits; an older server's echo no longer wipes them locally.
+- Privacy: an opaque cover hides the app until the lock gate is passed (the first frames used to show data).
+
 ## 2.3.0 — instalment reminders and debt, rule shortcuts
 - Remaining instalment debt (plans with a known length) counts as a liability in net worth and the breakdown.
 - Daily reminder: two days before a plan's due date, on the day, and once when overdue; sent once per due date, amounts hidden under app lock or hide-amounts, generic text on the lock screen. On/off switch in the instalments summary.
