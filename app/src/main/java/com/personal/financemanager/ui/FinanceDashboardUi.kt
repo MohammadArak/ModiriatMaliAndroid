@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.School
@@ -82,6 +83,7 @@ internal val FinanceCategories = listOf(
     "سرمایه‌گذاری",
     "کسب‌وکار",
     "تفریح",
+    "اقساط و بدهی",
     "انتقال",
     "سایر"
 )
@@ -573,6 +575,7 @@ internal fun categoryTint(category: String): Color {
         category.contains("سرمایه") -> tone(0xFF006C4F, 0xFF55DDAD)
         category.contains("کسب") -> tone(0xFF7F5600, 0xFFFCBB49)
         category.contains("تفریح") -> tone(0xFF755B00, 0xFFECC246)
+        category.contains("اقساط") -> tone(0xFF4F6354, 0xFFB6CCB9)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
@@ -590,6 +593,7 @@ internal fun categoryIcon(category: String, income: Boolean, transfer: Boolean):
     category.contains("سرمایه") -> Icons.Rounded.TrendingUp
     category.contains("کسب") -> Icons.Rounded.BusinessCenter
     category.contains("تفریح") -> Icons.Rounded.Movie
+    category.contains("اقساط") -> Icons.Rounded.Payments
     else -> Icons.Rounded.ReceiptLong
 }
 

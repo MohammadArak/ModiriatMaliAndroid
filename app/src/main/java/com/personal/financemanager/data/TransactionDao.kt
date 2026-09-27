@@ -103,13 +103,13 @@ interface TransactionDao {
         """
         SELECT * FROM transactions
         WHERE deletedAt IS NULL
-          AND type = 'EXPENSE'
+          AND type = :type
           AND bankName = :bankName
           AND transactionAt BETWEEN :from AND :to
         ORDER BY ABS(transactionAt - :targetTime) ASC
         """
     )
-    suspend fun findExpenseNear(bankName: String, from: Long, to: Long, targetTime: Long): List<TransactionEntity>
+    suspend fun findNear(type: String, bankName: String, from: Long, to: Long, targetTime: Long): List<TransactionEntity>
 
     @Query(
         """

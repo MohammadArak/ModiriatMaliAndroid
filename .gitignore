@@ -36,3 +36,7 @@ SHA256SUMS.txt
 # User financial exports / backups
 *.mfb
 ModiriatMali-transactions-*.csv
+
+# Private SMS exports used for local accuracy reports; never commit.
+sms-*.xml
+/private/

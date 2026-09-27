@@ -158,11 +158,16 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    // Local accuracy report over a private SMS export; never committed (see SmsCorpusReportTest).
+    systemProperty("smsCorpus", project.findProperty("smsCorpus")?.toString() ?: "")
     if (project.findProperty("screenshots") == "true") {
         systemProperty("roborazzi.test.record", "true")
     } else {
         // Keep regular CI runs fast: Robolectric would otherwise download its Android jar.
         filter.excludeTestsMatching("*AppScreenshotTest")
         filter.excludeTestsMatching("*SecurityScreensScreenshotTest")
+    }
+    if (project.findProperty("smsCorpus") == null) {
+        filter.excludeTestsMatching("*SmsCorpusReportTest")
     }
 }

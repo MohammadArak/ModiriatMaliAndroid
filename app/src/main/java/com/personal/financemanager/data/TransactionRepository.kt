@@ -3,7 +3,9 @@ package com.personal.financemanager.data
 import android.content.Context
 import com.personal.financemanager.parser.SmsProcessingInspector
 import com.personal.financemanager.parser.SmsProcessingOutcome
+import com.personal.financemanager.parser.BankSmsContextParser
 import com.personal.financemanager.parser.SmartTransactionClassifier
+import com.personal.financemanager.parser.SmartTransactionSuggestion
 import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +69,7 @@ class TransactionRepository(context: Context) {
         }
 
         val now = System.currentTimeMillis()
+        val bodySuggestion = SmartTransactionClassifier.classifyBody(parsed.type, body)
         val entity = TransactionEntity(
             id = UUID.nameUUIDFromBytes(dedupeKey.toByteArray(Charsets.UTF_8)).toString(),
             dedupeKey = dedupeKey,
@@ -94,9 +97,9 @@ class TransactionRepository(context: Context) {
             contextAmount = null,
             contextAmountUnit = null,
             feeAmount = null,
-            suggestedCategory = null,
-            suggestedReason = null,
-            suggestionConfidence = null,
+            suggestedCategory = bodySuggestion?.category,
+            suggestedReason = bodySuggestion?.reason,
+            suggestionConfidence = bodySuggestion?.confidence,
             createdAt = now,
             updatedAt = now,
             deletedAt = null
@@ -140,13 +143,12 @@ class TransactionRepository(context: Context) {
     }
 
     private suspend fun tryMatchTransaction(transaction: TransactionEntity) {
-        if (transaction.type != "EXPENSE") return
+        if (transaction.type != "EXPENSE" && transaction.type != "INCOME") return
         val bank = transaction.bankName ?: return
-        val window = 10 * 60 * 1000L
         val contexts = contextDao.findUnmatchedNear(
             bankName = bank,
-            from = transaction.transactionAt - window,
-            to = transaction.transactionAt + window,
+            from = transaction.transactionAt - MAX_CONTEXT_WINDOW_MS,
+            to = transaction.transactionAt + MAX_CONTEXT_WINDOW_MS,
             targetTime = transaction.transactionAt
         )
         val best = contexts
@@ -157,8 +159,9 @@ class TransactionRepository(context: Context) {
     }
 
     private suspend fun tryMatchContext(context: SmsContextEntity) {
-        val window = 10 * 60 * 1000L
-        val candidates = dao.findExpenseNear(
+        val window = contextWindowMs(context.kind)
+        val candidates = dao.findNear(
+            type = expectedType(context.kind),
             bankName = context.bankName,
             from = context.smsTimestamp - window,
             to = context.smsTimestamp + window,
@@ -171,14 +174,24 @@ class TransactionRepository(context: Context) {
         attach(best, context)
     }
 
+    /** A loan deposit notice can arrive hours after the deposit; everything else within minutes. */
+    private fun contextWindowMs(kind: String): Long =
+        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) MAX_CONTEXT_WINDOW_MS else 10 * 60 * 1000L
+
+    private fun expectedType(kind: String): String =
+        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) "INCOME" else "EXPENSE"
+
     private fun compatible(tx: TransactionEntity, context: SmsContextEntity): Boolean {
-        if (tx.bankName != context.bankName || tx.type != "EXPENSE") return false
+        if (tx.bankName != context.bankName || tx.type != expectedType(context.kind)) return false
+        if (abs(tx.transactionAt - context.smsTimestamp) > contextWindowMs(context.kind)) return false
         val txRial = toRial(tx.amount, tx.amountUnit)
         val ctxRial = toRial(context.amount, context.amountUnit)
         if (txRial <= 0 || ctxRial <= 0) return false
         val diff = txRial - ctxRial
         return when (context.kind) {
-            "PURCHASE" -> abs(diff) <= 1_000L
+            "PURCHASE",
+            BankSmsContextParser.KIND_LOAN_REPAYMENT,
+            BankSmsContextParser.KIND_LOAN_DISBURSEMENT -> abs(diff) <= 1_000L
             "TRANSFER" -> diff in 0L..250_000L
             else -> false
         }
@@ -213,7 +226,10 @@ class TransactionRepository(context: Context) {
             context.merchantName,
             context.counterpartyHint
         )
-        val suggestion = personalSuggestion ?: genericSuggestion
+        // Keep a suggestion the balance SMS itself produced when the context adds nothing.
+        val suggestion = personalSuggestion ?: genericSuggestion ?: tx.suggestedCategory?.let {
+            SmartTransactionSuggestion(it, tx.suggestedReason.orEmpty(), tx.suggestionConfidence ?: 0.0)
+        }
 
         dao.attachContext(
             transactionId = tx.id,
@@ -394,5 +410,10 @@ class TransactionRepository(context: Context) {
 
     private fun scheduleSyncIfNeeded(syncStatus: String) {
         if (syncStatus == "PENDING") SyncScheduler.enqueueNow(appContext)
+    }
+
+    private companion object {
+        /** Widest pairing window, used by loan deposit notices. */
+        const val MAX_CONTEXT_WINDOW_MS = 36L * 60L * 60L * 1000L
     }
 }

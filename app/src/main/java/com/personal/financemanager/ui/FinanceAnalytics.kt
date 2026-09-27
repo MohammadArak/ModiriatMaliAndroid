@@ -262,7 +262,7 @@ internal object FinanceAnalytics {
             DayPoint(
                 label = MoneyFormatter.toPersianDigits(PersianDateFormatter.jalaliDayOfMonth(date).toString()),
                 expenseToman = rows.filter { it.type == "EXPENSE" }.sumOf(::amountToman),
-                incomeToman = rows.filter { it.type == "INCOME" }.sumOf(::amountToman)
+                incomeToman = rows.filter(::countsAsIncome).sumOf(::amountToman)
             )
         }
 
@@ -445,7 +445,7 @@ internal object FinanceAnalytics {
         val start = range.startInclusive.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = range.endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
         val rows = transactions.filter { it.transactionAt in start until end }
-        val income = rows.filter { it.type == "INCOME" }.sumOf(::amountToman)
+        val income = rows.filter(::countsAsIncome).sumOf(::amountToman)
         val expense = rows.filter { it.type == "EXPENSE" }.sumOf(::amountToman)
         val net = income - expense
         val savingsRate = if (income > 0L) {

@@ -77,7 +77,7 @@ object AccountAnalytics {
                 it.transactionAt in monthStart until monthEnd && it.id !in internalIds
             }
             val monthIncome = monthRows
-                .filter { it.type == "INCOME" }
+                .filter(::countsAsIncome)
                 .sumOf { MoneyFormatter.toToman(it.amount, it.amountUnit) }
             val monthExpense = monthRows
                 .filter { it.type == "EXPENSE" }
