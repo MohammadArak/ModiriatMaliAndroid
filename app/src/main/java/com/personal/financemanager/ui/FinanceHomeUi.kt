@@ -90,7 +90,9 @@ internal fun FinanceHomeScreen(
     pendingSyncCount: Int,
     onOpenSettings: () -> Unit,
     amountsVisible: Boolean,
-    onAmountsVisibilityChange: (Boolean) -> Unit
+    onAmountsVisibilityChange: (Boolean) -> Unit,
+    installments: List<InstallmentSeries> = emptyList(),
+    onOpenInstallments: () -> Unit = onOpenWealth
 ) {
     val today = LocalDate.now(ZoneId.systemDefault())
     val upcoming = homeUpcomingPayments(snapshot.recurringExpenses)
@@ -171,6 +173,18 @@ internal fun FinanceHomeScreen(
             item {
                 HomeSpacer(FinanceSpacing.md)
                 HomeUpcomingCard(payments = upcoming, today = today, amountsVisible = amountsVisible)
+            }
+        }
+        if (installments.any { !it.finished }) {
+            item {
+                HomeSpacer(FinanceSpacing.xl)
+                HomeSectionTitle(title = "اقساط", actionLabel = "همه اقساط", onAction = onOpenInstallments)
+                HomeInstallmentsCard(
+                    series = installments,
+                    amountsVisible = amountsVisible,
+                    nowMillis = System.currentTimeMillis(),
+                    onOpen = onOpenInstallments
+                )
             }
         }
         goalPortfolio.nextGoal?.let { goal ->

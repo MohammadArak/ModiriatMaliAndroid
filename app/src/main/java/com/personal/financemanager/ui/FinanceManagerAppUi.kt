@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personal.financemanager.data.PersonalCategoryModel
 import com.personal.financemanager.data.TransactionEntity
 import kotlinx.coroutines.launch
 
@@ -69,6 +70,11 @@ private fun FinanceManagerContent(
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val installments = remember(transactions, installmentTotals) {
+        InstallmentTracker.build(transactions, installmentTotals)
+    }
+    var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
@@ -202,6 +208,11 @@ private fun FinanceManagerContent(
                         tab = AppTab.SETTINGS
                     },
                     onOpenWealth = { tab = AppTab.WEALTH },
+                    installments = installments,
+                    onOpenInstallments = {
+                        wealthSectionRequest = WealthScreenSection.INSTALLMENTS
+                        tab = AppTab.WEALTH
+                    },
                     onOpenAnalytics = { tab = AppTab.ANALYTICS },
                     onOpenTransactions = {
                         reviewOnly = false
@@ -267,7 +278,11 @@ private fun FinanceManagerContent(
                     onDeleteGoalMovement = { movement, done ->
                         vm.deleteGoalMovement(movement, done)
                     },
-                    onRestoreGoalMovement = vm::restoreGoalMovement
+                    onRestoreGoalMovement = vm::restoreGoalMovement,
+                    installments = installments,
+                    onSetInstallmentTotal = vm::setInstallmentTotal,
+                    requestedSection = wealthSectionRequest,
+                    onSectionRequestHandled = { wealthSectionRequest = null }
                 )
 
                 AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
@@ -321,8 +336,12 @@ private fun FinanceManagerContent(
     }
 
     selected?.let { tx ->
+        val alternatives = remember(tx, transactions) {
+            if (tx.status == "PENDING") PersonalCategoryModel.rank(tx, transactions) else emptyList()
+        }
         FinanceReviewSheet(
             transaction = tx,
+            alternatives = alternatives,
             amountsVisible = amountsVisible,
             snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },

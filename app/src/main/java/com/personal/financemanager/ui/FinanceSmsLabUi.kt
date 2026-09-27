@@ -132,6 +132,7 @@ internal fun FinanceSmsLabScreen(
     var editorRequest by remember { mutableStateOf<PatternEditorRequest?>(null) }
     var patternToDelete by remember { mutableStateOf<SmsPatternEntity?>(null) }
     var ruleToForget by remember { mutableStateOf<LearningRuleEntity?>(null) }
+    var userRuleDialogOpen by rememberSaveable { mutableStateOf(false) }
 
     fun scanInbox() {
         if (scanning) return
@@ -291,6 +292,10 @@ internal fun FinanceSmsLabScreen(
                 }
 
                 SmsLabTab.LEARNING -> {
+                    item {
+                        UserRuleIntroCard(onAdd = { userRuleDialogOpen = true })
+                        Spacer(Modifier.height(8.dp))
+                    }
                     item { SmsLearningIntroCard(learningRules) }
                     if (learningRules.isEmpty()) {
                         item {
@@ -309,6 +314,22 @@ internal fun FinanceSmsLabScreen(
                     }
                 }
             }
+        }
+
+        if (userRuleDialogOpen) {
+            UserRuleDialog(
+                onDismiss = { userRuleDialogOpen = false },
+                onSave = { merchant, min, max, category ->
+                    userRuleDialogOpen = false
+                    vm.saveUserRule(merchant, min, max, category) { saved ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (saved) "قانون ذخیره شد و پیشنهادهای منتظر تأیید به‌روز شدند" else "نام پذیرنده خالی است"
+                            )
+                        }
+                    }
+                }
+            )
         }
 
         SnackbarHost(
@@ -906,7 +927,11 @@ private fun SmsLearningRuleCard(rule: LearningRuleEntity, onForget: () -> Unit) 
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${if (rule.matchType == "MERCHANT") "پذیرنده" else "مقصد انتقال"} ← ${rule.category}",
+                    when (rule.matchType) {
+                        "MERCHANT" -> "پذیرنده ← ${rule.category}"
+                        com.personal.financemanager.data.UserCategoryRule.MATCH_TYPE -> "قانون دستی"
+                        else -> "مقصد انتقال ← ${rule.category}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold

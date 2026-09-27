@@ -89,6 +89,9 @@ class AppScreenshotTest {
         clickLast("هدف‌ها", substring = true)
         settle(8)
         save("light-6-goals")
+        clickLast("اقساط", substring = true)
+        settle(8)
+        save("light-8-installments")
         clickLast("تراکنش‌ها")
         settle(8)
         clickLast("رستوران برگ")
@@ -191,6 +194,9 @@ class AppScreenshotTest {
         // Monthly bills with a stable cadence feed the "upcoming payments" section.
         listOf(27L, 57L, 87L).forEach { days -> tx("EXPENSE", 680_000, "ملت", "قبض گاز", "قبوض", days * 24) }
         listOf(23L, 53L, 83L).forEach { days -> tx("EXPENSE", 890_000, "ملت", "اینترنت", "قبوض", days * 24) }
+        // An instalment plan (Snapp Pay) and a bank loan feed the instalments section.
+        listOf(3L, 33L, 63L).forEach { days -> tx("EXPENSE", 932_000, "ملت", "اسنپ پی", "اقساط و بدهی", days * 24) }
+        listOf(12L, 42L).forEach { days -> tx("EXPENSE", 524_100, "ملت", "قرارداد …7905", "اقساط و بدهی", days * 24) }
         val t = now
         db.budgetDao().upsert(BudgetEntity("خوراک", 8_000_000, true, t, t, null))
         db.budgetDao().upsert(BudgetEntity("تفریح", 3_000_000, true, t, t, null))

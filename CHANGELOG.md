@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0 — instalments, user rules, likely categories
+- Instalment tracker: payments categorised as instalments (plus bank loan repayments and confident pending suggestions) are grouped by payee and amount into plans, with the interval, next due date and overdue state. The user can enter a plan's total length to see remaining instalments and debt (kept on the device). New اقساط section in Wealth and a card on Home.
+- User rules: "merchant contains X, amount between A and B → category". Stored as learning rules (USER_RULE) so they sync; they win over every automatic suggestion and refresh pending suggestions when saved or deleted.
+- Review sheet: when similar past transactions point to more than one category, the top candidates appear as one-tap chips with their share.
+
 ## 2.1.0 — whole-inbox parsing and learned categories
 Measured on a real 439-message inbox (kept out of the repository).
 - Mehr Iran balance SMS were never recorded: the bank wraps the account number in bidi control characters (U+202A..U+202C). Text normalization now strips them, recovering every Mehr Iran transaction.

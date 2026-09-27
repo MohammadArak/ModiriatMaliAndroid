@@ -8,6 +8,7 @@ import com.personal.financemanager.data.BudgetRepository
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.LearningRuleRepository
 import com.personal.financemanager.data.FinancialGoalEntity
+import com.personal.financemanager.data.InstallmentPlanStore
 import com.personal.financemanager.data.FinancialGoalRepository
 import com.personal.financemanager.data.GoalMovementEntity
 import com.personal.financemanager.data.SmsPatternDraft
@@ -23,7 +24,9 @@ import com.personal.financemanager.sync.SyncApiClient
 import com.personal.financemanager.sync.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -39,6 +42,14 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val wealthRepo = WealthRepository(application)
     private val goalRepo = FinancialGoalRepository(application)
     private val serverPrefs = ServerPreferences(application)
+    private val installmentPlans = InstallmentPlanStore(application)
+    private val _installmentTotals = MutableStateFlow(installmentPlans.totals())
+    val installmentTotals: StateFlow<Map<String, Int>> = _installmentTotals.asStateFlow()
+
+    fun setInstallmentTotal(seriesId: String, total: Int?) {
+        installmentPlans.setTotal(seriesId, total)
+        _installmentTotals.value = installmentPlans.totals()
+    }
 
     init {
         // Suggestions stored by an older app version (or before recent confirmations) are
@@ -316,6 +327,26 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    fun saveUserRule(
+        merchantContains: String,
+        minToman: Long?,
+        maxToman: Long?,
+        category: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val label = com.personal.financemanager.data.UserCategoryRule.describe(merchantContains, minToman, maxToman) {
+                MoneyFormatter.fullToman(it)
+            } + " ← $category"
+            val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label)
+            if (saved != null) {
+                withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
+                SyncScheduler.enqueueNow(getApplication())
+            }
+            onComplete(saved != null)
+        }
+    }
+
     fun deleteLearningRule(id: String) {
         viewModelScope.launch {
             learningRepo.delete(id)
@@ -329,6 +360,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     ) {
         viewModelScope.launch {
             learningRepo.delete(rule.id)
+            withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
             SyncScheduler.enqueueNow(getApplication())
             onComplete()
         }
