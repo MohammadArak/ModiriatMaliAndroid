@@ -73,12 +73,17 @@ internal fun parseToman(text: String): Long? = text.mapNotNull { ch ->
 @Composable
 internal fun UserRuleDialog(
     onDismiss: () -> Unit,
-    onSave: (merchant: String, minToman: Long?, maxToman: Long?, category: String) -> Unit
+    onSave: (merchant: String, minToman: Long?, maxToman: Long?, category: String) -> Unit,
+    initialMerchant: String = "",
+    initialMinToman: Long? = null,
+    initialMaxToman: Long? = null,
+    initialCategory: String = "",
+    editing: Boolean = false
 ) {
-    var merchant by rememberSaveable { mutableStateOf("") }
-    var minText by rememberSaveable { mutableStateOf("") }
-    var maxText by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
+    var merchant by rememberSaveable { mutableStateOf(initialMerchant) }
+    var minText by rememberSaveable { mutableStateOf(initialMinToman?.toString().orEmpty()) }
+    var maxText by rememberSaveable { mutableStateOf(initialMaxToman?.toString().orEmpty()) }
+    var category by rememberSaveable { mutableStateOf(initialCategory) }
     val min = parseToman(minText)
     val max = parseToman(maxText)
     val rangeValid = min == null || max == null || min <= max
@@ -86,7 +91,7 @@ internal fun UserRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("قانون دسته‌بندی") },
+        title = { Text(if (editing) "ویرایش قانون" else "قانون دسته‌بندی") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
