@@ -24,6 +24,34 @@ class LearningRuleRepository(context: Context) {
 
     suspend fun userRules(): List<UserCategoryRule> = dao.getAll().mapNotNull(UserCategoryRule::from)
 
+    suspend fun installmentTotals(): Map<String, Int> = InstallmentPlanRule.totals(dao.getAll())
+
+    /** Saves (or with a null/zero total, retires) the length of one instalment plan. */
+    suspend fun setInstallmentTotal(seriesId: String, total: Int?, title: String) {
+        val now = System.currentTimeMillis()
+        val existing = dao.findAny(InstallmentPlanRule.MATCH_TYPE, seriesId)
+        if (total == null || total <= 0) {
+            existing?.takeIf { it.deletedAt == null }?.let { dao.markDeleted(it.id, now, now) }
+            return
+        }
+        dao.upsert(
+            LearningRuleEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                matchType = InstallmentPlanRule.MATCH_TYPE,
+                matchValue = seriesId,
+                displayValue = title,
+                category = com.personal.financemanager.parser.SmartTransactionClassifier.CATEGORY_INSTALLMENTS,
+                reason = null,
+                confirmations = total,
+                corrections = 0,
+                confidence = 1.0,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+                deletedAt = null
+            )
+        )
+    }
+
     /** Creates or replaces a user rule; returns null when the merchant text is empty. */
     suspend fun saveUserRule(
         merchantContains: String,

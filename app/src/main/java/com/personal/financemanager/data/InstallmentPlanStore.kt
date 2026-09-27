@@ -10,12 +10,11 @@ import androidx.core.content.edit
 class InstallmentPlanStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("installment_plans", Context.MODE_PRIVATE)
 
-    fun totals(): Map<String, Int> = prefs.all.mapNotNull { (key, value) -> (value as? Int)?.let { key to it } }.toMap()
+    /** Totals saved by 2.2.0–2.4.0, before they moved to synced learning rules. */
+    fun legacyTotals(): Map<String, Int> = prefs.all.mapNotNull { (key, value) -> (value as? Int)?.let { key to it } }.toMap()
 
-    fun setTotal(seriesId: String, total: Int?) {
-        prefs.edit {
-            if (total == null || total <= 0) remove(seriesId) else putInt(seriesId, total)
-        }
+    fun clearLegacyTotals() {
+        prefs.edit { clear() }
     }
 
     private val reminderPrefs = context.applicationContext.getSharedPreferences("installment_reminders", Context.MODE_PRIVATE)

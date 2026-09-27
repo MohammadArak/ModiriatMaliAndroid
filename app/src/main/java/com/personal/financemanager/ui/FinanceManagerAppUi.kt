@@ -288,7 +288,9 @@ private fun FinanceManagerContent(
                     },
                     onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
-                    onSetInstallmentTotal = vm::setInstallmentTotal,
+                    onSetInstallmentTotal = { id, total ->
+                        vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty())
+                    },
                     installmentRemindersEnabled = installmentReminders,
                     onInstallmentRemindersChange = vm::setInstallmentReminders,
                     requestedSection = wealthSectionRequest,
