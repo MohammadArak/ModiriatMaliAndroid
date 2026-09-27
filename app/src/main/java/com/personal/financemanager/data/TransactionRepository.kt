@@ -110,6 +110,7 @@ class TransactionRepository(context: Context) {
             return SmsIngestResult.Duplicate(existing, inspection)
         }
         tryMatchTransaction(entity)
+        suggestFromHistoryIfUnpaired(entity.id)
         if (scheduleSync) SyncScheduler.enqueueNow(appContext)
         return SmsIngestResult.Inserted(entity, inspection)
     }
@@ -220,14 +221,8 @@ class TransactionRepository(context: Context) {
             contextAmountUnit = context.amountUnit,
             feeAmount = feeInTxUnit
         )
-        val personalSuggestion = learningRepo.suggestionFor(enriched)
-        val genericSuggestion = SmartTransactionClassifier.classify(
-            context.kind,
-            context.merchantName,
-            context.counterpartyHint
-        )
-        // Keep a suggestion the balance SMS itself produced when the context adds nothing.
-        val suggestion = personalSuggestion ?: genericSuggestion ?: tx.suggestedCategory?.let {
+        val suggestion = bestSuggestion(enriched, confirmedHistory()) ?: tx.suggestedCategory?.let {
+            // Keep a suggestion the balance SMS itself produced when the context adds nothing.
             SmartTransactionSuggestion(it, tx.suggestedReason.orEmpty(), tx.suggestionConfidence ?: 0.0)
         }
 
@@ -387,6 +382,8 @@ class TransactionRepository(context: Context) {
         category: String,
         note: String?
     ) {
+        // Every confirmation is new evidence for the personal model.
+        refreshPendingSuggestions()
         if (type != "EXPENSE" || transaction.contextKind == "TRANSFER") return
         val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
@@ -412,7 +409,56 @@ class TransactionRepository(context: Context) {
         if (syncStatus == "PENDING") SyncScheduler.enqueueNow(appContext)
     }
 
+    private suspend fun confirmedHistory(): List<TransactionEntity> =
+        dao.getConfirmedSince(System.currentTimeMillis() - PersonalCategoryModel.HISTORY_DAYS * DAY_MS)
+
+    /**
+     * Personal evidence (similar confirmed transactions, then the per-merchant learning rule)
+     * beats the generic rules unless it is weak and disagrees with them.
+     */
+    private suspend fun bestSuggestion(
+        tx: TransactionEntity,
+        history: List<TransactionEntity>
+    ): SmartTransactionSuggestion? {
+        val personal = PersonalCategoryModel.suggest(tx, history) ?: learningRepo.suggestionFor(tx)
+        val generic = tx.contextKind?.let { SmartTransactionClassifier.classify(it, tx.merchantName, tx.counterpartyHint) }
+            ?: tx.rawSms.takeIf { it.isNotBlank() }?.let { SmartTransactionClassifier.classifyBody(tx.type, it) }
+        return when {
+            personal != null && (generic == null || personal.confidence >= PERSONAL_OVERRIDE_CONFIDENCE ||
+                personal.category == generic.category) -> personal
+            else -> generic ?: personal
+        }
+    }
+
+    /** A withdrawal with no merchant SMS can still match history (rent, a fixed instalment). */
+    private suspend fun suggestFromHistoryIfUnpaired(transactionId: String) {
+        val tx = dao.findById(transactionId) ?: return
+        if (tx.contextKind != null || tx.type == "TRANSFER") return
+        val suggestion = PersonalCategoryModel.suggest(tx, confirmedHistory()) ?: return
+        if (tx.suggestedCategory == null || suggestion.confidence > (tx.suggestionConfidence ?: 0.0)) {
+            dao.updateSuggestion(tx.id, suggestion.category, suggestion.reason, suggestion.confidence, System.currentTimeMillis())
+        }
+    }
+
+    /** Re-suggests every pending transaction after the user confirms or corrects one. */
+    suspend fun refreshPendingSuggestions() {
+        val now = System.currentTimeMillis()
+        val history = confirmedHistory()
+        dao.getPendingSince(now - PENDING_REFRESH_DAYS * DAY_MS).forEach { tx ->
+            if (tx.type == "TRANSFER" || tx.contextKind == "TRANSFER") return@forEach
+            val next = bestSuggestion(tx, history) ?: return@forEach
+            if (next.category != tx.suggestedCategory || next.reason != tx.suggestedReason ||
+                next.confidence != tx.suggestionConfidence
+            ) {
+                dao.updateSuggestion(tx.id, next.category, next.reason, next.confidence, now)
+            }
+        }
+    }
+
     private companion object {
+        const val DAY_MS = 24L * 60L * 60L * 1000L
+        const val PENDING_REFRESH_DAYS = 120L
+        const val PERSONAL_OVERRIDE_CONFIDENCE = 0.6
         /** Widest pairing window, used by loan deposit notices. */
         const val MAX_CONTEXT_WINDOW_MS = 36L * 60L * 60L * 1000L
     }

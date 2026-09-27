@@ -141,4 +141,26 @@ interface TransactionDao {
         suggestionConfidence: Double?,
         updatedAt: Long
     )
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE deletedAt IS NULL AND status = 'CONFIRMED' AND category IS NOT NULL
+          AND transactionAt >= :since
+        """
+    )
+    suspend fun getConfirmedSince(since: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING' AND transactionAt >= :since")
+    suspend fun getPendingSince(since: Long): List<TransactionEntity>
+
+    @Query(
+        """
+        UPDATE transactions
+        SET suggestedCategory = :category, suggestedReason = :reason, suggestionConfidence = :confidence,
+            updatedAt = :updatedAt
+        WHERE id = :id AND status = 'PENDING'
+        """
+    )
+    suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?, updatedAt: Long)
 }
