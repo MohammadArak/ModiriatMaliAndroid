@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 — whole-inbox parsing and learned categories
+Measured on a real 439-message inbox (kept out of the repository).
+- Mehr Iran balance SMS were never recorded: the bank wraps the account number in bidi control characters (U+202A..U+202C). Text normalization now strips them, recovering every Mehr Iran transaction.
+- Loan repayment ("پرداخت بدهی ش.ق") and loan deposit ("تسهیلات … واریز شد") notices now label the matching withdrawal or deposit instead of creating a second transaction. Loan deposits no longer count as income or inflate safe-to-spend. Loan approval notices are ignored.
+- Mellat service payments ("پرداخت … رمز پویا", e.g. traffic fines) carry their merchant.
+- Category rules: Snapp Pay is instalments (was transport); Digipay and Torob Pay are low-confidence instalments; word-aware matching; more merchants (internet, telecom, pharmacy, insurance, fines). An unknown merchant gets no guess instead of "خرید". New category اقساط و بدهی; income categories یارانه and دریافت وام; the subsidy SMS is recognised from its text.
+- Personal model: each confirmed transaction that resembles a new one votes for its category, weighted by payee, amount, same-day-of-month recurrence and recency. The same merchant can mean different things (a fixed monthly Snapp payment versus rides). Withdrawals without a merchant SMS match a fixed monthly amount on the same account. Pending suggestions are refreshed after each confirmation and at launch.
+- Results on the real inbox: 190 → 238 transactions, 74 → 106 paired with a merchant, 2 → 0 double-counted loan messages.
+- Opt-in `SmsCorpusReportTest` (`-PsmsCorpus=path`) measures a private SMS export through the real ingest path.
+
 ## 2.0.0 — navy & gold redesign, security and sync fixes
 - New Material 3 design system: navy/gold color scheme (light + dark) generated with Material Color Utilities, Vazirmatn font, new typography and shapes.
 - New flat gold-wallet launcher icon with themed (monochrome) and notification variants; Material Symbols bottom-bar icons.

@@ -40,6 +40,14 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val goalRepo = FinancialGoalRepository(application)
     private val serverPrefs = ServerPreferences(application)
 
+    init {
+        // Suggestions stored by an older app version (or before recent confirmations) are
+        // recomputed once per launch so pending items reflect the current model.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { transactionsRepo.refreshPendingSuggestions() }
+        }
+    }
+
     val transactions: StateFlow<List<TransactionEntity>> = transactionsRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

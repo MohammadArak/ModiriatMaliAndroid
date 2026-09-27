@@ -3,7 +3,9 @@ package com.personal.financemanager.data
 import android.content.Context
 import com.personal.financemanager.parser.SmsProcessingInspector
 import com.personal.financemanager.parser.SmsProcessingOutcome
+import com.personal.financemanager.parser.BankSmsContextParser
 import com.personal.financemanager.parser.SmartTransactionClassifier
+import com.personal.financemanager.parser.SmartTransactionSuggestion
 import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +69,7 @@ class TransactionRepository(context: Context) {
         }
 
         val now = System.currentTimeMillis()
+        val bodySuggestion = SmartTransactionClassifier.classifyBody(parsed.type, body)
         val entity = TransactionEntity(
             id = UUID.nameUUIDFromBytes(dedupeKey.toByteArray(Charsets.UTF_8)).toString(),
             dedupeKey = dedupeKey,
@@ -94,9 +97,9 @@ class TransactionRepository(context: Context) {
             contextAmount = null,
             contextAmountUnit = null,
             feeAmount = null,
-            suggestedCategory = null,
-            suggestedReason = null,
-            suggestionConfidence = null,
+            suggestedCategory = bodySuggestion?.category,
+            suggestedReason = bodySuggestion?.reason,
+            suggestionConfidence = bodySuggestion?.confidence,
             createdAt = now,
             updatedAt = now,
             deletedAt = null
@@ -107,6 +110,7 @@ class TransactionRepository(context: Context) {
             return SmsIngestResult.Duplicate(existing, inspection)
         }
         tryMatchTransaction(entity)
+        suggestFromHistoryIfUnpaired(entity.id)
         if (scheduleSync) SyncScheduler.enqueueNow(appContext)
         return SmsIngestResult.Inserted(entity, inspection)
     }
@@ -140,13 +144,12 @@ class TransactionRepository(context: Context) {
     }
 
     private suspend fun tryMatchTransaction(transaction: TransactionEntity) {
-        if (transaction.type != "EXPENSE") return
+        if (transaction.type != "EXPENSE" && transaction.type != "INCOME") return
         val bank = transaction.bankName ?: return
-        val window = 10 * 60 * 1000L
         val contexts = contextDao.findUnmatchedNear(
             bankName = bank,
-            from = transaction.transactionAt - window,
-            to = transaction.transactionAt + window,
+            from = transaction.transactionAt - MAX_CONTEXT_WINDOW_MS,
+            to = transaction.transactionAt + MAX_CONTEXT_WINDOW_MS,
             targetTime = transaction.transactionAt
         )
         val best = contexts
@@ -157,8 +160,9 @@ class TransactionRepository(context: Context) {
     }
 
     private suspend fun tryMatchContext(context: SmsContextEntity) {
-        val window = 10 * 60 * 1000L
-        val candidates = dao.findExpenseNear(
+        val window = contextWindowMs(context.kind)
+        val candidates = dao.findNear(
+            type = expectedType(context.kind),
             bankName = context.bankName,
             from = context.smsTimestamp - window,
             to = context.smsTimestamp + window,
@@ -171,14 +175,24 @@ class TransactionRepository(context: Context) {
         attach(best, context)
     }
 
+    /** A loan deposit notice can arrive hours after the deposit; everything else within minutes. */
+    private fun contextWindowMs(kind: String): Long =
+        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) MAX_CONTEXT_WINDOW_MS else 10 * 60 * 1000L
+
+    private fun expectedType(kind: String): String =
+        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) "INCOME" else "EXPENSE"
+
     private fun compatible(tx: TransactionEntity, context: SmsContextEntity): Boolean {
-        if (tx.bankName != context.bankName || tx.type != "EXPENSE") return false
+        if (tx.bankName != context.bankName || tx.type != expectedType(context.kind)) return false
+        if (abs(tx.transactionAt - context.smsTimestamp) > contextWindowMs(context.kind)) return false
         val txRial = toRial(tx.amount, tx.amountUnit)
         val ctxRial = toRial(context.amount, context.amountUnit)
         if (txRial <= 0 || ctxRial <= 0) return false
         val diff = txRial - ctxRial
         return when (context.kind) {
-            "PURCHASE" -> abs(diff) <= 1_000L
+            "PURCHASE",
+            BankSmsContextParser.KIND_LOAN_REPAYMENT,
+            BankSmsContextParser.KIND_LOAN_DISBURSEMENT -> abs(diff) <= 1_000L
             "TRANSFER" -> diff in 0L..250_000L
             else -> false
         }
@@ -207,13 +221,10 @@ class TransactionRepository(context: Context) {
             contextAmountUnit = context.amountUnit,
             feeAmount = feeInTxUnit
         )
-        val personalSuggestion = learningRepo.suggestionFor(enriched)
-        val genericSuggestion = SmartTransactionClassifier.classify(
-            context.kind,
-            context.merchantName,
-            context.counterpartyHint
-        )
-        val suggestion = personalSuggestion ?: genericSuggestion
+        val suggestion = bestSuggestion(enriched, confirmedHistory()) ?: tx.suggestedCategory?.let {
+            // Keep a suggestion the balance SMS itself produced when the context adds nothing.
+            SmartTransactionSuggestion(it, tx.suggestedReason.orEmpty(), tx.suggestionConfidence ?: 0.0)
+        }
 
         dao.attachContext(
             transactionId = tx.id,
@@ -371,6 +382,8 @@ class TransactionRepository(context: Context) {
         category: String,
         note: String?
     ) {
+        // Every confirmation is new evidence for the personal model.
+        refreshPendingSuggestions()
         if (type != "EXPENSE" || transaction.contextKind == "TRANSFER") return
         val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
@@ -394,5 +407,59 @@ class TransactionRepository(context: Context) {
 
     private fun scheduleSyncIfNeeded(syncStatus: String) {
         if (syncStatus == "PENDING") SyncScheduler.enqueueNow(appContext)
+    }
+
+    private suspend fun confirmedHistory(): List<TransactionEntity> =
+        dao.getConfirmedSince(System.currentTimeMillis() - PersonalCategoryModel.HISTORY_DAYS * DAY_MS)
+
+    /**
+     * Personal evidence (similar confirmed transactions, then the per-merchant learning rule)
+     * beats the generic rules unless it is weak and disagrees with them.
+     */
+    private suspend fun bestSuggestion(
+        tx: TransactionEntity,
+        history: List<TransactionEntity>
+    ): SmartTransactionSuggestion? {
+        val personal = PersonalCategoryModel.suggest(tx, history) ?: learningRepo.suggestionFor(tx)
+        val generic = tx.contextKind?.let { SmartTransactionClassifier.classify(it, tx.merchantName, tx.counterpartyHint) }
+            ?: tx.rawSms.takeIf { it.isNotBlank() }?.let { SmartTransactionClassifier.classifyBody(tx.type, it) }
+        return when {
+            personal != null && (generic == null || personal.confidence >= PERSONAL_OVERRIDE_CONFIDENCE ||
+                personal.category == generic.category) -> personal
+            else -> generic ?: personal
+        }
+    }
+
+    /** A withdrawal with no merchant SMS can still match history (rent, a fixed instalment). */
+    private suspend fun suggestFromHistoryIfUnpaired(transactionId: String) {
+        val tx = dao.findById(transactionId) ?: return
+        if (tx.contextKind != null || tx.type == "TRANSFER") return
+        val suggestion = PersonalCategoryModel.suggest(tx, confirmedHistory()) ?: return
+        if (tx.suggestedCategory == null || suggestion.confidence > (tx.suggestionConfidence ?: 0.0)) {
+            dao.updateSuggestion(tx.id, suggestion.category, suggestion.reason, suggestion.confidence, System.currentTimeMillis())
+        }
+    }
+
+    /** Re-suggests every pending transaction after the user confirms or corrects one. */
+    suspend fun refreshPendingSuggestions() {
+        val now = System.currentTimeMillis()
+        val history = confirmedHistory()
+        dao.getPendingSince(now - PENDING_REFRESH_DAYS * DAY_MS).forEach { tx ->
+            if (tx.type == "TRANSFER" || tx.contextKind == "TRANSFER") return@forEach
+            val next = bestSuggestion(tx, history) ?: return@forEach
+            if (next.category != tx.suggestedCategory || next.reason != tx.suggestedReason ||
+                next.confidence != tx.suggestionConfidence
+            ) {
+                dao.updateSuggestion(tx.id, next.category, next.reason, next.confidence, now)
+            }
+        }
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60L * 60L * 1000L
+        const val PENDING_REFRESH_DAYS = 120L
+        const val PERSONAL_OVERRIDE_CONFIDENCE = 0.6
+        /** Widest pairing window, used by loan deposit notices. */
+        const val MAX_CONTEXT_WINDOW_MS = 36L * 60L * 60L * 1000L
     }
 }

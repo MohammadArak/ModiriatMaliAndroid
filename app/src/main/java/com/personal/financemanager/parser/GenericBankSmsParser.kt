@@ -38,7 +38,9 @@ object GenericBankSmsParser {
     )
     private val knownNonFinancialPhrases = listOf(
         "خوش آمدید", "همراه بانک شما", "غیرفعال می شود", "غیرفعال می‌شود",
-        "بروزرسانی نمایید", "بروزرسانی نماييد", "نسخه جدید همراه بانک"
+        "بروزرسانی نمایید", "بروزرسانی نماييد", "نسخه جدید همراه بانک",
+        // Loan workflow notices: the money itself arrives in a separate balance SMS.
+        "ثبت قرارداد شد", "تصویب شد", "درخواست وام", "احراز هویت", "وضعیت حساب شما"
     )
 
     fun parse(sender: String, originalBody: String): ParsedBankSms? =
@@ -213,7 +215,12 @@ object GenericBankSmsParser {
                     '۹', '٩' -> '9'
                     'ي' -> 'ی'
                     'ك' -> 'ک'
-                    '\u200c', '\u200f', '\u200e' -> ' '
+                    // ZWNJ, direction marks, and bidi embedding/isolate controls. Banks such
+                    // as Mehr Iran wrap account numbers in U+202A..U+202C, which would
+                    // otherwise glue the number to its neighbours and break every pattern.
+                    '\u200c', '\u200f', '\u200e', '\u061c', '\ufeff',
+                    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+                    '\u2066', '\u2067', '\u2068', '\u2069' -> ' '
                     '−', '–', '—' -> '-'
                     '＋' -> '+'
                     else -> ch

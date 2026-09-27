@@ -200,6 +200,14 @@ internal fun effectiveTransactionCategory(transaction: TransactionEntity): Strin
 internal fun isTransferTransaction(transaction: TransactionEntity): Boolean =
     transaction.type == "TRANSFER" || transaction.contextKind == "TRANSFER"
 
+/** Borrowed money arrives as a deposit but is not income; it must not inflate totals or safe-to-spend. */
+internal fun isLoanDisbursement(transaction: TransactionEntity): Boolean =
+    transaction.contextKind == com.personal.financemanager.parser.BankSmsContextParser.KIND_LOAN_DISBURSEMENT ||
+        transaction.category == com.personal.financemanager.parser.SmartTransactionClassifier.CATEGORY_LOAN_RECEIVED
+
+internal fun countsAsIncome(transaction: TransactionEntity): Boolean =
+    transaction.type == "INCOME" && !isLoanDisbursement(transaction)
+
 private const val QUICK_CONFIRM_MIN_CONFIDENCE = 0.80
 
 internal fun canQuickConfirm(transaction: TransactionEntity): Boolean =
