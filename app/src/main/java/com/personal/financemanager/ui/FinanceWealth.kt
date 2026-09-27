@@ -24,7 +24,9 @@ internal data class WealthSummary(
     val includedItemCount: Int,
     val excludedItemCount: Int,
     val excludedAmountToman: Long,
-    val breakdown: List<WealthBreakdown>
+    val breakdown: List<WealthBreakdown>,
+    /** Remaining debt of instalment plans whose total length the user entered. */
+    val installmentDebtToman: Long = 0L
 )
 
 internal enum class WealthHealthLevel {
@@ -84,7 +86,8 @@ private fun wealthKindOrder(kind: String): Int = when (kind) {
 internal object WealthAnalytics {
     fun build(
         bankLiquidityToman: Long,
-        items: List<WealthItemEntity>
+        items: List<WealthItemEntity>,
+        installmentDebtToman: Long = 0L
     ): WealthSummary {
         val existing = items.filter { it.deletedAt == null && it.amountToman > 0L }
         val included = existing.filter { it.includeInNetWorth }
@@ -102,7 +105,8 @@ internal object WealthAnalytics {
 
         val bankAssets = bankLiquidityToman.coerceAtLeast(0L)
         val bankOverdraft = if (bankLiquidityToman < 0L) abs(bankLiquidityToman) else 0L
-        val liabilities = manualLiabilities + bankOverdraft
+        val installmentDebt = installmentDebtToman.coerceAtLeast(0L)
+        val liabilities = manualLiabilities + bankOverdraft + installmentDebt
         val grossAssets = bankAssets + manualAssets + receivables
         val netWorth = grossAssets - liabilities
         val debtRatio = if (grossAssets > 0L) {
@@ -135,6 +139,9 @@ internal object WealthAnalytics {
             if (bankOverdraft > 0L) {
                 add(WealthBreakdown("کسری حساب‌ها", bankOverdraft, "LIABILITY"))
             }
+            if (installmentDebt > 0L) {
+                add(WealthBreakdown("بدهی · اقساط باقی‌مانده", installmentDebt, "LIABILITY"))
+            }
             included.asSequence()
                 .filter { it.kind == "LIABILITY" }
                 .groupBy { it.category.ifBlank { "سایر" } }
@@ -161,7 +168,8 @@ internal object WealthAnalytics {
             includedItemCount = included.size,
             excludedItemCount = excluded.size,
             excludedAmountToman = excluded.sumOf { it.amountToman },
-            breakdown = breakdown
+            breakdown = breakdown,
+            installmentDebtToman = installmentDebt
         )
     }
 

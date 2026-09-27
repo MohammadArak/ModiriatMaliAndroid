@@ -1,4 +1,4 @@
-# راهنمای نهایی GitHub، Build و Release — ModiriatMali v2.2.0
+# راهنمای نهایی GitHub، Build و Release — ModiriatMali v2.3.0
 
 این نسخه برای انتشار با GitHub Actions آماده شده است. Workflow فقط دستی اجرا می‌شود و روی runner خودمیزبان `server` اجرا می‌شود (نه runnerهای GitHub):
 
@@ -9,8 +9,8 @@
 نسخه فعلی:
 
 ```text
-versionCode = 23
-versionName = "2.2.0"
+versionCode = 24
+versionName = "2.3.0"
 ```
 
 ## 1) روش پیشنهادی برای آپدیت همان Repository قبلی بدون از دست‌دادن تاریخچه
@@ -51,7 +51,7 @@ Get-ChildItem -LiteralPath $src -Force | Copy-Item -Destination . -Recurse -Forc
 git status
 git add -A
 git diff --cached --stat
-git commit -m "Release v2.2.0"
+git commit -m "Release v2.3.0"
 git push origin main
 ```
 
@@ -95,13 +95,13 @@ Workflow این موارد را انجام می‌دهد:
 بعد از سبزشدن Workflow، دو Artifact مهم خواهید داشت:
 
 ```text
-ModiriatMali-v2.2.0-debug-self-hosted   (شامل APK دیباگ، room-schema-v8.json و SHA256SUMS.txt)
+ModiriatMali-v2.3.0-debug-self-hosted   (شامل APK دیباگ، room-schema-v8.json و SHA256SUMS.txt)
 ```
 
 داخل Artifact اول:
 
 ```text
-ModiriatMali-v2.2.0-debug.apk
+ModiriatMali-v2.3.0-debug.apk
 ```
 
 این APK برای نصب و تست مستقیم روی گوشی مناسب است.
@@ -194,8 +194,8 @@ build_mode: release
 Release فقط پس از موفقیت Unit/Lint/Migration Test اجرا می‌شود و این خروجی‌ها را می‌سازد:
 
 ```text
-ModiriatMali-v2.2.0-release.apk
-ModiriatMali-v2.2.0.aab
+ModiriatMali-v2.3.0-release.apk
+ModiriatMali-v2.3.0.aab
 SHA256SUMS.txt
 mapping.txt
 ```
@@ -203,7 +203,7 @@ mapping.txt
 سپس GitHub Release با Tag زیر خودکار ایجاد می‌شود:
 
 ```text
-v2.2.0
+v2.3.0
 ```
 
 ### کدام خروجی را استفاده کنم؟
@@ -211,13 +211,13 @@ v2.2.0
 برای نصب مستقیم روی گوشی:
 
 ```text
-ModiriatMali-v2.2.0-release.apk
+ModiriatMali-v2.3.0-release.apk
 ```
 
 برای Google Play:
 
 ```text
-ModiriatMali-v2.2.0.aab
+ModiriatMali-v2.3.0.aab
 ```
 
 ## 7) Build محلی روی Windows
@@ -271,8 +271,8 @@ app\build\outputs\bundle\release\app-release.aab
 برای هر Release جدید هر دو مقدار را تغییر دهید، مخصوصاً `versionCode` که باید همیشه بزرگ‌تر شود:
 
 ```kotlin
-versionCode = 24
-versionName = "2.2.1"
+versionCode = 25
+versionName = "2.3.1"
 ```
 
 سپس Commit و Push کنید و Workflow Release را دوباره اجرا کنید.

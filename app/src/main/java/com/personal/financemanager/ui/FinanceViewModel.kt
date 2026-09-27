@@ -46,6 +46,14 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val _installmentTotals = MutableStateFlow(installmentPlans.totals())
     val installmentTotals: StateFlow<Map<String, Int>> = _installmentTotals.asStateFlow()
 
+    private val _installmentReminders = MutableStateFlow(installmentPlans.remindersEnabled)
+    val installmentReminders: StateFlow<Boolean> = _installmentReminders.asStateFlow()
+
+    fun setInstallmentReminders(enabled: Boolean) {
+        installmentPlans.remindersEnabled = enabled
+        _installmentReminders.value = enabled
+    }
+
     fun setInstallmentTotal(seriesId: String, total: Int?) {
         installmentPlans.setTotal(seriesId, total)
         _installmentTotals.value = installmentPlans.totals()
@@ -92,8 +100,10 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     val pendingSync: StateFlow<Int> = transactionsRepo.observePendingSyncCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val snapshot: StateFlow<FinanceSnapshot> = combine(transactions, allBudgets, wealthItems) { rows, limits, wealth ->
-        FinanceAnalytics.build(rows, limits, wealth)
+    val snapshot: StateFlow<FinanceSnapshot> = combine(
+        transactions, allBudgets, wealthItems, installmentTotals
+    ) { rows, limits, wealth, totals ->
+        FinanceAnalytics.build(rows, limits, wealth, installmentTotals = totals)
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -332,6 +342,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         minToman: Long?,
         maxToman: Long?,
         category: String,
+        replacingRuleId: String? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -339,6 +350,10 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
                 MoneyFormatter.fullToman(it)
             } + " ← $category"
             val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label)
+            // Editing the condition produces a different row; retire the old one.
+            if (saved != null && replacingRuleId != null && replacingRuleId != saved.id) {
+                learningRepo.delete(replacingRuleId)
+            }
             if (saved != null) {
                 withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
                 SyncScheduler.enqueueNow(getApplication())

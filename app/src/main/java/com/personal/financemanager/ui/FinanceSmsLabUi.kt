@@ -133,6 +133,7 @@ internal fun FinanceSmsLabScreen(
     var patternToDelete by remember { mutableStateOf<SmsPatternEntity?>(null) }
     var ruleToForget by remember { mutableStateOf<LearningRuleEntity?>(null) }
     var userRuleDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var ruleToEdit by remember { mutableStateOf<LearningRuleEntity?>(null) }
 
     fun scanInbox() {
         if (scanning) return
@@ -308,12 +309,35 @@ internal fun FinanceSmsLabScreen(
                         items(learningRules, key = { it.id }) { rule ->
                             SmsLearningRuleCard(
                                 rule = rule,
-                                onForget = { ruleToForget = rule }
+                                onForget = { ruleToForget = rule },
+                                onEdit = if (rule.matchType == com.personal.financemanager.data.UserCategoryRule.MATCH_TYPE) {
+                                    { ruleToEdit = rule }
+                                } else null
                             )
                         }
                     }
                 }
             }
+        }
+
+        ruleToEdit?.let { entity ->
+            val parsed = com.personal.financemanager.data.UserCategoryRule.from(entity)
+            UserRuleDialog(
+                onDismiss = { ruleToEdit = null },
+                onSave = { merchant, min, max, category ->
+                    ruleToEdit = null
+                    vm.saveUserRule(merchant, min, max, category, replacingRuleId = entity.id) { saved ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(if (saved) "قانون به‌روز شد" else "نام پذیرنده خالی است")
+                        }
+                    }
+                },
+                initialMerchant = parsed?.merchantContains.orEmpty(),
+                initialMinToman = parsed?.minToman,
+                initialMaxToman = parsed?.maxToman,
+                initialCategory = entity.category,
+                editing = true
+            )
         }
 
         if (userRuleDialogOpen) {
@@ -908,7 +932,7 @@ private fun SmsLearningIntroCard(rules: List<LearningRuleEntity>) {
 }
 
 @Composable
-private fun SmsLearningRuleCard(rule: LearningRuleEntity, onForget: () -> Unit) {
+private fun SmsLearningRuleCard(rule: LearningRuleEntity, onForget: () -> Unit, onEdit: (() -> Unit)? = null) {
     val tone = when {
         rule.confidence >= 0.9 -> FinanceTone.SUCCESS
         rule.confidence >= 0.8 -> FinanceTone.INFO
@@ -936,6 +960,11 @@ private fun SmsLearningRuleCard(rule: LearningRuleEntity, onForget: () -> Unit) 
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
+            }
+            if (onEdit != null) {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "ویرایش قانون")
+                }
             }
             IconButton(onClick = onForget) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "فراموش کردن قاعده")

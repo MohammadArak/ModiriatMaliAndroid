@@ -71,10 +71,12 @@ private fun FinanceManagerContent(
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val installmentReminders by vm.installmentReminders.collectAsStateWithLifecycle()
     val installments = remember(transactions, installmentTotals) {
         InstallmentTracker.build(transactions, installmentTotals)
     }
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
+    var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
@@ -281,6 +283,8 @@ private fun FinanceManagerContent(
                     onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
                     onSetInstallmentTotal = vm::setInstallmentTotal,
+                    installmentRemindersEnabled = installmentReminders,
+                    onInstallmentRemindersChange = vm::setInstallmentReminders,
                     requestedSection = wealthSectionRequest,
                     onSectionRequestHandled = { wealthSectionRequest = null }
                 )
@@ -335,6 +339,20 @@ private fun FinanceManagerContent(
         }
     }
 
+    ruleDraft?.let { (merchant, category) ->
+        UserRuleDialog(
+            onDismiss = { ruleDraft = null },
+            onSave = { name, min, max, chosen ->
+                ruleDraft = null
+                vm.saveUserRule(name, min, max, chosen) { saved ->
+                    if (saved) scope.launch { snackbarHostState.showSnackbar("قانون ذخیره شد؛ از این به بعد خودکار اعمال می‌شود") }
+                }
+            },
+            initialMerchant = merchant,
+            initialCategory = category
+        )
+    }
+
     selected?.let { tx ->
         val alternatives = remember(tx, transactions) {
             if (tx.status == "PENDING") PersonalCategoryModel.rank(tx, transactions) else emptyList()
@@ -342,6 +360,7 @@ private fun FinanceManagerContent(
         FinanceReviewSheet(
             transaction = tx,
             alternatives = alternatives,
+            onCreateRule = { merchant, category -> ruleDraft = merchant to category },
             amountsVisible = amountsVisible,
             snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },

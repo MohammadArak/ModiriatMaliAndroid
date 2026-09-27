@@ -186,13 +186,17 @@ internal object FinanceAnalytics {
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity> = emptyList(),
         wealthItems: List<WealthItemEntity> = emptyList(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        installmentTotals: Map<String, Int> = emptyMap()
     ): FinanceSnapshot {
         val zone = ZoneId.systemDefault()
         val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
         val rawReal = transactions.filter { !it.source.startsWith("DEMO") }
         val accountAnalysis = AccountAnalytics.build(rawReal, nowMillis)
-        val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems)
+        val installmentDebt = InstallmentTracker.build(rawReal, installmentTotals)
+            .filterNot { it.finished }
+            .sumOf { it.remainingToman ?: 0L }
+        val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
         val real = rawReal.filter { it.id !in accountAnalysis.internalTransferTransactionIds }
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.0 — instalment reminders and debt, rule shortcuts
+- Remaining instalment debt (plans with a known length) counts as a liability in net worth and the breakdown.
+- Daily reminder: two days before a plan's due date, on the day, and once when overdue; sent once per due date, amounts hidden under app lock or hide-amounts, generic text on the lock screen. On/off switch in the instalments summary.
+- Review sheet: "create a rule for this merchant" opens the rule dialog prefilled. User rules can be edited.
+
 ## 2.2.0 — instalments, user rules, likely categories
 - Instalment tracker: payments categorised as instalments (plus bank loan repayments and confident pending suggestions) are grouped by payee and amount into plans, with the interval, next due date and overdue state. The user can enter a plan's total length to see remaining instalments and debt (kept on the device). New اقساط section in Wealth and a card on Home.
 - User rules: "merchant contains X, amount between A and B → category". Stored as learning rules (USER_RULE) so they sync; they win over every automatic suggestion and refresh pending suggestions when saved or deleted.

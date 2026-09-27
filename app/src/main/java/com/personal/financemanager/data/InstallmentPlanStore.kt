@@ -17,4 +17,25 @@ class InstallmentPlanStore(context: Context) {
             if (total == null || total <= 0) remove(seriesId) else putInt(seriesId, total)
         }
     }
+
+    private val reminderPrefs = context.applicationContext.getSharedPreferences("installment_reminders", Context.MODE_PRIVATE)
+
+    var remindersEnabled: Boolean
+        get() = reminderPrefs.getBoolean(KEY_ENABLED, true)
+        set(value) = reminderPrefs.edit { putBoolean(KEY_ENABLED, value) }
+
+    fun sentReminderKeys(): Set<String> = reminderPrefs.getStringSet(KEY_SENT, emptySet()).orEmpty()
+
+    /** Remembers sent reminders; keeps only the most recent ones so the set stays small. */
+    fun markRemindersSent(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val next = (sentReminderKeys() + keys).toList().takeLast(MAX_SENT_KEYS).toSet()
+        reminderPrefs.edit { putStringSet(KEY_SENT, next) }
+    }
+
+    private companion object {
+        const val KEY_ENABLED = "enabled"
+        const val KEY_SENT = "sent_keys"
+        const val MAX_SENT_KEYS = 200
+    }
 }

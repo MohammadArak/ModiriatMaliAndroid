@@ -70,7 +70,8 @@ internal fun FinanceReviewSheet(
     onAcceptSuggestion: (String?) -> Unit,
     onSave: (String, String, String?, String?) -> Unit,
     onDelete: () -> Unit,
-    alternatives: List<Pair<String, Double>> = emptyList()
+    alternatives: List<Pair<String, Double>> = emptyList(),
+    onCreateRule: ((merchant: String, category: String) -> Unit)? = null
 ) {
     val transfer = isTransferTransaction(transaction)
     var type by remember(transaction.id) {
@@ -331,6 +332,14 @@ internal fun FinanceReviewSheet(
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp)
                     )
+                    val merchant = transaction.merchantName?.trim().orEmpty()
+                    if (onCreateRule != null && !transfer && type == "EXPENSE" && merchant.isNotEmpty()) {
+                        TextButton(onClick = { onCreateRule(merchant, category.trim()) }) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("ساخت قانون برای «${MoneyFormatter.toPersianDigits(merchant)}»")
+                        }
+                    }
                     Spacer(Modifier.height(FinanceSpacing.sm))
                     OutlinedTextField(
                         value = reason,
