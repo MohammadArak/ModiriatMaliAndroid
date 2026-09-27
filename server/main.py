@@ -30,7 +30,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Modiriat Mali Sync API", version="1.5.0", lifespan=lifespan)
+app = FastAPI(title="Modiriat Mali Sync API", version="1.5.1", lifespan=lifespan)
 
 install_security_hardening(app)
 
@@ -315,8 +315,21 @@ def _upsert_transaction(conn: sqlite3.Connection, tx: TransactionIn) -> tuple[st
             data["id"] = canonical_id
             data["created_at"] = min(int(existing["created_at"]), int(data["created_at"]))
             # If an older server already stored this same SMS under the incoming random UUID
-            # (before dedupe_key existed), collapse that stale duplicate now.
-            conn.execute("DELETE FROM transactions WHERE id = ? AND id <> ?", (incoming_id, canonical_id))
+            # (before dedupe_key existed), retire that stale duplicate as a tombstone rather
+            # than deleting it: devices that already pulled it learn about the deletion on
+            # their next pull. Its dedupe key is freed for the canonical row.
+            stale = conn.execute(
+                "SELECT updated_at FROM transactions WHERE id = ? AND id <> ? AND deleted_at IS NULL",
+                (incoming_id, canonical_id),
+            ).fetchone()
+            if stale is not None:
+                # Above every stored timestamp, so no client cursor can already be past it.
+                newest = conn.execute("SELECT COALESCE(MAX(updated_at), 0) m FROM transactions").fetchone()["m"]
+                stamp = max(int(time.time() * 1000), int(stale["updated_at"]) + 1, int(newest) + 1)
+                conn.execute(
+                    "UPDATE transactions SET deleted_at = ?, updated_at = ?, dedupe_key = ? WHERE id = ?",
+                    (stamp, stamp, f"tombstone:{incoming_id}", incoming_id),
+                )
 
     sql = upsert_sql("transactions", TRANSACTION_COLUMNS, "id")
     conn.execute(sql, [data.get(column) for column in TRANSACTION_COLUMNS])
@@ -341,7 +354,7 @@ def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tup
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "version": "1.5.0", "time": int(time.time() * 1000)}
+    return {"ok": True, "service": "modiriat-mali", "version": "1.5.1", "time": int(time.time() * 1000)}
 
 
 @app.get("/api/v1/auth/check", dependencies=[Depends(require_key)])
