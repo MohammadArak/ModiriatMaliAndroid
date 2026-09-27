@@ -87,9 +87,17 @@ internal fun FinanceTransactionListScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit,
     onClick: (TransactionEntity) -> Unit,
     onQuickConfirm: (TransactionEntity) -> Unit,
-    onDelete: (TransactionEntity) -> Unit
+    onDelete: (TransactionEntity) -> Unit,
+    requestedQuery: String? = null,
+    onQueryRequestHandled: () -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(requestedQuery) {
+        requestedQuery?.let {
+            query = it
+            onQueryRequestHandled()
+        }
+    }
     var typeName by rememberSaveable { mutableStateOf(TransactionTypeFilter.ALL.name) }
     var statusName by rememberSaveable { mutableStateOf(TransactionStatusFilter.ALL.name) }
     var dateName by rememberSaveable { mutableStateOf(TransactionDateFilter.ALL.name) }

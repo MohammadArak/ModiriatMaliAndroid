@@ -77,6 +77,7 @@ private fun FinanceManagerContent(
     }
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var transactionQueryRequest by remember { mutableStateOf<String?>(null) }
     // Tags used before, most frequent first, offered as one-tap suggestions.
     val knownTags = remember(transactions) {
         transactions.flatMap { com.personal.financemanager.data.TransactionTags.parse(it.tags) }
@@ -302,13 +303,20 @@ private fun FinanceManagerContent(
                     onAmountsVisibilityChange = { amountsVisible = it },
                     onClick = { selected = it },
                     onQuickConfirm = ::quickConfirmWithUndo,
-                    onDelete = { transaction -> deleteWithUndo(transaction) }
+                    onDelete = { transaction -> deleteWithUndo(transaction) },
+                    requestedQuery = transactionQueryRequest,
+                    onQueryRequestHandled = { transactionQueryRequest = null }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
                     snapshot = snapshot,
                     transactions = transactions,
                     budgets = budgets,
+                    onOpenTag = { tag ->
+                        reviewOnly = false
+                        transactionQueryRequest = "#$tag"
+                        tab = AppTab.TRANSACTIONS
+                    },
                     amountsVisible = amountsVisible,
                     onAmountsVisibilityChange = { amountsVisible = it },
                     snackbarHostState = snackbarHostState,
