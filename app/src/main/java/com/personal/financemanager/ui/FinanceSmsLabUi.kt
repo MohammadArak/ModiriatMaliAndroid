@@ -97,7 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class SmsLabTab(val label: String) {
-    REPORT("گزارش Inbox"),
+    REPORT("گزارش"),
     PATTERNS("الگوها"),
     LEARNING("یادگیری")
 }
@@ -158,7 +158,7 @@ internal fun FinanceSmsLabScreen(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                scanError = error.message ?: "بررسی Inbox انجام نشد"
+                scanError = error.message ?: "بررسی صندوق پیامک انجام نشد"
             } finally {
                 scanning = false
             }
@@ -246,7 +246,7 @@ internal fun FinanceSmsLabScreen(
                                         SmsLabSampleFilter.IGNORED -> "پیام نادیده‌گرفته‌شده‌ای در گزارش نیست"
                                         SmsLabSampleFilter.ALL -> "نمونه مالی برای نمایش پیدا نشد"
                                     },
-                                    subtitle = "فیلتر دیگری را انتخاب کن یا Inbox را دوباره بررسی کن."
+                                    subtitle = "فیلتر دیگری را انتخاب کن یا صندوق پیامک را دوباره بررسی کن."
                                 )
                             }
                         } else {
@@ -482,7 +482,7 @@ private fun SmsLabOverviewCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text("وضعیت تشخیص پیامک", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                 Text(
-                    if (report == null) "برای دیدن کیفیت تشخیص، Inbox را بدون ذخیره متن جدید بررسی کن."
+                    if (report == null) "برای دیدن کیفیت تشخیص، صندوق پیامک را بدون ذخیره متن جدید بررسی کن."
                     else "گزارش ${MoneyFormatter.toPersianDigits(report.daysBack.toString())} روز اخیر آماده است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
@@ -527,7 +527,7 @@ private fun SmsLabOverviewCard(
         if (!hasReadSmsPermission) {
             Spacer(Modifier.height(10.dp))
             FinanceStatusPill(
-                text = "مجوز خواندن Inbox لازم است",
+                text = "مجوز خواندن صندوق پیامک لازم است",
                 icon = Icons.Rounded.Lock,
                 tone = FinanceTone.WARNING,
                 modifier = Modifier.fillMaxWidth()
@@ -550,10 +550,10 @@ private fun SmsMetricBox(label: String, value: Int, tone: FinanceTone, modifier:
         Column(Modifier.padding(10.dp)) {
             Text(
                 MoneyFormatter.toPersianDigits(value.toString()),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -614,7 +614,7 @@ private fun SmsInboxScanIntro(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(if (hasPermission) Icons.Rounded.Refresh else Icons.Rounded.Lock, contentDescription = null)
-                Text(if (hasPermission) " بررسی دوباره Inbox" else " دادن مجوز خواندن Inbox")
+                Text(if (hasPermission) " بررسی دوباره صندوق پیامک" else " دادن مجوز خواندن صندوق پیامک")
             }
         }
         report?.let {

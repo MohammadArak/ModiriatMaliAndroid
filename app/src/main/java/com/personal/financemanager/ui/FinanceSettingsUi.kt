@@ -133,7 +133,7 @@ internal fun FinanceSettingsScreen(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                importStatus = "ورود پیامک‌ها انجام نشد: ${error.message ?: "دسترسی یا Inbox را بررسی کن"}"
+                importStatus = "ورود پیامک‌ها انجام نشد: ${error.message ?: "دسترسی یا صندوق پیامک را بررسی کن"}"
             } finally {
                 importing = false
             }
@@ -276,7 +276,7 @@ internal fun FinanceSettingsScreen(
         item {
             FinanceSettingCard(
                 title = "وارد کردن پیامک‌های قبلی",
-                subtitle = "تاریخچه مالی را از Inbox گوشی بساز"
+                subtitle = "تاریخچه مالی را از صندوق پیامک گوشی بساز"
             ) {
                 OutlinedButton(
                     enabled = !importing,
@@ -293,7 +293,7 @@ internal fun FinanceSettingsScreen(
                     if (importing) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("در حال بررسی Inbox…")
+                        Text("در حال بررسی صندوق پیامک…")
                     } else {
                         Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
                     }
@@ -333,7 +333,7 @@ internal fun FinanceSettingsScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Inbox را تحلیل کن، علت رد هر پیام مالی را ببین و قبل از ذخیره، الگو را روی همان نمونه آزمایش کن.",
+                    "صندوق پیامک را تحلیل کن، علت رد هر پیام مالی را ببین و قبل از ذخیره، الگو را روی همان نمونه آزمایش کن.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

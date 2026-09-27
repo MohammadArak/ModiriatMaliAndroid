@@ -118,6 +118,31 @@ class AppScreenshotTest {
         save("light-10-review-sheet-full")
     }
 
+    /** SMS centre: the three tabs (report, patterns, learning). */
+    @Test
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    fun smsCentre() {
+        compose.setContent {
+            FinanceManagerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    FinanceManagerAppUi()
+                }
+            }
+        }
+        settle(20)
+        clickLast("تنظیمات")
+        settle(8)
+        clickLast("باز کردن مرکز پیامک", substring = true)
+        settle(12)
+        save("light-11-sms-report")
+        clickLast("الگوها")
+        settle(8)
+        save("light-12-sms-patterns")
+        clickLast("یادگیری", substring = true)
+        settle(8)
+        save("light-13-sms-learning")
+    }
+
     private fun settle(times: Int) = repeat(times) {
         Thread.sleep(250)
         compose.waitForIdle()
