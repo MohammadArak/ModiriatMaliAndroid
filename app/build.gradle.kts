@@ -33,7 +33,7 @@ val releaseSigningReady = listOf(
 
 android {
     namespace = "com.personal.financemanager"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.personal.financemanager"
@@ -131,8 +131,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // 4.18+ requires compileSdk 37; bump together with the SDK.
-    implementation("net.zetetic:sqlcipher-android:4.17.0@aar")
+    implementation("net.zetetic:sqlcipher-android:4.19.0@aar")
     implementation("androidx.sqlite:sqlite:2.6.2")
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")

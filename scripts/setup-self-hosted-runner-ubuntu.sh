@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 readonly CMDLINE_TOOLS_ID="15859902"
 readonly CMDLINE_TOOLS_SHA256="4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583"
-readonly SDK_PLATFORM="platforms;android-36"
+readonly SDK_PLATFORM="platforms;android-37.0"
 readonly BUILD_TOOLS="build-tools;36.0.0"
 readonly EMULATOR_IMAGE="system-images;android-35;google_apis;x86_64"
 

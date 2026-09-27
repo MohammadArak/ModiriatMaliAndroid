@@ -40,13 +40,13 @@ sdk_candidates=(
 
 android_sdk_root=""
 for candidate in "${sdk_candidates[@]}"; do
-    if [[ -n "${candidate}" && -f "${candidate}/platforms/android-36/android.jar" ]]; then
+    if [[ -n "${candidate}" && -f "${candidate}/platforms/android-37.0/android.jar" ]]; then
         android_sdk_root="${candidate}"
         break
     fi
 done
 
-[[ -n "${android_sdk_root}" ]] || fail "Android SDK Platform 36 was not found. Run scripts/setup-self-hosted-runner-ubuntu.sh first."
+[[ -n "${android_sdk_root}" ]] || fail "Android SDK Platform 37 was not found. Run scripts/setup-self-hosted-runner-ubuntu.sh first."
 [[ -x "${android_sdk_root}/build-tools/36.0.0/apksigner" ]] || fail "Android Build Tools 36.0.0 are missing."
 [[ -x "${android_sdk_root}/platform-tools/adb" ]] || fail "Android platform-tools are missing."
 
