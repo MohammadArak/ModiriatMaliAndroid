@@ -66,9 +66,11 @@ internal fun FinanceAnalyticsScreen(
     onSetBudget: (String, Long, (BudgetEntity?) -> Unit) -> Unit,
     onToggleBudget: (String, Boolean, (BudgetEntity?) -> Unit) -> Unit,
     onDeleteBudget: (BudgetEntity, () -> Unit) -> Unit,
-    onRestoreBudget: (BudgetEntity) -> Unit
+    onRestoreBudget: (BudgetEntity) -> Unit,
+    onOpenTag: (String) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(AnalyticsSection.OVERVIEW.name) }
+    val tagSummaries = remember(transactions) { TagReport.build(transactions) }
     val section = AnalyticsSection.entries.firstOrNull { it.name == sectionName }
         ?: AnalyticsSection.OVERVIEW
     var editorOpen by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +174,17 @@ internal fun FinanceAnalyticsScreen(
                         amountsVisible = amountsVisible
                     )
                     Spacer(Modifier.height(16.dp))
+                }
+
+                if (tagSummaries.isNotEmpty()) {
+                    item {
+                        FinanceSection(
+                            title = "برچسب‌ها",
+                            subtitle = "هزینه کل هر برچسب؛ برای دیدن تراکنش‌ها بزن"
+                        )
+                        FinanceTagReportCard(tagSummaries, amountsVisible, onOpenTag)
+                        Spacer(Modifier.height(16.dp))
+                    }
                 }
 
                 item {

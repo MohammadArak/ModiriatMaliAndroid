@@ -8,6 +8,7 @@ import com.personal.financemanager.data.BudgetRepository
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.LearningRuleRepository
 import com.personal.financemanager.data.FinancialGoalEntity
+import com.personal.financemanager.data.InstallmentPlanRule
 import com.personal.financemanager.data.InstallmentPlanStore
 import com.personal.financemanager.data.FinancialGoalRepository
 import com.personal.financemanager.data.GoalMovementEntity
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,8 +45,6 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val goalRepo = FinancialGoalRepository(application)
     private val serverPrefs = ServerPreferences(application)
     private val installmentPlans = InstallmentPlanStore(application)
-    private val _installmentTotals = MutableStateFlow(installmentPlans.totals())
-    val installmentTotals: StateFlow<Map<String, Int>> = _installmentTotals.asStateFlow()
 
     private val _installmentReminders = MutableStateFlow(installmentPlans.remindersEnabled)
     val installmentReminders: StateFlow<Boolean> = _installmentReminders.asStateFlow()
@@ -54,9 +54,11 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         _installmentReminders.value = enabled
     }
 
-    fun setInstallmentTotal(seriesId: String, total: Int?) {
-        installmentPlans.setTotal(seriesId, total)
-        _installmentTotals.value = installmentPlans.totals()
+    fun setInstallmentTotal(seriesId: String, total: Int?, title: String = "") {
+        viewModelScope.launch {
+            learningRepo.setInstallmentTotal(seriesId, total, title)
+            SyncScheduler.enqueueNow(getApplication())
+        }
     }
 
     init {
@@ -64,6 +66,14 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         // recomputed once per launch so pending items reflect the current model.
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { transactionsRepo.refreshPendingSuggestions() }
+            // One-time move of plan lengths from device prefs into synced rules.
+            runCatching {
+                val legacy = installmentPlans.legacyTotals()
+                if (legacy.isNotEmpty()) {
+                    legacy.forEach { (id, total) -> learningRepo.setInstallmentTotal(id, total, "") }
+                    installmentPlans.clearLegacyTotals()
+                }
+            }
         }
     }
 
@@ -76,8 +86,16 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     val patterns: StateFlow<List<SmsPatternEntity>> = patternRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val learningRules: StateFlow<List<LearningRuleEntity>> = learningRepo.observeAll()
+    private val allRules = learningRepo.observeAll()
+
+    /** Rules shown to the user; instalment-plan lengths are stored alongside but are not rules. */
+    val learningRules: StateFlow<List<LearningRuleEntity>> = allRules
+        .map { rules -> rules.filterNot(InstallmentPlanRule::isPlan) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val installmentTotals: StateFlow<Map<String, Int>> = allRules
+        .map(InstallmentPlanRule::totals)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val budgets: StateFlow<List<BudgetEntity>> = budgetRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

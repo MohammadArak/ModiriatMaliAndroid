@@ -32,7 +32,8 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         val store = InstallmentPlanStore(applicationContext)
         if (!store.remindersEnabled || !canNotify(applicationContext)) return Result.success()
         val transactions = FinanceDatabase.get(applicationContext).transactionDao().observeAll().first()
-        val series = InstallmentTracker.build(transactions, store.totals())
+        val totals = com.personal.financemanager.data.LearningRuleRepository(applicationContext).installmentTotals()
+        val series = InstallmentTracker.build(transactions, totals)
         val privacy = PrivacyPreferences.get(applicationContext)
         val reminders = InstallmentReminders.due(
             series = series,

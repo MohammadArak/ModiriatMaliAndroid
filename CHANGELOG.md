@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0 — tag report, synced plan lengths, duplicate fixes, Android 37
+- Reports: spending per tag (total, time span, biggest categories); tapping a tag opens its transactions.
+- Instalment plan lengths sync across devices (stored as INSTALLMENT_PLAN learning rules; old device-only values migrate once).
+- Server 1.5.1: a duplicate merged on push becomes a tombstone instead of being deleted, so other devices drop their copy.
+- Transactions: after an inbox import, a banner shows how many messages were merged as duplicates.
+- compileSdk 37 (targetSdk stays 36) and SQLCipher 4.19; CI installs platforms;android-37.0.
+- SMS centre wording in Persian and clearer stats; wealth, goals and SMS centre UI files split into smaller files.
+
 ## 2.4.0 — split transactions, tags, lock cover
 - Split a transaction across several categories; the transaction's own category keeps the remainder. Category totals, budgets and history use the split parts.
 - Tags on transactions (e.g. a trip), searchable with or without '#', shown on rows, suggested from earlier tags.

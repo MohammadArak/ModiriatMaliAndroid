@@ -60,7 +60,7 @@ def main() -> None:
         with TestClient(api.app) as client:
             health = client.get("/health")
             assert health.status_code == 200, health.text
-            assert health.json()["version"] == "1.5.0"
+            assert health.json()["version"] == "1.5.1"
 
             auth_ok = client.get("/api/v1/auth/check", headers=headers)
             auth_bad = client.get("/api/v1/auth/check", headers={"X-API-Key": "wrong"})
@@ -106,8 +106,15 @@ def main() -> None:
             assert legacy_merge.status_code == 200
             assert legacy_merge.json()["id_aliases"] == {"legacy-b": "legacy-a"}
             with api.db() as conn:
-                legacy_rows = conn.execute("SELECT id FROM transactions WHERE id IN ('legacy-a','legacy-b')").fetchall()
+                legacy_rows = conn.execute(
+                    "SELECT id FROM transactions WHERE id IN ('legacy-a','legacy-b') AND deleted_at IS NULL"
+                ).fetchall()
+                tombstone = conn.execute("SELECT deleted_at, dedupe_key FROM transactions WHERE id = 'legacy-b'").fetchone()
             assert [row["id"] for row in legacy_rows] == ["legacy-a"]
+            # The merged duplicate stays as a tombstone so other devices can drop their copy.
+            assert tombstone["deleted_at"] is not None and tombstone["dedupe_key"] == "tombstone:legacy-b"
+            pulled_after_merge = client.get("/api/v1/sync/pull?updated_after=0", headers=headers).json()["transactions"]
+            assert any(t["id"] == "legacy-b" and t["deleted_at"] for t in pulled_after_merge)
 
             rule = {
                 "id": "rule-smoke-1", "match_type": "MERCHANT", "match_value": "اسنپ", "display_value": "اسنپ",
@@ -147,8 +154,10 @@ def main() -> None:
             page1 = client.get("/api/v1/sync/pull", headers=headers, params={"updated_after": same_timestamp, "after_id": "", "limit": 500}).json()
             assert len(page1["transactions"]) == 500
             page2 = client.get("/api/v1/sync/pull", headers=headers, params={"updated_after": page1["next_cursor"], "after_id": page1["next_id"], "limit": 500}).json()
-            assert len(page2["transactions"]) == 1
-            assert len({row["id"] for row in page1["transactions"] + page2["transactions"]}) == 501
+            # Only rows at the shared timestamp matter here; the earlier tombstone sorts after them.
+            same_rows = [row for row in page1["transactions"] + page2["transactions"] if row["updated_at"] == same_timestamp]
+            assert len(same_rows) == 501
+            assert len({row["id"] for row in same_rows}) == 501
 
             stats = client.get("/api/v1/stats", headers=headers)
             assert stats.status_code == 200

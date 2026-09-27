@@ -87,9 +87,19 @@ internal fun FinanceTransactionListScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit,
     onClick: (TransactionEntity) -> Unit,
     onQuickConfirm: (TransactionEntity) -> Unit,
-    onDelete: (TransactionEntity) -> Unit
+    onDelete: (TransactionEntity) -> Unit,
+    requestedQuery: String? = null,
+    onQueryRequestHandled: () -> Unit = {},
+    duplicateNotice: com.personal.financemanager.sms.DuplicateMergeNotice? = null,
+    onDismissDuplicateNotice: () -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(requestedQuery) {
+        requestedQuery?.let {
+            query = it
+            onQueryRequestHandled()
+        }
+    }
     var typeName by rememberSaveable { mutableStateOf(TransactionTypeFilter.ALL.name) }
     var statusName by rememberSaveable { mutableStateOf(TransactionStatusFilter.ALL.name) }
     var dateName by rememberSaveable { mutableStateOf(TransactionDateFilter.ALL.name) }
@@ -183,6 +193,10 @@ internal fun FinanceTransactionListScreen(
                             )
                         }
                     )
+                }
+
+                duplicateNotice?.let { notice ->
+                    DuplicateMergeBanner(notice = notice, onDismiss = onDismissDuplicateNotice)
                 }
 
                 TransactionQuickFilters(
@@ -1045,3 +1059,35 @@ private inline fun <reified T : Enum<T>> enumValueOrDefault(
     name: String,
     default: T
 ): T = enumValues<T>().firstOrNull { it.name == name } ?: default
+
+/** After an inbox import: how many messages were already recorded and were merged, not re-added. */
+@Composable
+private fun DuplicateMergeBanner(
+    notice: com.personal.financemanager.sms.DuplicateMergeNotice,
+    onDismiss: () -> Unit
+) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal, vertical = FinanceSpacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(Icons.Rounded.CheckCircle, contentDescription = null, tone = FinanceTone.SUCCESS)
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("ادغام پیامک‌های تکراری", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    buildString {
+                        append("${MoneyFormatter.toPersianDigits(notice.duplicates.toString())} پیامک قبلاً ثبت شده بود و دوباره اضافه نشد")
+                        if (notice.imported > 0) append("؛ ${MoneyFormatter.toPersianDigits(notice.imported.toString())} تراکنش جدید اضافه شد")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "بستن")
+            }
+        }
+    }
+}
