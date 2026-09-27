@@ -418,8 +418,11 @@ class TransactionRepository(context: Context) {
      */
     private suspend fun bestSuggestion(
         tx: TransactionEntity,
-        history: List<TransactionEntity>
+        history: List<TransactionEntity>,
+        userRules: List<UserCategoryRule>? = null
     ): SmartTransactionSuggestion? {
+        // The user's own rules are explicit instructions and always win.
+        UserCategoryRule.firstMatch(userRules ?: learningRepo.userRules(), tx)?.let { return it.suggestion() }
         val personal = PersonalCategoryModel.suggest(tx, history) ?: learningRepo.suggestionFor(tx)
         val generic = tx.contextKind?.let { SmartTransactionClassifier.classify(it, tx.merchantName, tx.counterpartyHint) }
             ?: tx.rawSms.takeIf { it.isNotBlank() }?.let { SmartTransactionClassifier.classifyBody(tx.type, it) }
@@ -444,9 +447,10 @@ class TransactionRepository(context: Context) {
     suspend fun refreshPendingSuggestions() {
         val now = System.currentTimeMillis()
         val history = confirmedHistory()
+        val rules = learningRepo.userRules()
         dao.getPendingSince(now - PENDING_REFRESH_DAYS * DAY_MS).forEach { tx ->
             if (tx.type == "TRANSFER" || tx.contextKind == "TRANSFER") return@forEach
-            val next = bestSuggestion(tx, history) ?: return@forEach
+            val next = bestSuggestion(tx, history, rules) ?: return@forEach
             if (next.category != tx.suggestedCategory || next.reason != tx.suggestedReason ||
                 next.confidence != tx.suggestionConfidence
             ) {

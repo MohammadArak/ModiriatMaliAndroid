@@ -22,6 +22,38 @@ class LearningRuleRepository(context: Context) {
         dao.upsert(rule.copy(updatedAt = System.currentTimeMillis(), deletedAt = null))
     }
 
+    suspend fun userRules(): List<UserCategoryRule> = dao.getAll().mapNotNull(UserCategoryRule::from)
+
+    /** Creates or replaces a user rule; returns null when the merchant text is empty. */
+    suspend fun saveUserRule(
+        merchantContains: String,
+        minToman: Long?,
+        maxToman: Long?,
+        category: String,
+        label: String
+    ): LearningRuleEntity? {
+        val value = UserCategoryRule.encode(merchantContains, minToman, maxToman)
+        if (value.startsWith("contains=;")) return null
+        val now = System.currentTimeMillis()
+        val existing = dao.findAny(UserCategoryRule.MATCH_TYPE, value)
+        val rule = LearningRuleEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            matchType = UserCategoryRule.MATCH_TYPE,
+            matchValue = value,
+            displayValue = label,
+            category = category,
+            reason = null,
+            confirmations = 0,
+            corrections = 0,
+            confidence = 0.99,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+            deletedAt = null
+        )
+        dao.upsert(rule)
+        return rule
+    }
+
     suspend fun suggestionFor(transaction: TransactionEntity): SmartTransactionSuggestion? {
         val key = keyFor(transaction) ?: return null
         val rule = dao.find(key.first, key.second) ?: return null

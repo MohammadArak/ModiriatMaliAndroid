@@ -327,6 +327,26 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    fun saveUserRule(
+        merchantContains: String,
+        minToman: Long?,
+        maxToman: Long?,
+        category: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val label = com.personal.financemanager.data.UserCategoryRule.describe(merchantContains, minToman, maxToman) {
+                MoneyFormatter.fullToman(it)
+            } + " ← $category"
+            val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label)
+            if (saved != null) {
+                withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
+                SyncScheduler.enqueueNow(getApplication())
+            }
+            onComplete(saved != null)
+        }
+    }
+
     fun deleteLearningRule(id: String) {
         viewModelScope.launch {
             learningRepo.delete(id)
@@ -340,6 +360,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     ) {
         viewModelScope.launch {
             learningRepo.delete(rule.id)
+            withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
             SyncScheduler.enqueueNow(getApplication())
             onComplete()
         }
