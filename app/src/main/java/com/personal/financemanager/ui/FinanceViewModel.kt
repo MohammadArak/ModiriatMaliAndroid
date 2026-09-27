@@ -92,8 +92,10 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     val pendingSync: StateFlow<Int> = transactionsRepo.observePendingSyncCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val snapshot: StateFlow<FinanceSnapshot> = combine(transactions, allBudgets, wealthItems) { rows, limits, wealth ->
-        FinanceAnalytics.build(rows, limits, wealth)
+    val snapshot: StateFlow<FinanceSnapshot> = combine(
+        transactions, allBudgets, wealthItems, installmentTotals
+    ) { rows, limits, wealth, totals ->
+        FinanceAnalytics.build(rows, limits, wealth, installmentTotals = totals)
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),

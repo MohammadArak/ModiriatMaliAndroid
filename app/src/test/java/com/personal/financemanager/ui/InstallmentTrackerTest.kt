@@ -84,4 +84,12 @@ class InstallmentTrackerTest {
         assertTrue(series.overdue(start + 64 * day))
         assertEquals(-4L, series.daysUntilDue(start + 64 * day))
     }
+
+    @Test
+    fun remainingDebtCountsAsALiabilityInNetWorth() {
+        val summary = WealthAnalytics.build(bankLiquidityToman = 10_000_000, items = emptyList(), installmentDebtToman = 1_500_000)
+        assertEquals(1_500_000L, summary.installmentDebtToman)
+        assertEquals(8_500_000L, summary.netWorthToman)
+        assertTrue(summary.breakdown.any { it.label.contains("اقساط") })
+    }
 }

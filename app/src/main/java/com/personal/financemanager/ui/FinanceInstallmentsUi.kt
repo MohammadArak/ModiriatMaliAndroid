@@ -78,6 +78,9 @@ internal fun InstallmentSummaryCard(series: List<InstallmentSeries>, amountsVisi
                         if (isNotEmpty()) append(" · ")
                         append("تعداد کل اقساط ${MoneyFormatter.toPersianDigits(unknown.toString())} برنامه را وارد کنید تا مانده حساب شود")
                     }
+                    if (knownRemaining > 0L) {
+                        append("\nمانده اقساط جزو بدهی‌ها در ارزش خالص حساب می‌شود؛ اگر همین وام را جداگانه در «دارایی و بدهی» ثبت کرده‌اید، یکی را حذف کنید تا دوبار شمرده نشود.")
+                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
