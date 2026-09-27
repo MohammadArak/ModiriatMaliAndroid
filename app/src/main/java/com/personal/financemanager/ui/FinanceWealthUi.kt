@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -60,6 +61,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +102,7 @@ private val receivableCategories = listOf("طلب شخصی", "طلب کاری", 
 internal enum class WealthScreenSection(val label: String) {
     OVERVIEW("نمای کلی"),
     ITEMS("دارایی و بدهی"),
+    INSTALLMENTS("اقساط"),
     GOALS("هدف‌ها")
 }
 
@@ -134,9 +137,20 @@ internal fun FinanceWealthScreen(
         (GoalMovementEntity?) -> Unit
     ) -> Unit,
     onDeleteGoalMovement: (GoalMovementEntity, () -> Unit) -> Unit,
-    onRestoreGoalMovement: (GoalMovementEntity) -> Unit
+    onRestoreGoalMovement: (GoalMovementEntity) -> Unit,
+    installments: List<InstallmentSeries> = emptyList(),
+    onSetInstallmentTotal: (String, Int?) -> Unit = { _, _ -> },
+    requestedSection: WealthScreenSection? = null,
+    onSectionRequestHandled: () -> Unit = {}
 ) {
     var section by rememberSaveable { mutableStateOf(WealthScreenSection.OVERVIEW) }
+    LaunchedEffect(requestedSection) {
+        requestedSection?.let {
+            section = it
+            onSectionRequestHandled()
+        }
+    }
+    var totalDialogSeriesId by rememberSaveable { mutableStateOf<String?>(null) }
     var itemFilter by rememberSaveable { mutableStateOf(WealthItemFilter.ALL) }
     var goalFilter by rememberSaveable { mutableStateOf(GoalListFilter.ACTIVE) }
 
@@ -185,6 +199,17 @@ internal fun FinanceWealthScreen(
         withdrawing = isWithdrawal
     }
 
+    installments.firstOrNull { it.id == totalDialogSeriesId }?.let { series ->
+        InstallmentTotalDialog(
+            series = series,
+            onDismiss = { totalDialogSeriesId = null },
+            onSave = { total ->
+                onSetInstallmentTotal(series.id, total)
+                totalDialogSeriesId = null
+            }
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -204,6 +229,7 @@ internal fun FinanceWealthScreen(
                     selected = section,
                     wealthItems = wealthItems,
                     goalPortfolio = goalPortfolio,
+                    activeInstallments = installments.count { !it.finished },
                     onSelected = { section = it }
                 )
                 Spacer(Modifier.height(FinanceSpacing.sm))
@@ -352,6 +378,34 @@ internal fun FinanceWealthScreen(
                                 },
                                 onDelete = { pendingDeleteItem = item }
                             )
+                        }
+                    }
+                }
+
+                WealthScreenSection.INSTALLMENTS -> {
+                    val now = System.currentTimeMillis()
+                    if (installments.isEmpty()) {
+                        item {
+                            FinanceEmptyState(
+                                title = "هنوز قسطی شناسایی نشده",
+                                description = "پرداخت‌هایی که دسته «اقساط و بدهی» بگیرند، مثل اسنپ‌پی یا قسط وام بانکی، اینجا به‌صورت برنامه قسطی جمع می‌شوند.",
+                                icon = Icons.Rounded.Payments
+                            )
+                        }
+                    } else {
+                        item {
+                            InstallmentSummaryCard(installments, amountsVisible)
+                            Spacer(Modifier.height(FinanceSpacing.lg))
+                            FinanceSection("برنامه‌های قسطی", "روی هر مورد بزنید تا تعداد کل اقساط را وارد کنید")
+                        }
+                        items(installments, key = { it.id }) { series ->
+                            InstallmentCard(
+                                series = series,
+                                amountsVisible = amountsVisible,
+                                nowMillis = now,
+                                onSetTotal = { totalDialogSeriesId = series.id }
+                            )
+                            Spacer(Modifier.height(FinanceSpacing.sm))
                         }
                     }
                 }
@@ -594,6 +648,7 @@ private fun WealthSectionSelector(
     selected: WealthScreenSection,
     wealthItems: List<WealthItemEntity>,
     goalPortfolio: GoalPortfolio,
+    activeInstallments: Int,
     onSelected: (WealthScreenSection) -> Unit
 ) {
     LazyRow(
@@ -604,6 +659,7 @@ private fun WealthSectionSelector(
             val count = when (section) {
                 WealthScreenSection.OVERVIEW -> null
                 WealthScreenSection.ITEMS -> wealthItems.count { it.deletedAt == null }
+                WealthScreenSection.INSTALLMENTS -> activeInstallments
                 WealthScreenSection.GOALS -> goalPortfolio.goals.size
             }
             FilterChip(

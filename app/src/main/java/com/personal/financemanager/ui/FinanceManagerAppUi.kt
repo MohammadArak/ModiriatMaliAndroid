@@ -69,6 +69,11 @@ private fun FinanceManagerContent(
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val installments = remember(transactions, installmentTotals) {
+        InstallmentTracker.build(transactions, installmentTotals)
+    }
+    var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
@@ -202,6 +207,11 @@ private fun FinanceManagerContent(
                         tab = AppTab.SETTINGS
                     },
                     onOpenWealth = { tab = AppTab.WEALTH },
+                    installments = installments,
+                    onOpenInstallments = {
+                        wealthSectionRequest = WealthScreenSection.INSTALLMENTS
+                        tab = AppTab.WEALTH
+                    },
                     onOpenAnalytics = { tab = AppTab.ANALYTICS },
                     onOpenTransactions = {
                         reviewOnly = false
@@ -267,7 +277,11 @@ private fun FinanceManagerContent(
                     onDeleteGoalMovement = { movement, done ->
                         vm.deleteGoalMovement(movement, done)
                     },
-                    onRestoreGoalMovement = vm::restoreGoalMovement
+                    onRestoreGoalMovement = vm::restoreGoalMovement,
+                    installments = installments,
+                    onSetInstallmentTotal = vm::setInstallmentTotal,
+                    requestedSection = wealthSectionRequest,
+                    onSectionRequestHandled = { wealthSectionRequest = null }
                 )
 
                 AppTab.TRANSACTIONS -> FinanceTransactionListScreen(
