@@ -28,7 +28,10 @@ internal data class PortabilityResult(
 
 internal object FinanceDataPortability {
     private const val BACKUP_FORMAT_VERSION = 1
-    private const val DATABASE_VERSION = 8
+    private const val DATABASE_VERSION = 9
+
+    /** Backups from these versions restore; newer columns missing from old files become null. */
+    private val RESTORABLE_DATABASE_VERSIONS = 8..DATABASE_VERSION
     private const val MAX_BACKUP_BYTES = 25L * 1024L * 1024L
 
     private val tableColumns = linkedMapOf(
@@ -37,7 +40,8 @@ internal object FinanceDataPortability {
             "bankName", "accountHint", "sender", "rawSms", "transactionAt", "receivedAt", "category",
             "subcategory", "note", "status", "source", "confidence", "syncStatus", "merchantName",
             "counterpartyHint", "contextKind", "contextAmount", "contextAmountUnit", "feeAmount",
-            "suggestedCategory", "suggestedReason", "suggestionConfidence", "createdAt", "updatedAt", "deletedAt"
+            "suggestedCategory", "suggestedReason", "suggestionConfidence", "createdAt", "updatedAt", "deletedAt",
+            "tags", "splits"
         ),
         "sms_patterns" to listOf(
             "id", "name", "bankName", "enabled", "priority", "action", "senderContains", "requiredTerms",
@@ -100,9 +104,9 @@ internal object FinanceDataPortability {
         context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
             OutputStreamWriter(stream, StandardCharsets.UTF_8).use { writer ->
                 writer.write("\uFEFF")
-                writer.write("شناسه,تاریخ,نوع,مبلغ,واحد,بانک,حساب,دسته,زیرگروه,پذیرنده,طرف مقابل,توضیح,وضعیت\r\n")
+                writer.write("شناسه,تاریخ,نوع,مبلغ,واحد,بانک,حساب,دسته,زیرگروه,پذیرنده,طرف مقابل,توضیح,وضعیت,برچسب‌ها\r\n")
                 val cursor = db.openHelper.readableDatabase.query(
-                    "SELECT id, transactionAt, type, amount, amountUnit, bankName, accountHint, category, subcategory, merchantName, counterpartyHint, note, status FROM transactions WHERE deletedAt IS NULL ORDER BY transactionAt DESC"
+                    "SELECT id, transactionAt, type, amount, amountUnit, bankName, accountHint, category, subcategory, merchantName, counterpartyHint, note, status, tags FROM transactions WHERE deletedAt IS NULL ORDER BY transactionAt DESC"
                 )
                 cursor.use {
                     val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -160,7 +164,7 @@ internal object FinanceDataPortability {
     private fun validatePayload(payload: JSONObject) {
         require(payload.optString("format") == "modiriatmali-data") { "این فایل متعلق به پشتیبان مدیریت مالی نیست" }
         require(payload.optInt("formatVersion") == BACKUP_FORMAT_VERSION) { "نسخه فرمت پشتیبان پشتیبانی نمی‌شود" }
-        require(payload.optInt("databaseVersion") == DATABASE_VERSION) { "نسخه دیتابیس پشتیبان با این نسخه برنامه سازگار نیست" }
+        require(payload.optInt("databaseVersion") in RESTORABLE_DATABASE_VERSIONS) { "نسخه دیتابیس پشتیبان با این نسخه برنامه سازگار نیست" }
         tableColumns.forEach { (table, _) -> require(payload.optJSONArray(table) != null) { "جدول $table در فایل پشتیبان وجود ندارد" } }
     }
 

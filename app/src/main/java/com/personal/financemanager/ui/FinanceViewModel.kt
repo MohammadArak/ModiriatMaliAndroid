@@ -124,10 +124,12 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         category: String,
         reason: String?,
         amountUnit: String? = null,
+        tags: String? = transaction.tags,
+        splits: String? = transaction.splits,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            transactionsRepo.updateTransaction(transaction, type, category, reason, amountUnit)
+            transactionsRepo.updateTransaction(transaction, type, category, reason, amountUnit, tags, splits)
             onComplete()
         }
     }

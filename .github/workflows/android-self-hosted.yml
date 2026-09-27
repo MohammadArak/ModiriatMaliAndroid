@@ -240,8 +240,8 @@ jobs:
       - name: Verify committed Room schema is current
         shell: bash
         run: |
-          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
-          git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
+          git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
 
       - name: Run migration and encryption tests on emulator
         if: env.RUN_MIGRATION_TEST == 'true'
@@ -286,8 +286,8 @@ jobs:
             install -m 0644 app/build/outputs/mapping/release/mapping.txt \
               "$output_dir/mapping.txt"
           fi
-          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json \
-            "$output_dir/room-schema-v8.json"
+          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json \
+            "$output_dir/room-schema-v9.json"
           checksum_file="$RUNNER_TEMP/modiriatmali-checksums.txt"
           (cd "$output_dir" && sha256sum -- *) > "$checksum_file"
           mv "$checksum_file" "$output_dir/SHA256SUMS.txt"

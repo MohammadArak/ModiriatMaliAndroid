@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FinancialGoalEntity::class,
         GoalMovementEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -238,9 +238,17 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        /** Tags and category splits: two nullable text columns, no data rewrite. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN tags TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN splits TEXT")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
         )
 
         const val DATABASE_NAME = "finance_manager.db"

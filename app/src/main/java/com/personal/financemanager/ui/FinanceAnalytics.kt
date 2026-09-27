@@ -2,6 +2,7 @@ package com.personal.financemanager.ui
 
 import com.personal.financemanager.data.BudgetEntity
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.TransactionSplits
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.parser.GenericBankSmsParser
 import java.time.Instant
@@ -235,23 +236,21 @@ internal object FinanceAnalytics {
             expensePaceChangePercent = percentChange(currentComparableExpense, previousComparableExpense)
         )
 
-        val previousExpenseByCategory = previous.rows
-            .asSequence()
-            .filter { it.type == "EXPENSE" }
-            .groupBy(::effectiveCategory)
-            .mapValues { (_, rows) -> rows.sumOf(::amountToman) }
+        val previousExpenseByCategory = expenseByCategory(previous.rows)
         val currentExpenseRows = month.filter { it.type == "EXPENSE" && amountToman(it) > 0L }
+        // A split transaction contributes each part to its own category.
         val categories = currentExpenseRows
-            .groupBy(::effectiveCategory)
-            .map { (name, rows) ->
-                val amount = rows.sumOf(::amountToman)
+            .flatMap { tx -> categoryParts(tx).map { (name, part) -> name to part } }
+            .groupBy({ it.first }, { it.second })
+            .map { (name, parts) ->
+                val amount = parts.sum()
                 val oldAmount = previousExpenseByCategory[name] ?: 0L
                 CategorySlice(
                     name = name,
                     amountToman = amount,
                     previousAmountToman = oldAmount,
-                    transactionCount = rows.size,
-                    averageAmountToman = if (rows.isEmpty()) 0L else amount / rows.size,
+                    transactionCount = parts.size,
+                    averageAmountToman = if (parts.isEmpty()) 0L else amount / parts.size,
                     sharePercent = if (expense > 0L) amount.toDouble() / expense * 100.0 else 0.0,
                     changePercent = percentChange(amount, oldAmount)
                 )
@@ -289,11 +288,7 @@ internal object FinanceAnalytics {
 
         val historyPeriods = monthRangesEndingAt(previousRange, 3)
         val historyCategoryMaps = historyPeriods.map { range ->
-            buildPeriod(real, range, zone).rows
-                .asSequence()
-                .filter { it.type == "EXPENSE" }
-                .groupBy(::effectiveCategory)
-                .mapValues { (_, rows) -> rows.sumOf(::amountToman) }
+            expenseByCategory(buildPeriod(real, range, zone).rows)
         }
         val historyExpenseTotals = historyPeriods.map { range ->
             buildPeriod(real, range, zone).summary.expenseToman
@@ -901,6 +896,17 @@ internal object FinanceAnalytics {
     }
 
     private fun amountToman(tx: TransactionEntity): Long = MoneyFormatter.toToman(tx.amount, tx.amountUnit)
+
+    /** The transaction's amount divided between its split categories and its own. */
+    private fun categoryParts(tx: TransactionEntity): List<Pair<String, Long>> =
+        TransactionSplits.allocate(amountToman(tx), effectiveCategory(tx), TransactionSplits.parse(tx.splits))
+
+    private fun expenseByCategory(rows: List<TransactionEntity>): Map<String, Long> =
+        rows.asSequence()
+            .filter { it.type == "EXPENSE" }
+            .flatMap { categoryParts(it).asSequence() }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, parts) -> parts.sum() }
 
     private fun effectiveCategory(tx: TransactionEntity): String =
         tx.category?.trim()?.takeIf { it.isNotEmpty() }
