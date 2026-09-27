@@ -78,6 +78,9 @@ private fun FinanceManagerContent(
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
     var transactionQueryRequest by remember { mutableStateOf<String?>(null) }
+    val appContext = LocalContext.current.applicationContext
+    val importStats = remember { com.personal.financemanager.sms.ImportStatsStore.get(appContext) }
+    val duplicateNotice by importStats.notice.collectAsStateWithLifecycle()
     // Tags used before, most frequent first, offered as one-tap suggestions.
     val knownTags = remember(transactions) {
         transactions.flatMap { com.personal.financemanager.data.TransactionTags.parse(it.tags) }
@@ -307,7 +310,9 @@ private fun FinanceManagerContent(
                     onQuickConfirm = ::quickConfirmWithUndo,
                     onDelete = { transaction -> deleteWithUndo(transaction) },
                     requestedQuery = transactionQueryRequest,
-                    onQueryRequestHandled = { transactionQueryRequest = null }
+                    onQueryRequestHandled = { transactionQueryRequest = null },
+                    duplicateNotice = duplicateNotice,
+                    onDismissDuplicateNotice = { importStats.dismiss() }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(

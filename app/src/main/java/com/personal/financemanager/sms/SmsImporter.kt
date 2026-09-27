@@ -82,6 +82,7 @@ object SmsImporter {
             }
         }
         if (imported > 0) SyncScheduler.enqueueNow(context)
+        ImportStatsStore.get(context).recordImport(duplicates, imported)
         return Result(
             scanned = scanned,
             imported = imported,
