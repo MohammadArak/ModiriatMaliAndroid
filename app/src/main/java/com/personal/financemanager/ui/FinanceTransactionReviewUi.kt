@@ -69,7 +69,8 @@ internal fun FinanceReviewSheet(
     onDismiss: () -> Unit,
     onAcceptSuggestion: (String?) -> Unit,
     onSave: (String, String, String?, String?) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    alternatives: List<Pair<String, Double>> = emptyList()
 ) {
     val transfer = isTransferTransaction(transaction)
     var type by remember(transaction.id) {
@@ -279,6 +280,25 @@ internal fun FinanceReviewSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
+                    }
+
+                    // Categories similar past transactions were given; most useful when the
+                    // history is split (e.g. the same merchant for rides and instalments).
+                    val likely = alternatives.filter { it.first in categoryOptions }.take(3)
+                    if (transaction.status == "PENDING" && !transfer && likely.size >= 2) {
+                        FormSectionTitle("بر اساس تراکنش‌های مشابه قبلی")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(likely) { (item, share) ->
+                                FilterChip(
+                                    selected = category == item,
+                                    onClick = { category = item },
+                                    label = { Text("$item ${MoneyFormatter.percent(share * 100)}") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     FormSectionTitle("دسته‌بندی")

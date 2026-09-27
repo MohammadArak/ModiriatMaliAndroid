@@ -91,4 +91,15 @@ class PersonalCategoryModelTest {
         )
         assertNull(PersonalCategoryModel.suggest(tx(500_000, "2026-07-05", "اسنپ"), history, zone))
     }
+
+    @Test
+    fun rankListsBothMeaningsOfASplitMerchant() {
+        val history = listOf(
+            tx(100_000, "2026-06-01", "فروشگاه نمونه", "خوراک"),
+            tx(100_000, "2026-06-10", "فروشگاه نمونه", "خرید")
+        )
+        val ranked = PersonalCategoryModel.rank(tx(100_000, "2026-06-20", "فروشگاه نمونه"), history, zone)
+        assertEquals(setOf("خوراک", "خرید"), ranked.map { it.first }.toSet())
+        assertEquals(1.0, ranked.sumOf { it.second }, 1e-9)
+    }
 }

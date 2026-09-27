@@ -31,18 +31,18 @@ object PersonalCategoryModel {
 
     private data class Vote(val category: String, val weight: Double, val closeAmount: Boolean, val recurring: Boolean)
 
-    fun suggest(
+    private fun votes(
         target: TransactionEntity,
         history: List<TransactionEntity>,
-        zone: ZoneId = ZoneId.systemDefault()
-    ): SmartTransactionSuggestion? {
+        zone: ZoneId
+    ): List<Vote> {
         val targetAmount = amountRial(target)
-        if (targetAmount <= 0L) return null
+        if (targetAmount <= 0L) return emptyList()
         val targetPayee = payeeKey(target)
         val targetAccount = accountKey(target)
         val targetDay = dayOfMonth(target.transactionAt, zone)
 
-        val votes = history.asSequence()
+        return history.asSequence()
             .filter { it.id != target.id && it.deletedAt == null && it.status == "CONFIRMED" }
             .filter { it.type == target.type && !it.category.isNullOrBlank() && it.category != "انتقال" }
             .mapNotNull { past ->
@@ -71,6 +71,26 @@ object PersonalCategoryModel {
                 Vote(past.category!!, weight, close, recurring)
             }
             .toList()
+    }
+
+    /** Categories the user's history points to, strongest first, with their share of the vote. */
+    fun rank(
+        target: TransactionEntity,
+        history: List<TransactionEntity>,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<Pair<String, Double>> {
+        val totals = votes(target, history, zone).groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.weight } }
+        val sum = totals.values.sum()
+        if (sum <= 0.0) return emptyList()
+        return totals.map { it.key to it.value / sum }.sortedByDescending { it.second }
+    }
+
+    fun suggest(
+        target: TransactionEntity,
+        history: List<TransactionEntity>,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): SmartTransactionSuggestion? {
+        val votes = votes(target, history, zone)
         if (votes.isEmpty()) return null
 
         val byCategory = votes.groupBy { it.category }
