@@ -71,6 +71,7 @@ private fun FinanceManagerContent(
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val installmentReminders by vm.installmentReminders.collectAsStateWithLifecycle()
     val installments = remember(transactions, installmentTotals) {
         InstallmentTracker.build(transactions, installmentTotals)
     }
@@ -281,6 +282,8 @@ private fun FinanceManagerContent(
                     onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
                     onSetInstallmentTotal = vm::setInstallmentTotal,
+                    installmentRemindersEnabled = installmentReminders,
+                    onInstallmentRemindersChange = vm::setInstallmentReminders,
                     requestedSection = wealthSectionRequest,
                     onSectionRequestHandled = { wealthSectionRequest = null }
                 )

@@ -140,6 +140,8 @@ internal fun FinanceWealthScreen(
     onRestoreGoalMovement: (GoalMovementEntity) -> Unit,
     installments: List<InstallmentSeries> = emptyList(),
     onSetInstallmentTotal: (String, Int?) -> Unit = { _, _ -> },
+    installmentRemindersEnabled: Boolean = true,
+    onInstallmentRemindersChange: (Boolean) -> Unit = {},
     requestedSection: WealthScreenSection? = null,
     onSectionRequestHandled: () -> Unit = {}
 ) {
@@ -394,7 +396,12 @@ internal fun FinanceWealthScreen(
                         }
                     } else {
                         item {
-                            InstallmentSummaryCard(installments, amountsVisible)
+                            InstallmentSummaryCard(
+                                series = installments,
+                                amountsVisible = amountsVisible,
+                                remindersEnabled = installmentRemindersEnabled,
+                                onRemindersChange = onInstallmentRemindersChange
+                            )
                             Spacer(Modifier.height(FinanceSpacing.lg))
                             FinanceSection("برنامه‌های قسطی", "روی هر مورد بزنید تا تعداد کل اقساط را وارد کنید")
                         }

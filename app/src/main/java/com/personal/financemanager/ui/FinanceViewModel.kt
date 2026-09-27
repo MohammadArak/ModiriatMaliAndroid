@@ -46,6 +46,14 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val _installmentTotals = MutableStateFlow(installmentPlans.totals())
     val installmentTotals: StateFlow<Map<String, Int>> = _installmentTotals.asStateFlow()
 
+    private val _installmentReminders = MutableStateFlow(installmentPlans.remindersEnabled)
+    val installmentReminders: StateFlow<Boolean> = _installmentReminders.asStateFlow()
+
+    fun setInstallmentReminders(enabled: Boolean) {
+        installmentPlans.remindersEnabled = enabled
+        _installmentReminders.value = enabled
+    }
+
     fun setInstallmentTotal(seriesId: String, total: Int?) {
         installmentPlans.setTotal(seriesId, total)
         _installmentTotals.value = installmentPlans.totals()

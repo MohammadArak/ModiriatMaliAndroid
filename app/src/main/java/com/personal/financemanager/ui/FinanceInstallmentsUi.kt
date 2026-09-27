@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,7 +52,12 @@ internal fun dueLabel(series: InstallmentSeries, nowMillis: Long): String {
 
 /** Totals across active plans: this month's instalments and what is still owed. */
 @Composable
-internal fun InstallmentSummaryCard(series: List<InstallmentSeries>, amountsVisible: Boolean) {
+internal fun InstallmentSummaryCard(
+    series: List<InstallmentSeries>,
+    amountsVisible: Boolean,
+    remindersEnabled: Boolean = true,
+    onRemindersChange: (Boolean) -> Unit = {}
+) {
     val active = series.filterNot { it.finished }
     val monthly = active.sumOf { it.amountToman * 30 / it.intervalDays.coerceAtLeast(1) }
     val knownRemaining = active.mapNotNull { it.remainingToman }.sum()
@@ -85,6 +91,18 @@ internal fun InstallmentSummaryCard(series: List<InstallmentSeries>, amountsVisi
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        Spacer(Modifier.height(FinanceSpacing.xs))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("یادآور سررسید", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "دو روز قبل، روز سررسید و اگر قسطی عقب بیفتد",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = remindersEnabled, onCheckedChange = onRemindersChange)
         }
     }
 }
