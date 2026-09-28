@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0 — transfers you choose, clearer reports, calmer UI
+- Transfers: a card-to-card or Paya transfer is no longer forced into "انتقال". The review sheet asks whether it went to the user's own account ("انتقال به حساب خودم", left out of income and expense; income twin "انتقال از حساب خودم") or paid for something (any expense category, splits allowed). The personal model learns the answer per destination and user rules can set it. Rows confirmed as "انتقال" earlier keep their old behaviour.
+- Reports: spending-pace chart (this month's running total against last month, tap or drag to read a day), category share bar with a labelled legend, top payees. The six-month chart drew its columns in the opposite order to its RTL month labels; fixed, with square baselines. The seven-day chart was removed.
+- Settings: a short grouped list; SMS and notifications, sync and backup each open their own page. Home: the quick-action row that repeated the bottom tabs is gone.
+- Bottom sheets (review, goals, budgets, filters…) open at full height instead of half.
+- Save/undo messages: one short message at a time; they no longer queue up and keep announcing saves after the sheet closed.
+
 ## 2.5.0 — tag report, synced plan lengths, duplicate fixes, Android 37
 - Reports: spending per tag (total, time span, biggest categories); tapping a tag opens its transactions.
 - Instalment plan lengths sync across devices (stored as INSTALLMENT_PLAN learning rules; old device-only values migrate once).
