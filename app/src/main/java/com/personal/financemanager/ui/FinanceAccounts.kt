@@ -108,7 +108,7 @@ object AccountAnalytics {
 
     private fun detectInternalTransfers(transactions: List<TransactionEntity>): List<InternalTransferMatch> {
         val outgoing = transactions
-            .filter { it.type == "EXPENSE" && it.contextKind == "TRANSFER" && accountKey(it) != null }
+            .filter { it.type == "EXPENSE" && it.contextKind == "TRANSFER" && isTransferTransaction(it) && accountKey(it) != null }
             .sortedBy { it.transactionAt }
         val incoming = transactions
             .filter { it.type == "INCOME" && accountKey(it) != null }

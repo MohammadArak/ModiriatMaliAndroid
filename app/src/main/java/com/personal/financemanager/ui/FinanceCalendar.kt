@@ -34,7 +34,7 @@ internal fun buildSpendingCalendar(
     val range = PersianDateFormatter.monthRange(today)
     val spendByDay = transactions
         .asSequence()
-        .filter { it.deletedAt == null && it.type == "EXPENSE" && it.contextKind != "TRANSFER" }
+        .filter { it.deletedAt == null && it.type == "EXPENSE" && !isTransferTransaction(it) }
         .map { transactionLocalDate(it.transactionAt, zone) to MoneyFormatter.toToman(it.amount, it.amountUnit) }
         .filter { (date, _) -> !date.isBefore(range.startInclusive) && date.isBefore(range.endExclusive) }
         .groupBy({ it.first }, { it.second })

@@ -40,9 +40,10 @@ class UserCategoryRuleTest {
     }
 
     @Test
-    fun neverAppliesToTransfersOrDeletedRules() {
+    fun appliesToTransfersButNeverToDeletedRules() {
+        // A transfer to a known destination can be filed by rule, e.g. always "my own account".
         val r = rule("اسنپ", null, null, "حمل‌ونقل")
-        assertFalse(r.matches(tx(10_000, "اسنپ", contextKind = "TRANSFER")))
+        assertTrue(r.matches(tx(10_000, "اسنپ", contextKind = "TRANSFER")))
         val deleted = LearningRuleEntity("d", UserCategoryRule.MATCH_TYPE, UserCategoryRule.encode("x", null, null), "l", "c", null, 0, 0, 1.0, 0, 0, 5)
         assertNull(UserCategoryRule.from(deleted))
         assertTrue(r.matches(tx(10_000, "اسنپ")))

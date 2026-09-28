@@ -17,7 +17,6 @@ data class UserCategoryRule(
     val label: String
 ) {
     fun matches(tx: TransactionEntity): Boolean {
-        if (tx.type == "TRANSFER" || tx.contextKind == "TRANSFER") return false
         val payee = SmartTransactionClassifier.normalizeMerchant(
             listOfNotNull(tx.merchantName, tx.counterpartyHint).joinToString(" ")
         )

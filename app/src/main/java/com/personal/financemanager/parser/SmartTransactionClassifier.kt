@@ -65,14 +65,9 @@ object SmartTransactionClassifier {
 
     fun classify(kind: String, merchantName: String?, counterpartyHint: String?): SmartTransactionSuggestion? {
         when (kind) {
-            "TRANSFER" -> {
-                val hint = counterpartyHint?.trim().orEmpty()
-                return SmartTransactionSuggestion(
-                    category = "انتقال",
-                    reason = if (hint.isBlank()) "انتقال وجه" else "انتقال وجه به $hint",
-                    confidence = if (hint.isBlank()) 0.82 else 0.93
-                )
-            }
+            // Only the user knows whether a transfer went to their own account or paid for
+            // something; their past answers for the same destination come from the personal model.
+            "TRANSFER" -> return null
             BankSmsContextParser.KIND_LOAN_REPAYMENT -> return SmartTransactionSuggestion(
                 category = CATEGORY_INSTALLMENTS,
                 reason = listOfNotNull("پرداخت قسط وام", counterpartyHint).joinToString(" · "),

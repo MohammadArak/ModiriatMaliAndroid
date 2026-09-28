@@ -451,7 +451,7 @@ internal fun FinanceTransactionRow(
     embedded: Boolean = false
 ) {
     val income = tx.type == "INCOME"
-    val transfer = tx.type == "TRANSFER" || tx.contextKind == "TRANSFER"
+    val transfer = isTransferTransaction(tx)
     val semantic = FinanceThemeTokens.colors
     val category = tx.category ?: tx.suggestedCategory ?: when {
         transfer -> "انتقال"

@@ -44,7 +44,7 @@ object PersonalCategoryModel {
 
         return history.asSequence()
             .filter { it.id != target.id && it.deletedAt == null && it.status == "CONFIRMED" }
-            .filter { it.type == target.type && !it.category.isNullOrBlank() && it.category != "انتقال" }
+            .filter { it.type == target.type && !it.category.isNullOrBlank() && it.category != TransferCategories.LEGACY }
             .mapNotNull { past ->
                 val pastAmount = amountRial(past)
                 if (pastAmount <= 0L) return@mapNotNull null

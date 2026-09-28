@@ -2,6 +2,7 @@ package com.personal.financemanager.ui
 
 import com.personal.financemanager.data.BudgetEntity
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.TransferCategories
 import com.personal.financemanager.data.TransactionSplits
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.parser.GenericBankSmsParser
@@ -198,7 +199,9 @@ internal object FinanceAnalytics {
             .filterNot { it.finished }
             .sumOf { it.remainingToman ?: 0L }
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
-        val real = rawReal.filter { it.id !in accountAnalysis.internalTransferTransactionIds }
+        val real = rawReal.filter {
+            it.id !in accountAnalysis.internalTransferTransactionIds && !TransferCategories.isOwnAccount(it.category)
+        }
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
         val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
