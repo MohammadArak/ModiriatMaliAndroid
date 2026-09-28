@@ -318,7 +318,7 @@ class TransactionRepository(context: Context) {
     ) {
         val cleanType = type.takeIf { it == "INCOME" || it == "EXPENSE" || it == "TRANSFER" }
             ?: transaction.type
-        val safeType = if (transaction.contextKind == "TRANSFER" || transaction.type == "TRANSFER") {
+        val safeType = if (TransferCategories.isTransferSource(transaction)) {
             transaction.type
         } else {
             cleanType
@@ -330,14 +330,14 @@ class TransactionRepository(context: Context) {
         dao.updateReview(
             id = transaction.id,
             type = safeType,
-            category = if (safeType == "TRANSFER" || transaction.contextKind == "TRANSFER") "انتقال" else cleanCategory,
+            category = cleanCategory,
             note = cleanNote,
             amountUnit = cleanUnit,
             syncStatus = syncStatus,
             updatedAt = System.currentTimeMillis()
         )
-        // Transfers never split: the whole amount moved between accounts.
-        val safeSplits = if (safeType == "EXPENSE" && transaction.contextKind != "TRANSFER") splits else null
+        // A move between the user's own accounts never splits: the whole amount just moved.
+        val safeSplits = if (safeType == "EXPENSE" && !TransferCategories.isOwnAccount(cleanCategory)) splits else null
         if (tags != transaction.tags || safeSplits != transaction.splits) {
             dao.updateTagsAndSplits(transaction.id, tags, safeSplits, syncStatus, System.currentTimeMillis())
         }
@@ -391,8 +391,10 @@ class TransactionRepository(context: Context) {
     ) {
         // Every confirmation is new evidence for the personal model.
         refreshPendingSuggestions()
-        if (type != "EXPENSE" || transaction.contextKind == "TRANSFER") return
+        if (type != "EXPENSE") return
         val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
+        // The old catch-all says nothing about the destination; there is nothing to learn.
+        if (cleanCategory == TransferCategories.LEGACY) return
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
         val differed = transaction.suggestedCategory != null &&
             transaction.suggestedCategory != cleanCategory
@@ -456,7 +458,6 @@ class TransactionRepository(context: Context) {
         val history = confirmedHistory()
         val rules = learningRepo.userRules()
         dao.getPendingSince(now - PENDING_REFRESH_DAYS * DAY_MS).forEach { tx ->
-            if (tx.type == "TRANSFER" || tx.contextKind == "TRANSFER") return@forEach
             val next = bestSuggestion(tx, history, rules) ?: return@forEach
             if (next.category != tx.suggestedCategory || next.reason != tx.suggestedReason ||
                 next.confidence != tx.suggestionConfidence

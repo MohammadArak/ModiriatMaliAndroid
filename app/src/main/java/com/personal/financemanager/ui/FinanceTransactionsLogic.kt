@@ -1,6 +1,7 @@
 package com.personal.financemanager.ui
 
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.TransferCategories
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -191,6 +192,7 @@ internal fun transactionBanks(rows: List<TransactionEntity>): List<String> = row
     .toList()
 
 internal fun effectiveTransactionCategory(transaction: TransactionEntity): String? = when {
+    TransferCategories.isOwnAccount(transaction.category) -> transaction.category
     isTransferTransaction(transaction) -> "انتقال"
     !transaction.category.isNullOrBlank() -> transaction.category
     !transaction.suggestedCategory.isNullOrBlank() -> transaction.suggestedCategory
@@ -198,7 +200,7 @@ internal fun effectiveTransactionCategory(transaction: TransactionEntity): Strin
 }
 
 internal fun isTransferTransaction(transaction: TransactionEntity): Boolean =
-    transaction.type == "TRANSFER" || transaction.contextKind == "TRANSFER"
+    TransferCategories.isTransfer(transaction)
 
 /** Borrowed money arrives as a deposit but is not income; it must not inflate totals or safe-to-spend. */
 internal fun isLoanDisbursement(transaction: TransactionEntity): Boolean =

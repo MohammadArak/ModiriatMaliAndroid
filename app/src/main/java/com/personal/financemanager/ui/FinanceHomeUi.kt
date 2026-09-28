@@ -148,16 +148,6 @@ internal fun FinanceHomeScreen(
                 HomeAccountsRow(accounts = snapshot.accounts, amountsVisible = amountsVisible)
             }
         }
-        item {
-            HomeSpacer(FinanceSpacing.xl)
-            HomeQuickActions(
-                pendingCount = pendingCount,
-                onImportSms = onImportSms,
-                onReview = onReview,
-                onOpenAnalytics = onOpenAnalytics,
-                onOpenWealth = onOpenWealth
-            )
-        }
         if (budgets.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.xl)
@@ -701,76 +691,6 @@ private data class HomeQuickAction(
     val badge: Int?,
     val onClick: () -> Unit
 )
-
-@Composable
-private fun HomeQuickActions(
-    pendingCount: Int,
-    onImportSms: () -> Unit,
-    onReview: () -> Unit,
-    onOpenAnalytics: () -> Unit,
-    onOpenWealth: () -> Unit
-) {
-    val actions = listOf(
-        HomeQuickAction("ورود پیامک", Icons.Rounded.CloudDownload, null, onImportSms),
-        HomeQuickAction("بررسی", Icons.AutoMirrored.Rounded.ReceiptLong, pendingCount.takeIf { it > 0 }, onReview),
-        HomeQuickAction("بودجه", Icons.Rounded.InsertChart, null, onOpenAnalytics),
-        HomeQuickAction("اهداف", Icons.Rounded.Flag, null, onOpenWealth)
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FinanceSpacing.pageHorizontal),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        actions.forEach { action ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(role = Role.Button, onClick = action.onClick)
-                    .padding(vertical = FinanceSpacing.xs),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box {
-                    Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = MaterialTheme.shapes.large,
-                        color = FinanceThemeTokens.colors.elevatedCard,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                        )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    action.badge?.let { count ->
-                        Surface(
-                            modifier = Modifier.align(Alignment.TopEnd),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.error
-                        ) {
-                            Text(
-                                MoneyFormatter.toPersianDigits(count.coerceAtMost(99).toString()),
-                                modifier = Modifier.padding(horizontal = 6.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onError
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    action.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun HomeBudgetsCard(

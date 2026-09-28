@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.personal.financemanager.data.TransferCategories
 import com.personal.financemanager.ui.theme.FinanceSpacing
 
 /** Entry card on the learning tab: what rules are for, and the button to add one. */
@@ -130,7 +131,7 @@ internal fun UserRuleDialog(
                 Spacer(Modifier.height(FinanceSpacing.sm))
                 Text("دسته", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FinanceCategories.filter { it != "انتقال" }.forEach { item ->
+                    (FinanceCategories.filter { it != "انتقال" } + TransferCategories.OWN_OUT).forEach { item ->
                         FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
                     }
                 }

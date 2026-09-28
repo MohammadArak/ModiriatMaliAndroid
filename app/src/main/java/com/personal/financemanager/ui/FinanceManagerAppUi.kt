@@ -109,13 +109,20 @@ private fun FinanceManagerContent(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    // One message at a time: a new confirmation replaces the previous snackbar instead of
+    // queueing behind it (queued long snackbars kept announcing saves after the sheet closed).
+    suspend fun showSingleSnackbar(message: String): SnackbarResult {
+        snackbarHostState.currentSnackbarData?.dismiss()
+        return snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = "بازگردانی",
+            duration = SnackbarDuration.Short
+        )
+    }
+
     fun showDeleteUndo(transaction: TransactionEntity) {
         scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = "تراکنش حذف شد",
-                actionLabel = "بازگردانی",
-                duration = SnackbarDuration.Long
-            )
+            val result = showSingleSnackbar("تراکنش حذف شد")
             if (result == SnackbarResult.ActionPerformed) {
                 vm.restoreTransaction(transaction)
             }
@@ -130,11 +137,7 @@ private fun FinanceManagerContent(
         message: String
     ) {
         scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = "بازگردانی",
-                duration = SnackbarDuration.Long
-            )
+            val result = showSingleSnackbar(message)
             if (result == SnackbarResult.ActionPerformed) {
                 vm.restoreTransaction(transaction)
             } else {

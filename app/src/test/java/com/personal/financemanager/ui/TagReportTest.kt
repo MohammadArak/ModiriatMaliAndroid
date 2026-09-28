@@ -22,7 +22,7 @@ class TagReportTest {
                 tx("a", "EXPENSE", 1_000_000, "سفر مشهد", 10, category = "حمل‌ونقل"),
                 tx("b", "EXPENSE", 600_000, "سفر مشهد,کار", 20, category = "خانه", splits = "خوراک|200000"),
                 tx("c", "INCOME", 300_000, "کار", 30, category = "حقوق"),
-                tx("d", "EXPENSE", 999, "سفر مشهد", 40, contextKind = "TRANSFER"),
+                tx("d", "EXPENSE", 999, "سفر مشهد", 40, category = "انتقال", contextKind = "TRANSFER"),
                 tx("e", "EXPENSE", 5, null, 50)
             )
         )

@@ -186,7 +186,7 @@ class FinanceTransactionsLogicTest {
         rawSms = "sample-$id",
         transactionAt = at,
         receivedAt = at,
-        category = if (status == "CONFIRMED") "سایر" else null,
+        category = if (status != "CONFIRMED") null else if (contextKind == "TRANSFER") "انتقال" else "سایر",
         subcategory = null,
         note = note,
         status = status,

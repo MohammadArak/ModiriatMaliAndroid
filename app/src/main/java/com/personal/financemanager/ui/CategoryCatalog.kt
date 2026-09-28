@@ -1,6 +1,7 @@
 package com.personal.financemanager.ui
 
 import com.personal.financemanager.data.TransactionEntity
+import com.personal.financemanager.data.TransferCategories
 
 internal object CategoryCatalog {
     val income = listOf(
@@ -10,6 +11,7 @@ internal object CategoryCatalog {
         "سود سرمایه‌گذاری",
         "بازگشت وجه",
         "انتقال دریافتی",
+        TransferCategories.OWN_IN,
         "یارانه",
         "دریافت وام",
         "سایر درآمدها"
@@ -19,7 +21,8 @@ internal object CategoryCatalog {
         forType(transaction.type, isTransferTransaction(transaction))
 
     fun forType(type: String, isTransfer: Boolean = type == "TRANSFER"): List<String> = when {
-        isTransfer -> listOf("انتقال")
+        // A transfer out is either a move to the user's own account or a payment with a real category.
+        isTransfer -> listOf(TransferCategories.OWN_OUT) + FinanceCategories.filter { it != TransferCategories.LEGACY }
         type == "INCOME" -> income
         else -> FinanceCategories.filter { it != "انتقال" }
     }

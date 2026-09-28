@@ -34,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.TransactionSplits
 import com.personal.financemanager.data.TransactionTags
+import com.personal.financemanager.data.TransferCategories
 import com.personal.financemanager.ui.theme.FinanceSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,15 +78,17 @@ internal fun FinanceReviewSheet(
     onCreateRule: ((merchant: String, category: String) -> Unit)? = null,
     knownTags: List<String> = emptyList()
 ) {
-    val transfer = isTransferTransaction(transaction)
+    // The SMS described a transfer: the user decides whether it was a move to their own
+    // account or a payment, which then takes an ordinary category.
+    val transfer = TransferCategories.isTransferSource(transaction)
     var type by remember(transaction.id) {
         mutableStateOf(transaction.type)
     }
     var category by remember(transaction.id) {
         mutableStateOf(
             when {
-                transfer -> "انتقال"
                 !transaction.category.isNullOrBlank() -> transaction.category
+                transfer && transaction.suggestedCategory == TransferCategories.LEGACY -> ""
                 !transaction.suggestedCategory.isNullOrBlank() -> transaction.suggestedCategory
                 else -> ""
             }
@@ -110,7 +114,7 @@ internal fun FinanceReviewSheet(
     var tags by remember(transaction.id) { mutableStateOf(TransactionTags.parse(transaction.tags)) }
     var splits by remember(transaction.id) { mutableStateOf(TransactionSplits.parse(transaction.splits)) }
     val totalToman = MoneyFormatter.toToman(transaction.amount, amountUnit.ifBlank { transaction.amountUnit })
-    val splitsAllowed = !transfer && type == "EXPENSE"
+    val splitsAllowed = type == "EXPENSE" && !TransferCategories.isOwnAccount(category.trim())
     val extras = ReviewExtras(
         tags = TransactionTags.encode(tags),
         splits = if (splitsAllowed) TransactionSplits.encode(splits) else null
@@ -126,8 +130,11 @@ internal fun FinanceReviewSheet(
         (!splitsAllowed || splitsValid(totalToman, splits)) &&
         (transaction.status == "PENDING" || changed)
 
+    // Open straight to full height: the half-expanded state made the long form hard to use.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -189,6 +196,7 @@ internal fun FinanceReviewSheet(
                     if (
                         transaction.status == "PENDING" &&
                         !transaction.suggestedCategory.isNullOrBlank() &&
+                        !(transfer && transaction.suggestedCategory == TransferCategories.LEGACY) &&
                         type == transaction.type
                     ) {
                         Spacer(Modifier.height(FinanceSpacing.sm))
@@ -300,7 +308,7 @@ internal fun FinanceReviewSheet(
                     // Categories similar past transactions were given; most useful when the
                     // history is split (e.g. the same merchant for rides and instalments).
                     val likely = alternatives.filter { it.first in categoryOptions }.take(3)
-                    if (transaction.status == "PENDING" && !transfer && likely.size >= 2) {
+                    if (transaction.status == "PENDING" && likely.size >= 2) {
                         FormSectionTitle("بر اساس تراکنش‌های مشابه قبلی")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(likely) { (item, share) ->
@@ -316,7 +324,16 @@ internal fun FinanceReviewSheet(
                         }
                     }
 
-                    FormSectionTitle("دسته‌بندی")
+                    FormSectionTitle(if (transfer) "این انتقال بابت چه بود؟" else "دسته‌بندی")
+                    if (transfer) {
+                        Text(
+                            "اگر به حساب دیگر خودت منتقل کردی «${TransferCategories.OWN_OUT}» را بزن تا در هزینه‌ها حساب نشود؛ " +
+                                "اگر خرید یا پرداخت به کسی بود، دسته‌اش را انتخاب کن.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(FinanceSpacing.xs))
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(categoryOptions) { item ->
                             FilterChip(
@@ -346,8 +363,9 @@ internal fun FinanceReviewSheet(
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp)
                     )
-                    val merchant = transaction.merchantName?.trim().orEmpty()
-                    if (onCreateRule != null && !transfer && type == "EXPENSE" && merchant.isNotEmpty()) {
+                    val merchant = transaction.merchantName?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: transaction.counterpartyHint?.trim().orEmpty()
+                    if (onCreateRule != null && type == "EXPENSE" && merchant.isNotEmpty()) {
                         TextButton(onClick = { onCreateRule(merchant, category.trim()) }) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
@@ -403,7 +421,7 @@ internal fun FinanceReviewSheet(
                             if (canSave) {
                                 onSave(
                                     type,
-                                    if (transfer) "انتقال" else category.trim(),
+                                    category.trim(),
                                     cleanReason,
                                     amountUnit,
                                     extras
@@ -533,7 +551,7 @@ private fun TransactionDetailCard(
             transaction.amountUnit
         )
         val income = transaction.type == "INCOME"
-        val transfer = transaction.type == "TRANSFER" || transaction.contextKind == "TRANSFER"
+        val transfer = isTransferTransaction(transaction)
         val semantic = FinanceThemeTokens.colors
         Text(
             when {
