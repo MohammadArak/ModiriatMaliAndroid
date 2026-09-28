@@ -244,69 +244,6 @@ internal fun FinancePanel(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun FinanceSevenDayChart(
-    days: List<DayPoint>,
-    amountsVisible: Boolean = true
-) {
-    if (!amountsVisible) {
-        FinancePrivateReportState("نمودار هفت روز اخیر")
-        return
-    }
-    val expenseColor = FinanceThemeTokens.colors.expense
-    val incomeColor = FinanceThemeTokens.colors.income
-    val maxValue = max(1L, days.maxOfOrNull { max(it.expenseToman, it.incomeToman) } ?: 1L)
-
-    val chartDescription = buildString {
-        append("نمودار هفت روز اخیر. ")
-        days.forEach { day ->
-            append(day.label).append(": هزینه ")
-                .append(MoneyFormatter.fullToman(day.expenseToman))
-                .append(" و درآمد ")
-                .append(MoneyFormatter.fullToman(day.incomeToman)).append(". ")
-        }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(188.dp)
-            .semantics { contentDescription = chartDescription }
-    ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(142.dp)) {
-            val groupWidth = size.width / max(1, days.size)
-            val maxHeight = size.height - 10.dp.toPx()
-            days.forEachIndexed { index, day ->
-                val center = groupWidth * index + groupWidth / 2
-                val barWidth = minOf(11.dp.toPx(), groupWidth * 0.20f)
-                val expenseHeight = day.expenseToman.toFloat() / maxValue * maxHeight
-                val incomeHeight = day.incomeToman.toFloat() / maxValue * maxHeight
-                drawRoundRect(
-                    color = expenseColor.copy(alpha = 0.88f),
-                    topLeft = Offset(center - barWidth - 2.dp.toPx(), size.height - expenseHeight),
-                    size = Size(barWidth, expenseHeight),
-                    cornerRadius = CornerRadius(6.dp.toPx())
-                )
-                drawRoundRect(
-                    color = incomeColor,
-                    topLeft = Offset(center + 2.dp.toPx(), size.height - incomeHeight),
-                    size = Size(barWidth, incomeHeight),
-                    cornerRadius = CornerRadius(6.dp.toPx())
-                )
-            }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-            days.forEach { day ->
-                Text(day.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            FinanceLegend(expenseColor, "هزینه")
-            FinanceLegend(incomeColor, "درآمد")
-        }
-    }
-}
-
-@Composable
 private fun FinanceLegend(color: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(8.dp).background(color, CircleShape))

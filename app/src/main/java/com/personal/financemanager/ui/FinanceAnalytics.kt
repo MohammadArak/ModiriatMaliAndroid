@@ -166,8 +166,23 @@ internal data class FinanceSnapshot(
     val totalLiquidityToman: Long,
     val internalTransfers: List<InternalTransferMatch>,
     val wealth: WealthSummary,
-    val insights: List<FinanceInsight>
+    val insights: List<FinanceInsight>,
+    val pace: SpendingPace? = null,
+    val topPayees: List<PayeeTotal> = emptyList()
 )
+
+/**
+ * Month-to-date spending as a running total per day, beside last month's full curve:
+ * the "am I spending faster than last month?" chart. Index 0 is the first of the month.
+ */
+internal data class SpendingPace(
+    val daysInMonth: Int,
+    val current: List<Long>,
+    val previous: List<Long>
+)
+
+/** Where this month's money went, by merchant or transfer destination. */
+internal data class PayeeTotal(val name: String, val amountToman: Long, val count: Int)
 
 private data class RecurringInternal(
     val key: String,
@@ -259,6 +274,22 @@ internal object FinanceAnalytics {
                 )
             }
             .sortedByDescending { it.amountToman }
+
+        val pace = SpendingPace(
+            daysInMonth = currentRange.lengthInDays,
+            current = cumulativeExpenseByDay(month, currentRange, daysElapsed, zone),
+            previous = cumulativeExpenseByDay(previous.rows, previousRange, previousRange.lengthInDays, zone)
+        )
+        val topPayees = currentExpenseRows
+            .mapNotNull { tx ->
+                val name = tx.merchantName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: tx.counterpartyHint?.trim()?.takeIf { it.isNotEmpty() }
+                name?.let { it to amountToman(tx) }
+            }
+            .groupBy({ it.first }, { it.second })
+            .map { (name, amounts) -> PayeeTotal(name, amounts.sum(), amounts.size) }
+            .sortedByDescending { it.amountToman }
+            .take(5)
 
         val days = (6 downTo 0).map { offset ->
             val date = now.toLocalDate().minusDays(offset.toLong())
@@ -423,6 +454,8 @@ internal object FinanceAnalytics {
             savingsRate = savingsRate,
             categories = categories,
             days = days,
+            pace = pace,
+            topPayees = topPayees,
             budgets = budgetProgress,
             budgetOverview = budgetOverview,
             budgetSuggestions = budgetSuggestions,
@@ -470,6 +503,22 @@ internal object FinanceAnalytics {
                 pendingCount = rows.count { it.status == "PENDING" }
             )
         )
+    }
+
+    private fun cumulativeExpenseByDay(
+        rows: List<TransactionEntity>,
+        range: PersianMonthRange,
+        dayCount: Int,
+        zone: ZoneId
+    ): List<Long> {
+        val perDay = LongArray(dayCount.coerceAtLeast(0))
+        rows.filter { it.type == "EXPENSE" }.forEach { tx ->
+            val date = Instant.ofEpochMilli(tx.transactionAt).atZone(zone).toLocalDate()
+            val index = ChronoUnit.DAYS.between(range.startInclusive, date).toInt()
+            if (index in perDay.indices) perDay[index] += amountToman(tx)
+        }
+        var running = 0L
+        return perDay.map { running += it; running }
     }
 
     private fun monthRangesEndingAt(lastRange: PersianMonthRange, count: Int): List<PersianMonthRange> {

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
@@ -280,6 +281,7 @@ internal fun FinanceMonthlyTrendChart(
 
     val incomeColor = FinanceThemeTokens.colors.income
     val expenseColor = FinanceThemeTokens.colors.expense
+    val baseline = MaterialTheme.colorScheme.outlineVariant
     val maxValue = max(
         1L,
         points.maxOfOrNull { max(it.incomeToman, it.expenseToman) } ?: 1L
@@ -298,37 +300,39 @@ internal fun FinanceMonthlyTrendChart(
                 .fillMaxWidth()
                 .height(176.dp)
         ) {
+            // Each month's pair sits under its label: the label row follows the reading
+            // direction, so the drawing mirrors in RTL too.
+            val rtl = layoutDirection == LayoutDirection.Rtl
             val groupWidth = size.width / points.size.coerceAtLeast(1)
             val maxHeight = size.height - 12.dp.toPx()
+            val gap = 2.dp.toPx()
+            drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
             points.forEachIndexed { index, point ->
-                val center = groupWidth * index + groupWidth / 2f
+                val slot = if (rtl) points.size - 1 - index else index
+                val center = groupWidth * slot + groupWidth / 2f
                 val barWidth = minOf(13.dp.toPx(), groupWidth * 0.23f)
                 val incomeHeight = point.incomeToman.toFloat() / maxValue.toFloat() * maxHeight
                 val expenseHeight = point.expenseToman.toFloat() / maxValue.toFloat() * maxHeight
                 val alpha = if (point.isCurrent) 1f else 0.66f
-                drawRoundRect(
-                    color = incomeColor.copy(alpha = alpha),
-                    topLeft = Offset(center - barWidth - 2.dp.toPx(), size.height - incomeHeight),
-                    size = Size(barWidth, incomeHeight),
-                    cornerRadius = CornerRadius(7.dp.toPx())
-                )
-                drawRoundRect(
-                    color = expenseColor.copy(alpha = alpha),
-                    topLeft = Offset(center + 2.dp.toPx(), size.height - expenseHeight),
-                    size = Size(barWidth, expenseHeight),
-                    cornerRadius = CornerRadius(7.dp.toPx())
-                )
+                // Income on the leading side of the pair, expense on the trailing side.
+                val incomeLeft = if (rtl) center + gap / 2f else center - barWidth - gap / 2f
+                val expenseLeft = if (rtl) center - barWidth - gap / 2f else center + gap / 2f
+                drawColumn(incomeColor.copy(alpha = alpha), incomeLeft, size.height - incomeHeight, barWidth, size.height, 4.dp.toPx())
+                drawColumn(expenseColor.copy(alpha = alpha), expenseLeft, size.height - expenseHeight, barWidth, size.height, 4.dp.toPx())
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(modifier = Modifier.fillMaxWidth()) {
             points.forEach { point ->
-                Text(
-                    point.label.substringBefore(" "),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (point.isCurrent) FontWeight.Black else FontWeight.Normal,
-                    color = if (point.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                // Equal-width cells keep every label centred under its pair of columns.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        point.label.substringBefore(" "),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (point.isCurrent) FontWeight.Black else FontWeight.Normal,
+                        color = if (point.isCurrent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
         Spacer(Modifier.height(11.dp))

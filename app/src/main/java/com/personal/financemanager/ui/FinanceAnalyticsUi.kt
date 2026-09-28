@@ -140,6 +140,17 @@ internal fun FinanceAnalyticsScreen(
 
                 item {
                     FinanceSection(
+                        title = "سرعت خرج این ماه",
+                        subtitle = "جمع هزینه روزبه‌روز کنار ماه قبل؛ روی نمودار بزن یا بکش"
+                    )
+                    FinancePanel {
+                        FinanceSpendingPaceChart(pace = snapshot.pace, amountsVisible = amountsVisible)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
                         title = "مقایسه با ماه قبل",
                         subtitle = "درآمد، هزینه و خالص جریان مالی"
                     )
@@ -161,6 +172,45 @@ internal fun FinanceAnalyticsScreen(
                             amountsVisible = amountsVisible
                         )
                     }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                if (snapshot.categories.any { it.amountToman > 0L }) {
+                    item {
+                        FinanceSection(
+                            title = "سهم دسته‌ها",
+                            subtitle = "هزینه این ماه به تفکیک دسته؛ روی هر دسته بزن"
+                        )
+                        FinancePanel {
+                            FinanceCategoryShareBar(
+                                categories = snapshot.categories,
+                                amountsVisible = amountsVisible,
+                                onCategoryClick = { selectedCategory = it }
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+
+                item {
+                    FinanceSection(
+                        title = "جزئیات دسته‌ها",
+                        subtitle = "برای جزئیات هر دسته روی آن بزن"
+                    )
+                    FinanceCategoryPerformanceList(
+                        categories = snapshot.categories,
+                        amountsVisible = amountsVisible,
+                        onCategoryClick = { selectedCategory = it }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                item {
+                    FinanceSection(
+                        title = "بیشترین پرداخت‌ها",
+                        subtitle = "پذیرنده‌ها و مقصدهایی که این ماه بیشترین پول را گرفتند"
+                    )
+                    FinancePanel { FinanceTopPayeesChart(snapshot.topPayees, amountsVisible) }
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -187,26 +237,6 @@ internal fun FinanceAnalyticsScreen(
                     }
                 }
 
-                item {
-                    FinanceSection(
-                        title = "هزینه به تفکیک دسته",
-                        subtitle = "برای جزئیات هر دسته روی آن بزن"
-                    )
-                    FinanceCategoryPerformanceList(
-                        categories = snapshot.categories,
-                        amountsVisible = amountsVisible,
-                        onCategoryClick = { selectedCategory = it }
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                item {
-                    FinanceSection(
-                        title = "هفت روز اخیر",
-                        subtitle = "ریتم کوتاه‌مدت درآمد و هزینه"
-                    )
-                    FinancePanel { FinanceSevenDayChart(snapshot.days, amountsVisible) }
-                }
             }
 
             AnalyticsSection.BUDGETS -> {

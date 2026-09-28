@@ -260,6 +260,24 @@ class FinanceAnalyticsTest {
         assertEquals(listOf(TransferCategories.OWN_OUT) + FinanceCategories.filter { it != "انتقال" }, CategoryCatalog.forTransaction(own))
     }
 
+    @Test
+    fun paceIsARunningTotalAndPayeesAreRankedByAmount() {
+        val range = PersianDateFormatter.monthRange(nowDate)
+        val rows = listOf(
+            expense("p1", 100_000, "نانوایی", at(range.startInclusive)),
+            expense("p2", 300_000, "فروشگاه", at(range.startInclusive.plusDays(1))),
+            expense("p3", 50_000, "نانوایی", at(range.startInclusive.plusDays(1)))
+        )
+
+        val snapshot = FinanceAnalytics.build(rows, nowMillis = at(range.startInclusive.plusDays(2)))
+        val pace = snapshot.pace!!
+
+        assertEquals(listOf(100_000L, 450_000L, 450_000L), pace.current)
+        assertEquals(range.lengthInDays, pace.daysInMonth)
+        assertEquals(listOf("فروشگاه", "نانوایی"), snapshot.topPayees.map { it.name })
+        assertEquals(2, snapshot.topPayees[1].count)
+    }
+
     private fun at(date: LocalDate): Long = date
         .atTime(12, 0)
         .atZone(zone)
