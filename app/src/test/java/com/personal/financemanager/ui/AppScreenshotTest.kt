@@ -132,7 +132,7 @@ class AppScreenshotTest {
         settle(20)
         clickLast("تنظیمات")
         settle(8)
-        clickLast("باز کردن مرکز پیامک", substring = true)
+        clickLast("مرکز پیامک و آموزش")
         settle(12)
         save("light-11-sms-report")
         clickLast("الگوها")

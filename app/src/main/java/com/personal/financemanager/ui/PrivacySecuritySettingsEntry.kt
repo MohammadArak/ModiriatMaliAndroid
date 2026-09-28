@@ -37,7 +37,7 @@ internal fun PrivacySecuritySettingsEntry() {
             Column(modifier = Modifier.weight(1f)) {
                 Text("امنیت و حریم خصوصی", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "قفل برنامه، اسکرین‌شات، متن خام پیامک و وضعیت همگام‌سازی",
+                    "قفل برنامه، اسکرین‌شات و متن خام پیامک",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

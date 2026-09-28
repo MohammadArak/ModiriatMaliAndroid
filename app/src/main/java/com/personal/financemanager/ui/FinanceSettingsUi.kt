@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import com.personal.financemanager.ui.theme.FinanceSpacing
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
@@ -87,6 +93,7 @@ internal fun FinanceSettingsScreen(
     var serverStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
     var showSmsLab by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -162,6 +169,8 @@ internal fun FinanceSettingsScreen(
 
     LaunchedEffect(importRequested) {
         if (importRequested) {
+            // Show the import card so its progress and result are visible.
+            section = SettingsSection.SMS
             if (hasReadSmsPermission) {
                 importInbox()
             } else {
@@ -174,6 +183,9 @@ internal fun FinanceSettingsScreen(
 
     BackHandler(enabled = showSmsLab) {
         showSmsLab = false
+    }
+    BackHandler(enabled = !showSmsLab && section != null) {
+        section = null
     }
 
     if (showSmsLab) {
@@ -191,294 +203,297 @@ internal fun FinanceSettingsScreen(
     }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
-        item { FinanceHeader("تنظیمات", "همگام‌سازی، دسترسی‌ها و تنظیمات هوشمند") }
-        item {
-            SettingsOverviewCard(
-                hasSmsPermission = hasSmsPermission,
-                hasNotificationPermission = hasNotificationPermission,
-                lastSyncAt = lastSyncAt,
-                lastError = lastError,
-                pendingSync = pendingSync
-            )
-            Spacer(Modifier.height(14.dp))
-        }
-        item {
-            PrivacySecuritySettingsEntry()
-            Spacer(Modifier.height(9.dp))
-        }
-        item {
-            DataPortabilitySettingsEntry()
-            Spacer(Modifier.height(9.dp))
-        }
-
-        item {
-            FinanceSettingCard(
-                title = "دسترسی پیامک",
-                subtitle = "برای ثبت خودکار تراکنش‌های بانکی"
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (hasReadSmsPermission) "خواندن تاریخچه پیامک فعال است" else "خواندن تاریخچه پیامک غیرفعال است",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasReadSmsPermission) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (hasReceiveSmsPermission) "ثبت خودکار پیامک‌های جدید فعال است" else "ثبت خودکار پیامک‌های جدید غیرفعال است",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasReceiveSmsPermission) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (!hasSmsPermission) {
-                            Button(onClick = { permissionLauncher.launch(smsPermissions) }) {
-                                Text("فعال‌سازی کامل")
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-        }
-
-        if (Build.VERSION.SDK_INT >= 33) {
+        when (section) {
+            SettingsSection.SMS -> {
+                item { SettingsSubHeader("پیامک و اعلان‌ها", "دسترسی‌ها و وارد کردن پیامک‌های قبلی") { section = null } }
             item {
                 FinanceSettingCard(
-                    title = "اعلان بررسی تراکنش",
-                    subtitle = "بعد از دریافت پیامک بانکی، برای تأیید دسته و دلیل بهت یادآوری می‌کند"
+                    title = "دسترسی پیامک",
+                    subtitle = "برای ثبت خودکار تراکنش‌های بانکی"
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (hasNotificationPermission) "اعلان‌ها فعال‌اند" else "اعلان‌ها غیرفعال‌اند",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (hasNotificationPermission) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (!hasNotificationPermission) {
-                            OutlinedButton(
-                                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                            ) { Text("فعال‌سازی") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (hasReadSmsPermission) "خواندن تاریخچه پیامک فعال است" else "خواندن تاریخچه پیامک غیرفعال است",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasReadSmsPermission) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (hasReceiveSmsPermission) "ثبت خودکار پیامک‌های جدید فعال است" else "ثبت خودکار پیامک‌های جدید غیرفعال است",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasReceiveSmsPermission) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!hasSmsPermission) {
+                                Button(onClick = { permissionLauncher.launch(smsPermissions) }) {
+                                    Text("فعال‌سازی کامل")
+                                }
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.height(9.dp))
             }
-        }
 
-        item {
-            FinanceSettingCard(
-                title = "وارد کردن پیامک‌های قبلی",
-                subtitle = "تاریخچه مالی را از صندوق پیامک گوشی بساز"
-            ) {
-                OutlinedButton(
-                    enabled = !importing,
-                    onClick = {
-                        if (!hasReadSmsPermission) {
-                            importAfterPermission = true
-                            permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
-                        } else {
-                            importInbox()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (importing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("در حال بررسی صندوق پیامک…")
-                    } else {
-                        Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
-                    }
-                }
-                importStatus?.let {
-                    val failed = it.startsWith("ورود پیامک‌ها انجام نشد")
-                    Text(
-                        it,
-                        modifier = Modifier.padding(top = 7.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-        }
-
-        item {
-            FinanceSettingCard(
-                title = "مرکز پیامک و آموزش",
-                subtitle = "گزارش پیام‌های ناشناخته، تست الگو و مدیریت یادگیری"
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingStatusPill(
-                        label = "${MoneyFormatter.toPersianDigits(patterns.count { it.enabled }.toString())} الگوی فعال",
-                        active = patterns.any { it.enabled },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingStatusPill(
-                        label = "${MoneyFormatter.toPersianDigits(learningRules.size.toString())} یادگیری",
-                        active = learningRules.isNotEmpty(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "صندوق پیامک را تحلیل کن، علت رد هر پیام مالی را ببین و قبل از ذخیره، الگو را روی همان نمونه آزمایش کن.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = { showSmsLab = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(" باز کردن مرکز پیامک")
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-        }
-
-        item {
-            FinanceSettingCard(
-                title = "همگام‌سازی و پشتیبان‌گیری",
-                subtitle = "نسخه امن اطلاعات روی سرور شخصی؛ داده اصلی روی گوشی می‌ماند"
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("آدرس HTTPS سرور") },
-                        supportingText = {
-                            if (url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true)) {
-                                Text("برای همگام‌سازی امن، آدرس باید با https:// شروع شود")
-                            }
-                        },
-                        isError = url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        label = { Text(if (hasSavedKey) "API Key جدید (اختیاری)" else "API Key") },
-                        supportingText = {
-                            if (hasSavedKey && apiKey.isBlank()) Text("کلید ذخیره‌شده امن باقی می‌ماند")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    val httpsValid = url.trim().startsWith("https://", ignoreCase = true)
-                    val serverInputValid = httpsValid && (hasSavedKey || apiKey.isNotBlank())
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (Build.VERSION.SDK_INT >= 33) {
+                item {
+                    FinanceSettingCard(
+                        title = "اعلان بررسی تراکنش",
+                        subtitle = "بعد از دریافت پیامک بانکی، برای تأیید دسته و دلیل بهت یادآوری می‌کند"
                     ) {
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            enabled = serverInputValid,
-                            onClick = {
-                                vm.saveServer(url.trim(), apiKey)
-                                apiKey = ""
-                                serverStatus = "تنظیمات سرور ذخیره شد"
-                                serverStatusIsError = false
-                            }
-                        ) { Text("ذخیره") }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = serverInputValid,
-                            onClick = {
-                                vm.saveServer(url.trim(), apiKey)
-                                apiKey = ""
-                                vm.testServer { ok, message ->
-                                    serverStatus = message
-                                    serverStatusIsError = !ok
-                                }
-                            }
-                        ) { Text("تست اتصال") }
-                    }
-                    FilledTonalButton(
-                        onClick = vm::syncNow,
-                        enabled = httpsValid && hasSavedKey,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(" همگام‌سازی اکنون")
-                    }
-                    if (hasSavedKey || initialUrl.isNotBlank()) {
-                        TextButton(
-                            onClick = { showClearServerConfirm = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("قطع اتصال و حذف کلید ذخیره‌شده", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    val syncedBefore = lastSyncAt > 0L
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (syncedBefore && lastError == null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            tint = if (syncedBefore && lastError == null) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                when {
-                                    lastError != null -> "همگام‌سازی نیازمند بررسی است"
-                                    syncedBefore -> "همگام‌سازی فعال است"
-                                    else -> "هنوز همگام‌سازی موفق ثبت نشده"
-                                },
+                                if (hasNotificationPermission) "اعلان‌ها فعال‌اند" else "اعلان‌ها غیرفعال‌اند",
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = if (hasNotificationPermission) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                if (syncedBefore) "آخرین موفق: ${formatSyncTimestamp(lastSyncAt)}"
-                                else "بعد از ذخیره سرور، تست اتصال را اجرا کن",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (!hasNotificationPermission) {
+                                OutlinedButton(
+                                    onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                                ) { Text("فعال‌سازی") }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(9.dp))
+                }
+            }
+
+            item {
+                FinanceSettingCard(
+                    title = "وارد کردن پیامک‌های قبلی",
+                    subtitle = "تاریخچه مالی را از صندوق پیامک گوشی بساز"
+                ) {
+                    OutlinedButton(
+                        enabled = !importing,
+                        onClick = {
+                            if (!hasReadSmsPermission) {
+                                importAfterPermission = true
+                                permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
+                            } else {
+                                importInbox()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (importing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("در حال بررسی صندوق پیامک…")
+                        } else {
+                            Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
+                        }
+                    }
+                    importStatus?.let {
+                        val failed = it.startsWith("ورود پیامک‌ها انجام نشد")
+                        Text(
+                            it,
+                            modifier = Modifier.padding(top = 7.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(9.dp))
+            }
+
+            }
+            SettingsSection.SYNC -> {
+                item { SettingsSubHeader("همگام‌سازی", "نسخه امن اطلاعات روی سرور شخصی؛ داده اصلی روی گوشی می‌ماند") { section = null } }
+            item {
+                FinanceSettingCard(
+                    title = "سرور شخصی",
+                    subtitle = "نسخه امن اطلاعات روی سرور شخصی؛ داده اصلی روی گوشی می‌ماند"
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it },
+                            label = { Text("آدرس HTTPS سرور") },
+                            supportingText = {
+                                if (url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true)) {
+                                    Text("برای همگام‌سازی امن، آدرس باید با https:// شروع شود")
+                                }
+                            },
+                            isError = url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        OutlinedTextField(
+                            value = apiKey,
+                            onValueChange = { apiKey = it },
+                            label = { Text(if (hasSavedKey) "API Key جدید (اختیاری)" else "API Key") },
+                            supportingText = {
+                                if (hasSavedKey && apiKey.isBlank()) Text("کلید ذخیره‌شده امن باقی می‌ماند")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        val httpsValid = url.trim().startsWith("https://", ignoreCase = true)
+                        val serverInputValid = httpsValid && (hasSavedKey || apiKey.isNotBlank())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                enabled = serverInputValid,
+                                onClick = {
+                                    vm.saveServer(url.trim(), apiKey)
+                                    apiKey = ""
+                                    serverStatus = "تنظیمات سرور ذخیره شد"
+                                    serverStatusIsError = false
+                                }
+                            ) { Text("ذخیره") }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                enabled = serverInputValid,
+                                onClick = {
+                                    vm.saveServer(url.trim(), apiKey)
+                                    apiKey = ""
+                                    vm.testServer { ok, message ->
+                                        serverStatus = message
+                                        serverStatusIsError = !ok
+                                    }
+                                }
+                            ) { Text("تست اتصال") }
+                        }
+                        FilledTonalButton(
+                            onClick = vm::syncNow,
+                            enabled = httpsValid && hasSavedKey,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(" همگام‌سازی اکنون")
+                        }
+                        if (hasSavedKey || initialUrl.isNotBlank()) {
+                            TextButton(
+                                onClick = { showClearServerConfirm = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("قطع اتصال و حذف کلید ذخیره‌شده", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        val syncedBefore = lastSyncAt > 0L
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (syncedBefore && lastError == null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                                contentDescription = null,
+                                tint = if (syncedBefore && lastError == null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (pendingSync > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "${MoneyFormatter.toPersianDigits(pendingSync.toString())} تراکنش منتظر همگام‌سازی",
+                                    when {
+                                        lastError != null -> "همگام‌سازی نیازمند بررسی است"
+                                        syncedBefore -> "همگام‌سازی فعال است"
+                                        else -> "هنوز همگام‌سازی موفق ثبت نشده"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (syncedBefore) "آخرین موفق: ${formatSyncTimestamp(lastSyncAt)}"
+                                    else "بعد از ذخیره سرور، تست اتصال را اجرا کن",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (pendingSync > 0) {
+                                    Text(
+                                        "${MoneyFormatter.toPersianDigits(pendingSync.toString())} تراکنش منتظر همگام‌سازی",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
-                    }
-                    serverStatus?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (serverStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    lastError?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        serverStatus?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (serverStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        lastError?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
+                Spacer(Modifier.height(9.dp))
             }
-            Spacer(Modifier.height(9.dp))
-        }
 
+            }
+            SettingsSection.BACKUP -> {
+                item { SettingsSubHeader("پشتیبان و خروجی", "فایل پشتیبان رمزگذاری‌شده و خروجی اکسل") { section = null } }
+                item { DataPortabilitySettingsEntry() }
+            }
+            null -> {
+                item { FinanceHeader("تنظیمات", "") }
+                item {
+                    SettingsOverviewCard(
+                        hasSmsPermission = hasSmsPermission,
+                        hasNotificationPermission = hasNotificationPermission,
+                        lastSyncAt = lastSyncAt,
+                        lastError = lastError,
+                        pendingSync = pendingSync
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                item {
+                    SettingsGroupTitle("پیامک‌های بانکی")
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Sms,
+                        title = "پیامک و اعلان‌ها",
+                        subtitle = if (hasSmsPermission) "ثبت خودکار فعال · وارد کردن پیامک‌های قبلی" else "دسترسی پیامک را فعال کن",
+                        onClick = { section = SettingsSection.SMS }
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "مرکز پیامک و آموزش",
+                        subtitle = "پیام‌های ناشناخته، الگوها و قانون‌های دسته‌بندی",
+                        onClick = { showSmsLab = true }
+                    )
+                }
+                item {
+                    SettingsGroupTitle("داده‌ها و امنیت")
+                    PrivacySecuritySettingsEntry()
+                    Spacer(Modifier.height(8.dp))
+                    SettingsNavRow(
+                        icon = Icons.Rounded.CloudDone,
+                        title = "همگام‌سازی",
+                        subtitle = when {
+                            lastError != null -> "نیازمند بررسی"
+                            lastSyncAt > 0L -> "آخرین موفق: ${formatSyncTimestamp(lastSyncAt)}"
+                            else -> "تنظیم نشده · اختیاری"
+                        },
+                        onClick = { section = SettingsSection.SYNC }
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Save,
+                        title = "پشتیبان و خروجی",
+                        subtitle = "فایل پشتیبان و خروجی CSV",
+                        onClick = { section = SettingsSection.BACKUP }
+                    )
+                }
+            }
+        }
     }
 
     if (showClearServerConfirm) {
@@ -613,6 +628,57 @@ private fun FinanceSettingCard(
             content()
         }
     }
+}
+
+/** Settings open as a short list; each entry has its own page instead of one long scroll. */
+internal enum class SettingsSection { SMS, SYNC, BACKUP }
+
+@Composable
+private fun SettingsSubHeader(title: String, subtitle: String, onBack: () -> Unit) {
+    FinanceHeader(
+        title = title,
+        subtitle = subtitle,
+        actionIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+        actionContentDescription = "بازگشت",
+        onAction = onBack
+    )
+}
+
+@Composable
+private fun SettingsGroupTitle(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+@Composable
+private fun SettingsNavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    FinanceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FinanceSpacing.pageHorizontal),
+        onClick = onClick
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FinanceIconTile(icon = icon, contentDescription = null)
+            Spacer(Modifier.width(FinanceSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
 private fun formatSyncTimestamp(timestamp: Long): String {
