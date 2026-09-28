@@ -145,12 +145,12 @@
 
 ## خروجی Release
 
-در اجرای دستی `Android Build & Release (server)` با `build_mode=release` روی `main` (GitHub Release با تگ `v2.5.0`):
+در اجرای دستی `Android Build & Release (server)` با `build_mode=release` روی `main` (GitHub Release با تگ `v2.6.0`):
 
 ```text
-ModiriatMali-v2.5.0-release.apk
-ModiriatMali-v2.5.0.aab
+ModiriatMali-v2.6.0-release.apk
+ModiriatMali-v2.6.0.aab
 SHA256SUMS.txt
 ```
 
-versionCode برابر 26 است و روی نسخه‌های قبلی نصب می‌شود.
+versionCode برابر 27 است و روی نسخه‌های قبلی نصب می‌شود.
