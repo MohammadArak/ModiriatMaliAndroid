@@ -70,11 +70,9 @@ private fun FinanceManagerContent(
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
-    val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val installments by vm.installments.collectAsStateWithLifecycle()
+    val legacyInstallmentTotals by vm.legacyInstallmentTotals.collectAsStateWithLifecycle()
     val installmentReminders by vm.installmentReminders.collectAsStateWithLifecycle()
-    val installments = remember(transactions, installmentTotals) {
-        InstallmentTracker.build(transactions, installmentTotals)
-    }
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
     var transactionQueryRequest by remember { mutableStateOf<String?>(null) }
@@ -223,6 +221,10 @@ private fun FinanceManagerContent(
                     },
                     onOpenWealth = { tab = AppTab.WEALTH },
                     installments = installments,
+                    installmentPayments = transactions,
+                    legacyInstallmentTotals = legacyInstallmentTotals,
+                    onAssignLegacyInstallmentTotal = vm::assignLegacyInstallmentTotal,
+                    onMoveInstallmentPayments = vm::moveInstallmentPayments,
                     onOpenInstallments = {
                         wealthSectionRequest = WealthScreenSection.INSTALLMENTS
                         tab = AppTab.WEALTH
@@ -294,8 +296,8 @@ private fun FinanceManagerContent(
                     },
                     onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
-                    onSetInstallmentTotal = { id, total ->
-                        vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty())
+                    onSetInstallmentTotal = { id, total, done ->
+                        vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty(), done)
                     },
                     installmentRemindersEnabled = installmentReminders,
                     onInstallmentRemindersChange = vm::setInstallmentReminders,

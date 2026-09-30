@@ -47,11 +47,12 @@ object AccountAnalytics {
         transactions: List<TransactionEntity>,
         nowMillis: Long = System.currentTimeMillis()
     ): AccountAnalysis {
-        val real = transactions.filter { !it.source.startsWith("DEMO") }
+        val real = transactions.filter { !it.source.startsWith("DEMO") && it.deletedAt == null }
         val internalTransfers = detectInternalTransfers(real)
         val internalIds = internalTransfers
             .flatMap { listOf(it.outgoingTransactionId, it.incomingTransactionId) }
             .toSet()
+        val reportingById = TransferReporting.rows(real, internalTransfers).associateBy { it.id }
 
         val now = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
         val monthRange = PersianDateFormatter.monthRange(now.toLocalDate())
@@ -73,8 +74,8 @@ object AccountAnalytics {
                 .maxWithOrNull(compareBy<TransactionEntity> { it.transactionAt }.thenBy { it.receivedAt })
                 ?: return@mapNotNull null
             val bankName = latestBalanceTx.bankName?.trim().takeUnless { it.isNullOrBlank() } ?: "بانک"
-            val monthRows = rows.filter {
-                it.transactionAt in monthStart until monthEnd && it.id !in internalIds
+            val monthRows = rows.mapNotNull { reportingById[it.id] }.filter {
+                it.transactionAt in monthStart until monthEnd
             }
             val monthIncome = monthRows
                 .filter(::countsAsIncome)

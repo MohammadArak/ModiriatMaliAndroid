@@ -204,19 +204,18 @@ internal object FinanceAnalytics {
         budgets: List<BudgetEntity> = emptyList(),
         wealthItems: List<WealthItemEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis(),
-        installmentTotals: Map<String, Int> = emptyMap()
+        installmentTotals: Map<String, Int> = emptyMap(),
+        installmentBindings: Map<String, String> = emptyMap()
     ): FinanceSnapshot {
         val zone = ZoneId.systemDefault()
         val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
         val rawReal = transactions.filter { !it.source.startsWith("DEMO") }
         val accountAnalysis = AccountAnalytics.build(rawReal, nowMillis)
-        val installmentDebt = InstallmentTracker.build(rawReal, installmentTotals)
+        val installmentDebt = InstallmentTracker.build(rawReal, installmentTotals, installmentBindings)
             .filterNot { it.finished }
             .sumOf { it.remainingToman ?: 0L }
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
-        val real = rawReal.filter {
-            it.id !in accountAnalysis.internalTransferTransactionIds && !TransferCategories.isOwnAccount(it.category)
-        }
+        val real = TransferReporting.rows(rawReal, accountAnalysis.internalTransfers)
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
         val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
@@ -830,7 +829,7 @@ internal object FinanceAnalytics {
         if (accountAnalysis.internalTransfers.isNotEmpty()) {
             insights += FinanceInsight(
                 "انتقال داخلی شناسایی شد",
-                "${MoneyFormatter.toPersianDigits(accountAnalysis.internalTransfers.size.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده تا گزارش دوباره‌شماری نشود.",
+                "اصل ${MoneyFormatter.toPersianDigits(accountAnalysis.internalTransfers.size.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده؛ کارمزد در هزینه‌ها حساب می‌شود.",
                 InsightTone.GOOD
             )
         }

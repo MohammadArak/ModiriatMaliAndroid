@@ -38,8 +38,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
         } catch (_: DatabaseAccessException) {
             return Result.retry()
         }
-        val totals = com.personal.financemanager.data.LearningRuleRepository(applicationContext).installmentTotals()
-        val series = InstallmentTracker.build(transactions, totals)
+        val series = com.personal.financemanager.data.LearningRuleRepository(applicationContext).reconcileInstallments()
         val privacy = PrivacyPreferences.get(applicationContext)
         val reminders = InstallmentReminders.due(
             series = series,

@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -192,14 +196,28 @@ internal fun InstallmentCard(
 internal fun InstallmentTotalDialog(
     series: InstallmentSeries,
     onDismiss: () -> Unit,
-    onSave: (Int?) -> Unit
+    onSave: (Int?, (Boolean) -> Unit) -> Unit,
+    payments: List<com.personal.financemanager.data.TransactionEntity> = emptyList(),
+    destinations: List<InstallmentSeries> = emptyList(),
+    onMove: (Set<String>, String?, Int?, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
+    legacyTotals: Map<String, Int> = emptyMap(),
+    onLegacySave: (String, Int?, (Boolean) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     var text by remember(series.id) { mutableStateOf(series.totalCount?.toString().orEmpty()) }
+    var moving by remember(series.id) { mutableStateOf(false) }
+    var selected by remember(series.id) { mutableStateOf(emptySet<String>()) }
+    var destination by remember(series.id) { mutableStateOf<String?>(null) }
+    var saving by remember(series.id) { mutableStateOf(false) }
+    var error by remember(series.id) { mutableStateOf(false) }
+    var legacy by remember(series.id) { mutableStateOf<String?>(null) }
     val parsed = GenericDigits.parse(text)
-    val valid = text.isBlank() || (parsed != null && parsed >= series.paidCount && parsed <= 360)
+    val minimum = if (moving) selected.size else series.paidCount
+    val validTotal = text.isBlank() || (parsed != null && parsed >= minimum && parsed <= 360)
+    val valid = !saving && if (moving) selected.isNotEmpty() &&
+        (destination != null || selected.size < series.paidCount) && (destination != null || validTotal) else validTotal
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تعداد کل اقساط") },
+        title = { Text(if (moving) "تفکیک و جابه‌جایی پرداخت‌ها" else "تعداد کل اقساط") },
         text = {
             Column {
                 Text(
@@ -208,21 +226,82 @@ internal fun InstallmentTotalDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(FinanceSpacing.sm))
+                if (!moving && legacyTotals.isNotEmpty()) {
+                    Text("تعدادهای قبلی زیر نیازمند انتخاب برنامه‌اند؛ مورد مربوط به این قسط را انتخاب کنید.")
+                    Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                        legacyTotals.forEach { (id, total) ->
+                            TextButton(onClick = { legacy = id; text = total.toString() }, enabled = !saving) {
+                                Text((if (legacy == id) "✓ " else "") + maskSensitiveSms(id.substringBeforeLast('#').substringAfter(':')) +
+                                    " · " + MoneyFormatter.toPersianDigits(total.toString()) + " قسط")
+                            }
+                        }
+                    }
+                }
+                if (moving) {
+                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                        Text("پرداخت‌ها را انتخاب کنید؛ تعداد کل برنامه قبلی را در صورت نیاز جداگانه اصلاح کنید.")
+                        payments.forEach { payment ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = payment.id in selected, enabled = !saving, onCheckedChange = { checked ->
+                                    selected = if (checked) selected + payment.id else selected - payment.id
+                                })
+                                Text(PersianDateFormatter.format(Instant.ofEpochMilli(payment.transactionAt)
+                                    .atZone(ZoneId.systemDefault()).toLocalDate()))
+                            }
+                        }
+                        TextButton(onClick = { destination = null }, enabled = !saving) {
+                            Text(if (destination == null) "✓ برنامه جدید" else "برنامه جدید")
+                        }
+                        destinations.forEach { plan ->
+                            TextButton(onClick = { destination = plan.id }, enabled = !saving) {
+                                Text((if (destination == plan.id) "✓ " else "") + maskSensitiveSms(plan.title) + " · " +
+                                    PersianDateFormatter.format(Instant.ofEpochMilli(plan.firstPaidAt).atZone(ZoneId.systemDefault()).toLocalDate()))
+                            }
+                        }
+                    }
+                }
+                if (!moving || destination == null) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { value -> text = value.filter { it.isDigit() }.take(3) },
                     label = { Text("مثلاً ۴ یا ۱۲") },
                     singleLine = true,
-                    isError = !valid,
-                    supportingText = if (!valid) {
-                        { Text("باید دست‌کم ${MoneyFormatter.toPersianDigits(series.paidCount.toString())} باشد") }
+                    enabled = !saving,
+                    isError = !validTotal,
+                    supportingText = if (!validTotal) {
+                        { Text("باید بین ${MoneyFormatter.toPersianDigits(minimum.toString())} و ۳۶۰ باشد") }
                     } else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                }
+                if (error) Text("اطلاعات تغییر کرده یا همگام‌سازی کامل نشده؛ پس از تکمیل همگام‌سازی پنجره را دوباره باز کنید.", color = MaterialTheme.colorScheme.error)
+                if (!moving && payments.isNotEmpty() && (payments.size > 1 || destinations.isNotEmpty())) TextButton(onClick = { moving = true; text = ""; legacy = null }) {
+                    Text("تفکیک یا انتقال پرداخت‌ها به برنامه دیگر")
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(if (text.isBlank()) null else parsed) }, enabled = valid) { Text("ذخیره") }
+            TextButton(onClick = {
+                if (moving) {
+                    saving = true
+                    onMove(selected, destination, if (text.isBlank()) null else parsed) { success ->
+                        saving = false
+                        if (success) onDismiss() else error = true
+                    }
+                } else if (legacy != null) {
+                    saving = true
+                    onLegacySave(requireNotNull(legacy), if (text.isBlank()) null else parsed) { success ->
+                        saving = false
+                        if (success) onDismiss() else error = true
+                    }
+                } else {
+                    saving = true
+                    onSave(if (text.isBlank()) null else parsed) { success ->
+                        saving = false
+                        if (success) onDismiss() else error = true
+                    }
+                }
+            }, enabled = valid) { Text("ذخیره") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )

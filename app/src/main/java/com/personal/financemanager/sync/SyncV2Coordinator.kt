@@ -12,6 +12,8 @@ import org.json.JSONObject
  */
 internal object SyncV2Coordinator {
     private val mutex = Mutex()
+    /** Automatic profile inference must not run between pages of the same pull. */
+    suspend fun <T> withStableProfile(block: suspend () -> T): T = mutex.withLock { block() }
     data class ConflictView(val record: JSONObject, val local: SyncV2Row, val session: String, val dataset: String)
 
     private class Session(context: Context) {
@@ -85,6 +87,7 @@ internal object SyncV2Coordinator {
         }
 
         suspend fun pull() {
+            db.withTransaction { store.guard(prefs); store.setMeta("profile_pull_complete", "false") }
             repeat(100) {
                 val cursor = db.withTransaction { store.guard(prefs); store.meta("cursor")?.toLong() ?: 0L }
                 val response = api.pull(dataset, cursor)
@@ -107,6 +110,7 @@ internal object SyncV2Coordinator {
                     val next = response.getLong("next_cursor")
                     check(next >= cursor && (!response.getBoolean("has_more") || next > cursor))
                     store.setMeta("cursor", next.toString())
+                    if (!response.getBoolean("has_more")) store.setMeta("profile_pull_complete", "true")
                 }
                 if (!response.getBoolean("has_more")) return
             }

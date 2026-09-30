@@ -3,6 +3,11 @@ package com.personal.financemanager.ui
 import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.TransferCategories
 
+internal val FinanceCategories = listOf(
+    "خوراک", "خرید", "حمل‌ونقل", "خانه", "قبوض و ارتباطات", "درمان", "آموزش",
+    "سرمایه‌گذاری", "کسب‌وکار", "تفریح", "اقساط و بدهی", TransferReporting.FEE_CATEGORY, "انتقال", "سایر"
+)
+
 internal object CategoryCatalog {
     val income = listOf(
         "حقوق",

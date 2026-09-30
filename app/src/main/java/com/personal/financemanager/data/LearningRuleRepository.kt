@@ -1,14 +1,24 @@
 package com.personal.financemanager.data
 
 import android.content.Context
+import androidx.room.withTransaction
+import com.personal.financemanager.ui.InstallmentTracker
+import com.personal.financemanager.ui.InstallmentSeries
+import com.personal.financemanager.sync.SyncScheduler
+import com.personal.financemanager.sync.SyncV2Coordinator
+import com.personal.financemanager.sync.SyncStateStore
 import com.personal.financemanager.parser.GenericBankSmsParser
 import com.personal.financemanager.parser.SmartTransactionSuggestion
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import kotlin.math.min
 
-class LearningRuleRepository(context: Context) {
-    private val dao = FinanceDatabase.get(context).learningRuleDao()
+class LearningRuleRepository internal constructor(
+    private val database: FinanceDatabase,
+    private val requestSync: () -> Unit
+) {
+    constructor(context: Context) : this(FinanceDatabase.get(context), { SyncScheduler.enqueueNow(context.applicationContext) })
+    private val dao = database.learningRuleDao()
 
     fun observeAll(): Flow<List<LearningRuleEntity>> = dao.observeAll()
     suspend fun getAll(): List<LearningRuleEntity> = dao.getAll()
@@ -25,6 +35,107 @@ class LearningRuleRepository(context: Context) {
     suspend fun userRules(): List<UserCategoryRule> = dao.getAll().mapNotNull(UserCategoryRule::from)
 
     suspend fun installmentTotals(): Map<String, Int> = InstallmentPlanRule.totals(dao.getAll())
+
+    /** Persist inferred membership before later amounts, edits, sync merges or history imports arrive. */
+    internal suspend fun reconcileInstallments(): List<InstallmentSeries> {
+        val (series, changed) = SyncV2Coordinator.withStableProfile {
+            database.withTransaction { reconcileInstallmentsLocked() }
+        }
+        if (changed) requestSync()
+        return series
+    }
+
+    private suspend fun reconcileInstallmentsLocked(): Pair<List<InstallmentSeries>, Boolean> {
+        var changed = false
+        val rows = database.transactionDao().getAllForSync()
+        val rules = dao.getAll()
+        val totals = InstallmentPlanRule.totals(rules)
+        val bindings = InstallmentPlanRule.bindings(rules)
+        val series = InstallmentTracker.build(rows, totals, bindings)
+        if (!SyncStateStore.profilePullComplete(database.openHelper.writableDatabase)) return series to false
+        val byId = rows.associateBy { it.id }
+        series.forEach { plan ->
+            plan.transactionIds.mapNotNull(byId::get).filter { it.dedupeKey !in bindings }.forEach {
+                bindPayment(it, plan.id, planLabel(plan))
+                changed = true
+            }
+        }
+        val migrated = InstallmentTracker.legacyAssignments(rows, series, totals)
+        migrated.forEach { (id, legacy) ->
+            val old = rules.single { it.matchType == InstallmentPlanRule.MATCH_TYPE && it.matchValue == legacy.first }
+            setInstallmentTotal(id, legacy.second, series.first { it.id == id }.title)
+            val now = System.currentTimeMillis()
+            dao.markDeleted(old.id, now, now)
+            changed = true
+        }
+        // An ambiguous old setting is never assigned later merely because another loan disappears.
+        rules.filter { it.matchType == InstallmentPlanRule.MATCH_TYPE && it.deletedAt == null &&
+            !it.matchValue.startsWith("PLAN:") && it.reason != InstallmentPlanRule.REVIEW_REASON &&
+            migrated.values.none { old -> old.first == it.matchValue } }.forEach { old ->
+            dao.upsert(old.copy(reason = InstallmentPlanRule.REVIEW_REASON, updatedAt = System.currentTimeMillis()))
+            changed = true
+        }
+        return series to changed
+    }
+
+    internal suspend fun assignLegacyInstallmentTotal(planId: String, legacyId: String, total: Int?, title: String): Boolean = database.withTransaction {
+        if (!SyncStateStore.profilePullComplete(database.openHelper.writableDatabase)) return@withTransaction false
+        if (!planId.startsWith("PLAN:") || legacyId.startsWith("PLAN:") || (total != null && total !in 1..360)) return@withTransaction false
+        val old = dao.find(InstallmentPlanRule.MATCH_TYPE, legacyId) ?: return@withTransaction false
+        val plans = reconcileInstallmentsLocked().first
+        val plan = plans.firstOrNull { it.id == planId } ?: return@withTransaction false
+        if (total != null && total < plan.paidCount) return@withTransaction false
+        setInstallmentTotal(planId, total, title)
+        val now = System.currentTimeMillis()
+        dao.markDeleted(old.id, now, now)
+        true
+    }
+
+    internal suspend fun saveInstallmentTotal(planId: String, total: Int?, title: String): Boolean = database.withTransaction {
+        if (!SyncStateStore.profilePullComplete(database.openHelper.writableDatabase)) return@withTransaction false
+        if (total != null && total !in 1..360) return@withTransaction false
+        val plan = reconcileInstallmentsLocked().first.firstOrNull { it.id == planId } ?: return@withTransaction false
+        if (total != null && total < plan.paidCount) return@withTransaction false
+        setInstallmentTotal(planId, total, title)
+        true
+    }
+
+    private suspend fun bindPayment(tx: TransactionEntity, planId: String, title: String) {
+        val old = dao.findAny(InstallmentPlanRule.PAYMENT_MATCH_TYPE, tx.dedupeKey)
+        if (old?.deletedAt == null && old?.reason == planId) return
+        val now = System.currentTimeMillis()
+        dao.upsert(LearningRuleEntity(
+            id = old?.id ?: UUID.nameUUIDFromBytes((InstallmentPlanRule.PAYMENT_MATCH_TYPE + "|" + tx.dedupeKey).toByteArray(Charsets.UTF_8)).toString(),
+            matchType = InstallmentPlanRule.PAYMENT_MATCH_TYPE, matchValue = tx.dedupeKey,
+            displayValue = title, category = com.personal.financemanager.parser.SmartTransactionClassifier.CATEGORY_INSTALLMENTS,
+            reason = planId, confirmations = 0, corrections = 0, confidence = 1.0,
+            createdAt = old?.createdAt ?: now, updatedAt = now, deletedAt = null))
+    }
+
+    private fun planLabel(plan: InstallmentSeries): String = plan.title + " · شروع " +
+        com.personal.financemanager.ui.PersianDateFormatter.format(java.time.Instant.ofEpochMilli(plan.firstPaidAt)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+
+    /** Move selected payments into a new loan, or into another existing loan. */
+    internal suspend fun moveInstallmentPayments(sourceId: String, paymentIds: Set<String>, destinationId: String?, total: Int?): Boolean = database.withTransaction {
+        if (!SyncStateStore.profilePullComplete(database.openHelper.writableDatabase)) return@withTransaction false
+        val plans = reconcileInstallmentsLocked().first
+        val source = plans.firstOrNull { it.id == sourceId } ?: return@withTransaction false
+        if (paymentIds.isEmpty() || !source.transactionIds.containsAll(paymentIds) ||
+            (destinationId == null && paymentIds.size == source.transactionIds.size)) return@withTransaction false
+        val destination = destinationId?.let { id -> plans.firstOrNull { it.id == id && id != sourceId } }
+        if (destinationId != null && destination == null) return@withTransaction false
+        val id = destination?.id ?: "PLAN:${UUID.randomUUID()}"
+        val rows = database.transactionDao().getAllForSync().filter { it.id in paymentIds }
+        if (rows.size != paymentIds.size || rows.any { !InstallmentTracker.isInstallment(it) }) return@withTransaction false
+        if (destination == null && total != null && (total < rows.size || total > 360)) return@withTransaction false
+        val label = destination?.let(::planLabel) ?: (source.title + " · شروع " +
+            com.personal.financemanager.ui.PersianDateFormatter.format(java.time.Instant.ofEpochMilli(rows.minOf { it.transactionAt })
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate()))
+        rows.forEach { bindPayment(it, id, label) }
+        if (destination == null) setInstallmentTotal(id, total, source.title)
+        true
+    }
 
     /** Saves (or with a null/zero total, retires) the length of one instalment plan. */
     suspend fun setInstallmentTotal(seriesId: String, total: Int?, title: String) {

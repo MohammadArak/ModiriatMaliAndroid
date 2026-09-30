@@ -47,6 +47,14 @@ internal class SyncStateStore(private val sql: SupportSQLiteDatabase, private va
     }
 
     companion object {
+        /** A failed or interrupted partial pull must not invent membership from half a profile. */
+        fun profilePullComplete(sql: SupportSQLiteDatabase): Boolean {
+            val exists = sql.query("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_v2_meta'").use { it.moveToFirst() }
+            if (!exists) return true
+            return sql.query("SELECT value FROM sync_v2_meta WHERE name='profile_pull_complete'").use {
+                !it.moveToFirst() || it.getString(0) != "false"
+            }
+        }
         private fun create(sql: SupportSQLiteDatabase) {
             sql.execSQL("CREATE TABLE IF NOT EXISTS sync_v2_meta(name TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)")
             sql.execSQL("CREATE TABLE IF NOT EXISTS sync_v2_rows(row_key TEXT PRIMARY KEY NOT NULL,revision INTEGER NOT NULL,ack TEXT,conflict TEXT)")

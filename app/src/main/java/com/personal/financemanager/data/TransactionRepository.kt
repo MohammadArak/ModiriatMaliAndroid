@@ -3,14 +3,13 @@ package com.personal.financemanager.data
 import android.content.Context
 import com.personal.financemanager.parser.SmsProcessingInspector
 import com.personal.financemanager.parser.SmsProcessingOutcome
-import com.personal.financemanager.parser.BankSmsContextParser
+import androidx.room.withTransaction
 import com.personal.financemanager.parser.SmartTransactionClassifier
 import com.personal.financemanager.parser.SmartTransactionSuggestion
 import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
-import kotlin.math.abs
 
 class TransactionRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -152,63 +151,30 @@ class TransactionRepository(context: Context) {
             to = transaction.transactionAt + MAX_CONTEXT_WINDOW_MS,
             targetTime = transaction.transactionAt
         )
-        val best = contexts
-            .filter { compatible(transaction, it) }
-            .minByOrNull { matchScore(transaction, it) }
-            ?: return
-        attach(transaction, best)
+        // The same path handles either arrival order and rechecks both sides under Room's transaction.
+        contexts.forEach { tryMatchContext(it) }
     }
 
     private suspend fun tryMatchContext(context: SmsContextEntity) {
-        val window = contextWindowMs(context.kind)
-        val candidates = dao.findNear(
-            type = expectedType(context.kind),
-            bankName = context.bankName,
-            from = context.smsTimestamp - window,
-            to = context.smsTimestamp + window,
-            targetTime = context.smsTimestamp
-        )
-        val best = candidates
-            .filter { compatible(it, context) }
-            .minByOrNull { matchScore(it, context) }
-            ?: return
-        attach(best, context)
-    }
-
-    /** A loan deposit notice can arrive hours after the deposit; everything else within minutes. */
-    private fun contextWindowMs(kind: String): Long =
-        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) MAX_CONTEXT_WINDOW_MS else 10 * 60 * 1000L
-
-    private fun expectedType(kind: String): String =
-        if (kind == BankSmsContextParser.KIND_LOAN_DISBURSEMENT) "INCOME" else "EXPENSE"
-
-    private fun compatible(tx: TransactionEntity, context: SmsContextEntity): Boolean {
-        if (tx.bankName != context.bankName || tx.type != expectedType(context.kind)) return false
-        if (abs(tx.transactionAt - context.smsTimestamp) > contextWindowMs(context.kind)) return false
-        val txRial = toRial(tx.amount, tx.amountUnit)
-        val ctxRial = toRial(context.amount, context.amountUnit)
-        if (txRial <= 0 || ctxRial <= 0) return false
-        val diff = txRial - ctxRial
-        return when (context.kind) {
-            "PURCHASE",
-            BankSmsContextParser.KIND_LOAN_REPAYMENT,
-            BankSmsContextParser.KIND_LOAN_DISBURSEMENT -> abs(diff) <= 1_000L
-            "TRANSFER" -> diff in 0L..250_000L
-            else -> false
+        val attached = database.withTransaction {
+            val current = contextDao.findById(context.id)?.takeIf { it.matchedTransactionId == null }
+                ?: return@withTransaction false
+            val window = SmsContextMatching.windowMs(current.kind)
+            val candidates = dao.findNear(SmsContextMatching.expectedType(current.kind), current.bankName,
+                current.smsTimestamp - window, current.smsTimestamp + window, current.smsTimestamp)
+            val tx = SmsContextMatching.uniqueTransaction(candidates, current) ?: return@withTransaction false
+            val contexts = contextDao.findUnmatchedNear(current.bankName,
+                tx.transactionAt - MAX_CONTEXT_WINDOW_MS, tx.transactionAt + MAX_CONTEXT_WINDOW_MS, tx.transactionAt)
+            if (SmsContextMatching.uniqueContext(tx, contexts)?.id != current.id) return@withTransaction false
+            attach(tx, current)
+            true
         }
-    }
-
-    private fun matchScore(tx: TransactionEntity, context: SmsContextEntity): Long {
-        val timeSeconds = abs(tx.transactionAt - context.smsTimestamp) / 1000L
-        val amountDiff = abs(
-            toRial(tx.amount, tx.amountUnit) - toRial(context.amount, context.amountUnit)
-        )
-        return timeSeconds * 100_000L + amountDiff
+        if (attached) SyncScheduler.enqueueNow(appContext)
     }
 
     private suspend fun attach(tx: TransactionEntity, context: SmsContextEntity) {
-        val txRial = toRial(tx.amount, tx.amountUnit)
-        val contextRial = toRial(context.amount, context.amountUnit)
+        val txRial = requireNotNull(SmsContextMatching.toRial(tx.amount, tx.amountUnit))
+        val contextRial = requireNotNull(SmsContextMatching.toRial(context.amount, context.amountUnit))
         val feeRial = (txRial - contextRial)
             .takeIf { context.kind == "TRANSFER" && it > 0L }
         val feeInTxUnit = feeRial?.let { fromRial(it, tx.amountUnit) }
@@ -226,7 +192,7 @@ class TransactionRepository(context: Context) {
             SmartTransactionSuggestion(it, tx.suggestedReason.orEmpty(), tx.suggestionConfidence ?: 0.0)
         }
 
-        dao.attachContext(
+        check(dao.attachContext(
             transactionId = tx.id,
             merchantName = context.merchantName,
             counterpartyHint = context.counterpartyHint,
@@ -237,16 +203,11 @@ class TransactionRepository(context: Context) {
             suggestedCategory = suggestion?.category,
             suggestedReason = suggestion?.reason,
             suggestionConfidence = suggestion?.confidence,
-            updatedAt = System.currentTimeMillis()
-        )
-        contextDao.markMatched(context.id, tx.id)
-        SyncScheduler.enqueueNow(appContext)
-    }
-
-    private fun toRial(amount: Long, unit: String): Long = when (unit) {
-        "RIAL" -> amount
-        "TOMAN" -> amount * 10L
-        else -> 0L
+            updatedAt = System.currentTimeMillis(),
+            expectedUpdatedAt = tx.updatedAt
+        ) == 1) { "SMS transaction changed during attachment" }
+        // If this fails, throwing rolls the enrichment back with the enclosing Room transaction.
+        check(contextDao.markMatched(context.id, tx.id) == 1) { "SMS context already attached" }
     }
 
     private fun fromRial(amount: Long, unit: String): Long = when (unit) {

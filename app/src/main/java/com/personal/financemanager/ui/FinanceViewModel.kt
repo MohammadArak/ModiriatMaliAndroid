@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -54,10 +55,27 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         _installmentReminders.value = enabled
     }
 
-    fun setInstallmentTotal(seriesId: String, total: Int?, title: String = "") {
+    fun setInstallmentTotal(seriesId: String, total: Int?, title: String = "", done: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            learningRepo.setInstallmentTotal(seriesId, total, title)
-            SyncScheduler.enqueueNow(getApplication())
+            val saved = learningRepo.saveInstallmentTotal(seriesId, total, title)
+            if (saved) SyncScheduler.enqueueNow(getApplication())
+            done(saved)
+        }
+    }
+
+    fun moveInstallmentPayments(seriesId: String, ids: Set<String>, destinationId: String?, total: Int?, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val moved = learningRepo.moveInstallmentPayments(seriesId, ids, destinationId, total)
+            if (moved) SyncScheduler.enqueueNow(getApplication())
+            done(moved)
+        }
+    }
+
+    fun assignLegacyInstallmentTotal(seriesId: String, legacyId: String, total: Int?, title: String, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val saved = learningRepo.assignLegacyInstallmentTotal(seriesId, legacyId, total, title)
+            if (saved) SyncScheduler.enqueueNow(getApplication())
+            done(saved)
         }
     }
 
@@ -88,6 +106,18 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
 
     private val allRules = learningRepo.observeAll()
 
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            combine(transactionsRepo.observeAll(), allRules) { _, _ -> Unit }.collect {
+                learningRepo.reconcileInstallments()
+            }
+        }
+    }
+
+    val installments: StateFlow<List<InstallmentSeries>> = combine(transactions, allRules) { rows, rules ->
+        InstallmentTracker.build(rows, InstallmentPlanRule.totals(rules), InstallmentPlanRule.bindings(rules))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Rules shown to the user; instalment-plan lengths are stored alongside but are not rules. */
     val learningRules: StateFlow<List<LearningRuleEntity>> = allRules
         .map { rules -> rules.filterNot(InstallmentPlanRule::isPlan) }
@@ -95,6 +125,9 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
 
     val installmentTotals: StateFlow<Map<String, Int>> = allRules
         .map(InstallmentPlanRule::totals)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val legacyInstallmentTotals: StateFlow<Map<String, Int>> = allRules.map(InstallmentPlanRule::legacyTotals)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val budgets: StateFlow<List<BudgetEntity>> = budgetRepo.observeAll()
@@ -119,9 +152,10 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val snapshot: StateFlow<FinanceSnapshot> = combine(
-        transactions, allBudgets, wealthItems, installmentTotals
-    ) { rows, limits, wealth, totals ->
-        FinanceAnalytics.build(rows, limits, wealth, installmentTotals = totals)
+        transactions, allBudgets, wealthItems, allRules
+    ) { rows, limits, wealth, rules ->
+        FinanceAnalytics.build(rows, limits, wealth, installmentTotals = InstallmentPlanRule.totals(rules),
+            installmentBindings = InstallmentPlanRule.bindings(rules))
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),

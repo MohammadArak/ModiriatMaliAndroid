@@ -127,7 +127,11 @@ internal fun FinanceWealthScreen(
     onDeleteGoalMovement: (GoalMovementEntity, () -> Unit) -> Unit,
     onRestoreGoalMovement: (GoalMovementEntity) -> Unit,
     installments: List<InstallmentSeries> = emptyList(),
-    onSetInstallmentTotal: (String, Int?) -> Unit = { _, _ -> },
+    installmentPayments: List<com.personal.financemanager.data.TransactionEntity> = emptyList(),
+    legacyInstallmentTotals: Map<String, Int> = emptyMap(),
+    onAssignLegacyInstallmentTotal: (String, String, Int?, String, (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onMoveInstallmentPayments: (String, Set<String>, String?, Int?, (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onSetInstallmentTotal: (String, Int?, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     installmentRemindersEnabled: Boolean = true,
     onInstallmentRemindersChange: (Boolean) -> Unit = {},
     requestedSection: WealthScreenSection? = null,
@@ -192,10 +196,14 @@ internal fun FinanceWealthScreen(
     installments.firstOrNull { it.id == totalDialogSeriesId }?.let { series ->
         InstallmentTotalDialog(
             series = series,
+            payments = installmentPayments.filter { it.id in series.transactionIds }.sortedBy { it.transactionAt },
+            destinations = installments.filter { it.id != series.id },
+            legacyTotals = legacyInstallmentTotals,
+            onLegacySave = { old, total, done -> onAssignLegacyInstallmentTotal(series.id, old, total, series.title, done) },
+            onMove = { ids, destination, total, done -> onMoveInstallmentPayments(series.id, ids, destination, total, done) },
             onDismiss = { totalDialogSeriesId = null },
-            onSave = { total ->
-                onSetInstallmentTotal(series.id, total)
-                totalDialogSeriesId = null
+            onSave = { total, done ->
+                onSetInstallmentTotal(series.id, total, done)
             }
         )
     }
@@ -391,6 +399,11 @@ internal fun FinanceWealthScreen(
                                 onRemindersChange = onInstallmentRemindersChange
                             )
                             Spacer(Modifier.height(FinanceSpacing.lg))
+                            if (legacyInstallmentTotals.isNotEmpty()) {
+                                Text("تعداد اقساط برخی برنامه‌های قبلی نیازمند بررسی است؛ روی برنامه مربوط بزنید و تعداد قبلی را انتخاب کنید.",
+                                    modifier = Modifier.padding(horizontal = FinanceSpacing.pageHorizontal),
+                                    color = MaterialTheme.colorScheme.error)
+                            }
                             FinanceSection("برنامه‌های قسطی", "روی هر مورد بزنید تا تعداد کل اقساط را وارد کنید")
                         }
                         items(installments, key = { it.id }) { series ->

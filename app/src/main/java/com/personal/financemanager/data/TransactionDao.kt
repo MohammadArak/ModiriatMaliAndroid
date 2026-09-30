@@ -108,6 +108,9 @@ interface TransactionDao {
         WHERE deletedAt IS NULL
           AND type = :type
           AND bankName = :bankName
+          AND contextKind IS NULL AND contextAmount IS NULL AND contextAmountUnit IS NULL
+          AND feeAmount IS NULL AND merchantName IS NULL AND counterpartyHint IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sms_contexts WHERE matchedTransactionId = transactions.id)
           AND transactionAt BETWEEN :from AND :to
         ORDER BY ABS(transactionAt - :targetTime) ASC
         """
@@ -129,6 +132,10 @@ interface TransactionDao {
             syncStatus = 'PENDING',
             updatedAt = :updatedAt
         WHERE id = :transactionId
+          AND deletedAt IS NULL AND updatedAt = :expectedUpdatedAt
+          AND contextKind IS NULL AND contextAmount IS NULL AND contextAmountUnit IS NULL
+          AND feeAmount IS NULL AND merchantName IS NULL AND counterpartyHint IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sms_contexts WHERE matchedTransactionId = transactions.id)
         """
     )
     suspend fun attachContext(
@@ -142,8 +149,9 @@ interface TransactionDao {
         suggestedCategory: String?,
         suggestedReason: String?,
         suggestionConfidence: Double?,
-        updatedAt: Long
-    )
+        updatedAt: Long,
+        expectedUpdatedAt: Long
+    ): Int
 
     @Query(
         """

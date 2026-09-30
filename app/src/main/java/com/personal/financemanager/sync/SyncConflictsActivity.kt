@@ -61,7 +61,7 @@ class SyncConflictsActivity : ComponentActivity() {
                                 items(conflicts, key = { it.record.getString("id") }) { view ->
                                     Card(Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Text(kindTitle(view.local.kind), style = MaterialTheme.typography.titleMedium)
+                                            Text(kindTitle(view.local.kind, view.local.payload), style = MaterialTheme.typography.titleMedium)
                                             Text("نسخهٔ دستگاه", style = MaterialTheme.typography.titleSmall)
                                             Text(payloadSummary(view.local.payload, hideAmounts))
                                             HorizontalDivider()
@@ -133,9 +133,13 @@ class SyncConflictsActivity : ComponentActivity() {
     }
 }
 
-private fun kindTitle(kind: String): String = when (kind) {
+private fun kindTitle(kind: String, payload: JSONObject): String = when (kind) {
     "transactions" -> "تراکنش"
-    "learning_rules" -> "قانون دسته‌بندی"
+    "learning_rules" -> when (payload.optString("match_type")) {
+        "INSTALLMENT_PAYMENT" -> "انتخاب برنامهٔ قسطی"
+        "INSTALLMENT_PLAN" -> "تعداد کل اقساط"
+        else -> "قانون دسته‌بندی"
+    }
     "budgets" -> "بودجه"
     "wealth_items" -> "دارایی، بدهی یا طلب"
     "financial_goals" -> "هدف مالی"
@@ -162,7 +166,12 @@ private val moneyFields = setOf("amount", "amount_toman", "monthly_limit_toman",
 
 private fun payloadSummary(payload: JSONObject?, hideAmounts: Boolean): String {
     if (payload == null) return "رکورد موجود نیست؛ بازیابی سرور نیازمند بررسی است."
-    return conflictLabels.entries.filter { payload.has(it.key) }.joinToString("\n") { (key, label) ->
+    val installment = payload.optString("match_type") in setOf("INSTALLMENT_PAYMENT", "INSTALLMENT_PLAN")
+    return conflictLabels.entries.filter { payload.has(it.key) &&
+        !(payload.optString("match_type") == "INSTALLMENT_PAYMENT" && it.key == "confirmations") &&
+        (!installment || it.key !in setOf("match_type", "match_value", "reason", "corrections", "confidence")) }.joinToString("\n") { (key, defaultLabel) ->
+        val label = if (installment && key == "display_value") "برنامهٔ قسطی"
+            else if (installment && key == "confirmations") "تعداد کل اقساط" else defaultLabel
         val value = when {
             payload.isNull(key) -> if (key == "deleted_at") "حذف نشده" else "—"
             hideAmounts && key in moneyFields -> "••••"

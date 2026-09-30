@@ -41,6 +41,39 @@ def push(api, dataset, payload, base=0, client="A", operation="op", kind="budget
         dict(kind=kind, base_revision=base, payload=payload, operation_id=operation, client_fingerprint="fingerprint")]))
 
 
+def installment_rule(match_type, match_value, reason=None, total=0):
+    return dict(id="id-" + match_value, match_type=match_type, match_value=match_value,
+        display_value="قسط", category="اقساط و بدهی", reason=reason, confirmations=total,
+        corrections=0, confidence=1.0, created_at=1, updated_at=1, deleted_at=None)
+
+
+def test_installment_membership_and_total_survive_http_roundtrip(api):
+    dataset = api.get("/api/v2/sync/state").json()["dataset_id"]
+    binding = installment_rule("INSTALLMENT_PAYMENT", "sms-key", "PLAN:stable")
+    total = installment_rule("INSTALLMENT_PLAN", "PLAN:stable", total=12)
+    for operation, row in (("bind", binding), ("total", total)):
+        response = push(api, dataset, row, operation=operation, kind="learning_rules")
+        assert response.status_code == 200
+        assert response.json()["outcomes"][0]["status"] == "applied"
+    entries = api.get("/api/v2/sync/pull", params=dict(dataset_id=dataset, cursor=0)).json()["entries"]
+    rows = {row["payload"]["match_value"]: row["payload"] for row in entries}
+    assert rows["sms-key"]["reason"] == "PLAN:stable"
+    assert rows["PLAN:stable"]["confirmations"] == 12
+
+
+def test_two_devices_move_the_same_payment_preserve_both_plan_choices(api):
+    dataset = api.get("/api/v2/sync/state").json()["dataset_id"]
+    binding = installment_rule("INSTALLMENT_PAYMENT", "sms-key", "PLAN:initial")
+    original = push(api, dataset, binding, kind="learning_rules").json()["outcomes"][0]
+    first = push(api, dataset, {**binding, "reason": "PLAN:first"}, original["revision"], operation="first", kind="learning_rules")
+    assert first.status_code == 200
+    second = push(api, dataset, {**binding, "reason": "PLAN:second"}, original["revision"], "B", "second", "learning_rules").json()["outcomes"][0]
+    assert second["status"] == "conflict"
+    review = api.get(f"/api/v2/sync/conflicts/{second['conflict_id']}", params=dict(client_id="B")).json()
+    assert review["server_snapshot"]["reason"] == "PLAN:first"
+    assert review["local_payload"]["reason"] == "PLAN:second"
+
+
 def test_new_endpoints_require_auth(api):
     response = api.get("/api/v2/sync/state", headers={"X-API-Key": "wrong"})
     assert response.status_code == 401
