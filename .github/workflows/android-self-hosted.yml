@@ -10,7 +10,7 @@ on:
         type: choice
         options: [debug, release]
       run_migration_test:
-        description: "Run Room migration and database encryption tests on the local emulator"
+        description: "Run all native database tests (mandatory for release)"
         required: true
         default: false
         type: boolean
@@ -148,17 +148,16 @@ jobs:
           echo "$tools/bin" >> "$GITHUB_PATH"
 
       - name: Install emulator packages
-        if: inputs.run_migration_test
+        if: inputs.run_migration_test || inputs.build_mode == 'release'
         shell: bash
         run: |
           if [[ -r /dev/kvm && -w /dev/kvm ]]; then
             yes | sdkmanager ${SDKMANAGER_PROXY_ARGS:-} --licenses > /dev/null || true
             sdkmanager ${SDKMANAGER_PROXY_ARGS:-} "emulator" "system-images;android-35;google_apis;x86_64"
-            # Set here rather than in job env so a missing /dev/kvm can turn it off.
             echo "RUN_MIGRATION_TEST=true" >> "$GITHUB_ENV"
           else
-            echo "::warning::/dev/kvm is not usable by the runner user; the emulator tests are skipped. Add the runner user to the kvm group to enable them."
-            echo "RUN_MIGRATION_TEST=false" >> "$GITHUB_ENV"
+            echo "::error::Required native tests cannot run: /dev/kvm is not usable. Add the runner user to the kvm group."
+            exit 1
           fi
 
       - name: Check runner and toolchain
@@ -180,6 +179,7 @@ jobs:
             --requirement server/requirements-dev.txt
           "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" server/smoke_test.py
           "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m pytest -q server/tests
+          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m unittest discover -s scripts/tests -v
 
       - name: Read app version
         id: app_version
@@ -241,9 +241,10 @@ jobs:
         shell: bash
         run: |
           test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
-          git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
+          git diff --exit-code -- app/schemas
+          test -z "$(git ls-files --others --exclude-standard app/schemas)"
 
-      - name: Run migration and encryption tests on emulator
+      - name: Run all native database tests on emulator
         if: env.RUN_MIGRATION_TEST == 'true'
         shell: bash
         run: |
@@ -262,9 +263,8 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == "1" ]]; do sleep 5; done'
-          ./gradlew --no-daemon --stacktrace \
-            :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest,com.personal.financemanager.data.DatabaseEncryptionTest
+          ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          python3 scripts/ci-check-native-results.py app/build/outputs/androidTest-results/connected
 
       - name: Prepare build outputs
         if: success()

@@ -1,12 +1,14 @@
-# مدیریت مالی — ModiriatMali v2.0.0
+# مدیریت مالی — ModiriatMali
+
+شاخهٔ بهبود فعلی برای آزمون است؛ انتشار عمومی جدید انجام نشده است. اپ پایه 2.6.0/code27، سرور1.6.0 و Room9 است. [وضعیت ادامهٔ کار](docs/AI_CONTINUATION_HANDOFF_FA.md)، [راهنمای APK آزمایشی](docs/TEST_APK_GUIDE_FA.md) و [راهنمای انتشار](docs/RELEASE_GUIDE_FA.md) مرجع جاری‌اند.
 
 اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
 ```text
-versionCode = 21
-versionName = 2.0.0
+versionCode = 27
+versionName = 2.6.0 (debug: 2.6.0-test)
 minSdk = 26
-compileSdk / targetSdk = 36
+compileSdk = 37 / targetSdk = 36
 ```
 
 ![صفحه خانه](docs/screenshots/light-1-home.png)
@@ -29,7 +31,9 @@ compileSdk / targetSdk = 36
 - CSV تراکنش‌ها برای Excel
 - Release APK/AAB امضاشده با GitHub Actions
 - اجرای Debug/Release روی Ubuntu Self-hosted Runner با Artifact و SHA-256
-- تست Migration واقعی Database v1 → v8 روی Emulator در CI (اجرای دستی)
+- CI خودکار server، unit/lint/KSP و آزمون‌های Room9/SQLCipher روی Emulator؛ اجرای native شرط انتشار است.
+- شناسهٔ پایدار اقساط با تفکیک/انتقال پرداخت و حفظ موارد قدیمی مبهم
+- Sync v2 با حفظ هر دو نسخهٔ تعارض و انتخاب کاربر، receipt و ACK هر رکورد
 - اسکرین‌شات واقعی از برنامه روی JVM: `./gradlew :app:testDebugUnitTest -Pscreenshots=true --tests '*AppScreenshotTest*'` (خروجی در `app/build/screenshots/`)
 
 ## Backup و Export
@@ -63,7 +67,7 @@ server/
 پیش‌نیاز پیشنهادی:
 
 - JDK 17
-- Android SDK 36
+- Android SDK Platform 37.0
 - Build Tools 36.0.0
 - اینترنت در اولین Gradle Sync
 

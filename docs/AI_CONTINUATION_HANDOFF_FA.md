@@ -1,0 +1,37 @@
+# وضعیت جاری برای ادامه با AI دیگر — 2026-09-30
+
+این فایل مرجع جاری است؛ handoffهای PHASE1/2/3 تاریخچه‌اند و جملهٔ «پوش نشده» در آن‌ها مربوط به زمان تهیهٔ همان مرحله است.
+
+## درخواست و تصمیم‌های کاربر
+
+مخزن MohammadArak/ModiriatMaliAndroid با GitHub plugin بررسی و اصلاح شود. هر مرحلهٔ تکمیل‌شده در Git پوش شود. در تعارض هم‌زمان، هر دو نسخه حفظ و انتخاب به کاربر سپرده شود. فعلاً آزمون خودکار و APK آزمایشی آماده شود؛ پذیرش دو گوشی و استقرار واقعی موکول به مرحلهٔ بعد است. برای خروجی‌ها فایل ادامهٔ کار همراهشان باشد. Farkha و Raviel پروژه‌های مستقل‌اند و نباید تغییر کنند.
+
+## مراحل انجام‌شده و Git
+
+مبنای main: `c45f1de10418d5e906d49f99e9a2562f3a86a6a7`. شاخهٔ کاری: `codex/financial-integrity-2026-09-30`.
+
+1. `2fee35f68a0b9e5c132524840f3355f0cc398ed4`: مرحلهٔ اول، کلید/SQLCipher fail-closed و حفظ فایل و sidecar هنگام خطا، حریم خصوصی اعلان و ویجت.
+2. `8bab2f4960a25c00607ee28903c86255037ebf7d`: مرحلهٔ دوم، sync v2 با revision/sequence سرور، receipt و ACK هر ردیف، حفظ تعارض و انتخاب قابل بازبینی، حفاظت restore/configuration، Upsert هدف و حفظ child. سرور1.6.0؛ sync v1 پیش‌فرض HTTP426.
+3. `8716f512cb98452a96ebd3a399dd2102d32e86af`: مرحلهٔ سوم، شناسه و عضویت پایدار اقساط، تفکیک/انتقال وام‌های هم‌مبلغ، حفظ ابهام مهاجرت، حفاظت pull ناقص، محاسبهٔ یک‌بارهٔ کارمزد و اتصال یکتای context پیامک با rollback.
+
+هر سه commit با GitHub Git Data API ایجاد، hash و mode تمام فایل‌های تغییرکرده با tree واقعی تطبیق، ref بدون force به‌روز و دوباره خوانده شد. main ادغام نشده است. snapshotهای محلی `.git` ندارند؛ clone احرازشدهٔ قبلی در محیط Windows شکست خورد. قبل از پوش بعدی ref جاری را بخوانید و parent را مقایسه کنید.
+
+مرحلهٔ چهارم در حال اعتبارسنجی: workflow خودکار Android/server با APK debug مستقل، اجبار همهٔ تست‌های native و بررسی نتایج XML، جلوگیری از موفقیت release با KVM غایب، بررسی تمام schemaها و اصلاح مستندات. CI و APK تا ثبت نتیجهٔ واقعی تأییدشده محسوب نمی‌شوند.
+
+## شواهد و خطاها
+
+- مرحلهٔ سوم: ۶۷ JUnit اصلی domain/parser/sync، ۷ آزمون SQL استخراج‌شده از DAO روی SQLite/Room9، ۴۸ pytest واقعی server موفق بودند؛ جمع ۱۲۲. type probe با stub Android/Room و syntax۱۸۲ Kotlin نیز موفق بود، ولی build کامل یا native را اثبات نمی‌کرد.
+- مرحلهٔ چهارم: دو آزمون gate گزارش native موفق؛ این gate نتیجهٔ missing/failure/error/skipped را رد می‌کند و تمام ۱۰ تست فعلی چهار کلاس را لازم می‌داند.
+- Google Maven این محیط حتی برای AGP8.9.2 پاسخ404 داد؛ POM AGP9.3.2 و markerهای AGP/Room از Aliyun پاسخ200 داشتند. mirror اختیاری و محدود به گروه‌های Android افزوده شد. تلاش اول Gradle در resolve شکست خورد؛ تلاش بعدی همهٔ pluginها را resolve کرد و در مسیر غیرقابل‌نوشتن `C:\.android` متوقف شد. برای ادامه `ANDROID_USER_HOME` را به پوشهٔ runtime قابل‌نوشتن تنظیم کنید. SDK محلی اندروید نصب نیست. نسخه‌های AGP9.3.2/Kotlin2.4.10/Gradle9.7.1 حفظ شده‌اند.
+- JDK17: `C:/Program Files/Java/jdk-17`. Python3.12: `ModiriatMaliAndroid-review-2026-09-30/.venv/Scripts/python.exe`. Gradle cache همان review/gradle-cache است؛ Python temp روی C قبلاً WinError5 داشت، از مسیر UUID تازه زیر خروجی استفاده کنید. خروجی PowerShell ممکن است UTF16 باشد.
+- مسیر سورس جاری `D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-fixes-phase4` و خروجی `D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-phase4-2026-09-30` است. سورس و خروجی مراحل قبلی تغییر نکنند. cache/build/DB/secret را در بسته یا Git قرار ندهید؛ دو pyc قدیمی واقعاً tracked هستند.
+
+## کارهای باقی‌مانده
+
+1. نتیجهٔ workflow شاخه را بخوانید؛ خطای compile/KSP/lint/native را رفع و هر مرحله را پوش کنید. تا build و artifact واقعی نیست، APK آماده اعلام نشود. commit/run/hash دقیق را کنار خروجی ثبت کنید.
+2. APK و گزارش‌ها را از Actions دریافت و هویت SHA256 و BUILD_ID را کنترل کنید. فایل `TEST_APK_GUIDE_FA.md` را همراه APK بدهید.
+3. پذیرش دو دستگاه واقعی: concurrent edit، lost ACK، clock برابر/عقب، restore/configuration حین درخواست، pull چندصفحه‌ای قطع‌شده، تعارض عضویت وام هم‌مبلغ. UI/RTL و قفل/پنهان‌کردن مبلغ/اعلان/ویجت نیز روی دستگاه بررسی شود.
+4. پس از پذیرش، نسخهٔ انتشار/code جدید و release notes نهایی انتخاب، همهٔ کلاینت‌ها با سرور1.6.0 هماهنگ ارتقا و backup واقعی غیرمخرب تهیه شود. اکنون نسخهٔ پایهٔ انتشار همان2.6.0/code27 است؛ debug پسوند `-test` و applicationId مستقل دارد.
+5. multitenant auth، archive UI تعارض، pruning و UI انتخاب دستی context مبهم هنوز طراحی نشده‌اند. در تاریخچهٔ مالی بزرگ کارایی reconcile/sync اندازه‌گیری شود.
+
+اجازهٔ merge یا انتشار عمومی داده نشده است. اگر PR ایجاد شد، draft بماند و به chat وصل شود. توضیحات پروتکل و رفتار جزئی در `SYNC_V2_PROTOCOL_FA.md` و `PHASE3_FINANCIAL_BEHAVIOR_FA.md` است.

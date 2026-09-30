@@ -61,6 +61,8 @@ android {
 
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".experimental"
+            versionNameSuffix = "-test"
             isMinifyEnabled = false
         }
         getByName("release") {
