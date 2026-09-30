@@ -1,7 +1,6 @@
 package com.personal.financemanager.data
 
 import android.content.Context
-import android.util.Log
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -9,56 +8,31 @@ import java.io.File
 
 /**
  * Opens the finance database encrypted with SQLCipher, migrating an existing
- * plaintext file in place. Every failure path keeps the user's data: a failed
- * migration leaves the plaintext file untouched and is retried on next launch.
+ * plaintext file in place. Unavailable keys/engine stop access without resetting
+ * the database; the caller can present recovery and retry after a transient error.
  */
 internal object DatabaseEncryption {
-    private const val TAG = "DatabaseEncryption"
-
-    enum class FileState { MISSING, PLAINTEXT, ENCRYPTED }
-
-    private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
-
-    fun fileState(file: File): FileState {
-        if (!file.exists() || file.length() == 0L) return FileState.MISSING
-        val header = ByteArray(SQLITE_HEADER.size)
-        val read = file.inputStream().use { it.read(header) }
-        return if (read == header.size && header.contentEquals(SQLITE_HEADER)) FileState.PLAINTEXT else FileState.ENCRYPTED
-    }
+    fun fileState(file: File): DatabaseFileState = databaseFileState(file)
 
     /** SQLCipher raw-key syntax: skips the passphrase KDF, the key is already random. */
     fun keySpec(key: ByteArray): String = "x'" + key.joinToString("") { "%02X".format(it) } + "'"
 
-    /** Returns the factory Room should use, or null to open the database as plain SQLite. */
-    fun openHelperFactory(context: Context, name: String): SupportSQLiteOpenHelper.Factory? {
+    /** Returns an encrypted factory or throws; never downgrades to plain SQLite. */
+    fun openHelperFactory(context: Context, name: String): SupportSQLiteOpenHelper.Factory {
         val file = context.getDatabasePath(name)
-        val state = fileState(file)
-        val nativeReady = runCatching { System.loadLibrary("sqlcipher") }.isSuccess
         val keyStore = DatabaseKeyStore(context)
-        val key: ByteArray? = if (!nativeReady) null else try {
-            keyStore.load() ?: if (state == FileState.ENCRYPTED) null else keyStore.create()
-        } catch (error: Exception) {
-            Log.w(TAG, "database key unavailable: ${error.javaClass.simpleName}")
-            null
+        val key = prepareDatabaseKey(
+            file = file,
+            loadNative = { System.loadLibrary("sqlcipher") },
+            loadKey = keyStore::load,
+            createKey = keyStore::create,
+            migrate = { plain, secret -> encryptInPlace(plain, keySpec(secret)) }
+        )
+        return try {
+            SupportOpenHelperFactory(keySpec(key).toByteArray(Charsets.US_ASCII))
+        } catch (error: LinkageError) {
+            throw DatabaseAccessException(DatabaseAccessException.Reason.ENGINE_UNAVAILABLE, error)
         }
-
-        if (key == null) {
-            if (state == FileState.ENCRYPTED) {
-                // The file cannot be read without its key; set it aside rather than crash
-                // on every launch, and start clean.
-                setAside(file, "unreadable")
-                keyStore.clear()
-            }
-            return null
-        }
-
-        if (state == FileState.PLAINTEXT) {
-            val migrated = runCatching { encryptInPlace(file, keySpec(key)) }
-                .onFailure { Log.w(TAG, "encryption migration failed; staying on plaintext", it) }
-                .getOrDefault(false)
-            if (!migrated) return null
-        }
-        return SupportOpenHelperFactory(keySpec(key).toByteArray(Charsets.US_ASCII))
     }
 
     /** Copies [file] into an encrypted twin, verifies it, then swaps it in. */
@@ -112,9 +86,4 @@ internal object DatabaseEncryption {
 
     private fun sidecars(file: File) = listOf("-wal", "-shm", "-journal").map { File(file.path + it) }
 
-    private fun setAside(file: File, reason: String) {
-        val target = File(file.path + ".$reason-${System.currentTimeMillis()}")
-        if (file.renameTo(target)) sidecars(file).forEach { it.delete() }
-        Log.w(TAG, "database set aside as ${target.name}")
-    }
 }

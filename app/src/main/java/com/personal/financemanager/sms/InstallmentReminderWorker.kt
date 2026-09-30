@@ -19,6 +19,8 @@ import androidx.work.WorkerParameters
 import com.personal.financemanager.MainActivity
 import com.personal.financemanager.R
 import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.data.DatabaseAccessException
+import com.personal.financemanager.security.FinancialNotificationPolicy
 import com.personal.financemanager.data.InstallmentPlanStore
 import com.personal.financemanager.security.PrivacyPreferences
 import com.personal.financemanager.ui.InstallmentReminders
@@ -31,7 +33,11 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
     override suspend fun doWork(): Result {
         val store = InstallmentPlanStore(applicationContext)
         if (!store.remindersEnabled || !canNotify(applicationContext)) return Result.success()
-        val transactions = FinanceDatabase.get(applicationContext).transactionDao().observeAll().first()
+        val transactions = try {
+            FinanceDatabase.get(applicationContext).transactionDao().observeAll().first()
+        } catch (_: DatabaseAccessException) {
+            return Result.retry()
+        }
         val totals = com.personal.financemanager.data.LearningRuleRepository(applicationContext).installmentTotals()
         val series = InstallmentTracker.build(transactions, totals)
         val privacy = PrivacyPreferences.get(applicationContext)
@@ -39,7 +45,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
             series = series,
             nowMillis = System.currentTimeMillis(),
             alreadySent = store.sentReminderKeys(),
-            showAmounts = !privacy.hideAmounts && !privacy.appLockEnabled
+            showAmounts = FinancialNotificationPolicy.showDetails(privacy.appLockEnabled, privacy.hideAmounts)
         )
         reminders.forEach { reminder -> notify(applicationContext, reminder.seriesId.hashCode(), reminder.title, reminder.text) }
         store.markRemindersSent(reminders.map { it.key })
@@ -47,7 +53,7 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
     }
 
     companion object {
-        private const val CHANNEL_ID = "installment_reminders"
+        internal const val CHANNEL_ID = "installment_reminders"
         private const val WORK_NAME = "installment-reminders-daily"
 
         fun createChannel(context: Context) {
@@ -67,34 +73,39 @@ class InstallmentReminderWorker(context: Context, params: WorkerParameters) : Co
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         private fun notify(context: Context, id: Int, title: String, text: String) {
-            val open = PendingIntent.getActivity(
-                context,
-                id,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            // The lock screen never shows which plan or how much.
-            val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_finance)
-                .setContentTitle("یادآور قسط")
-                .setContentText("برای دیدن جزئیات، قفل گوشی را باز کنید")
-                .build()
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_finance)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicVersion)
-                .setAutoCancel(true)
-                .setContentIntent(open)
-                .build()
-            if (!canNotify(context)) return
-            try {
-                NotificationManagerCompat.from(context).notify(REMINDER_ID_BASE + (id and 0xFFFF), notification)
-            } catch (_: SecurityException) {
-                // Permission revoked between the check and the call; skip silently.
+            synchronized(FinancialNotificationPolicy.updateLock) {
+                // Re-read at posting time; settings may have changed since due() ran.
+                val privacy = PrivacyPreferences.get(context)
+                val showDetails = FinancialNotificationPolicy.showDetails(privacy.appLockEnabled, privacy.hideAmounts)
+                val open = PendingIntent.getActivity(
+                    context,
+                    id,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                // The lock screen never shows which plan or how much.
+                val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_finance)
+                    .setContentTitle("یادآور قسط")
+                    .setContentText("برای دیدن جزئیات، قفل گوشی را باز کنید")
+                    .build()
+                val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_finance)
+                    .setContentTitle(if (showDetails) title else "یادآور قسط")
+                    .setContentText(if (showDetails) text else "برای بررسی اقساط، برنامه را باز کنید")
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(if (showDetails) text else "برای بررسی اقساط، برنامه را باز کنید"))
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicVersion)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .build()
+                if (!canNotify(context)) return
+                try {
+                    NotificationManagerCompat.from(context).notify(REMINDER_ID_BASE + (id and 0xFFFF), notification)
+                } catch (_: SecurityException) {
+                    // Permission revoked between the check and the call; skip silently.
+                }
             }
         }
 

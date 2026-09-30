@@ -3,6 +3,7 @@ package com.personal.financemanager
 import com.personal.financemanager.widget.FinanceWidgetProvider
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -33,9 +34,36 @@ import com.personal.financemanager.security.PrivacyPreferences
 import com.personal.financemanager.ui.FinanceManagerAppUi
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
+import com.personal.financemanager.data.DatabaseAccessException
+import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.ui.DatabaseUnavailableScreen
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var requestedTransactionId by mutableStateOf<String?>(null)
+    private var databaseReady by mutableStateOf(false)
+    private var databaseError by mutableStateOf(false)
+    private var openingDatabase by mutableStateOf(false)
+
+    private fun prepareDatabase() {
+        if (openingDatabase || databaseReady) return
+        openingDatabase = true
+        databaseError = false
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { FinanceDatabase.get(this@MainActivity) }
+                databaseReady = true
+            } catch (error: DatabaseAccessException) {
+                Log.w("MainActivity", "database access blocked: ${error.reason}")
+                databaseError = true
+            } finally {
+                openingDatabase = false
+            }
+        }
+    }
 
     /**
      * True while the app lock still has to be passed. The gate activity opens a moment after
@@ -52,14 +80,22 @@ class MainActivity : ComponentActivity() {
         requestedTransactionId = intent.getStringExtra(NotificationHelper.EXTRA_TRANSACTION_ID)
         refreshLock()
         enableEdgeToEdge()
+        prepareDatabase()
         setContent {
             FinanceManagerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Box(Modifier.fillMaxSize()) {
-                        FinanceManagerAppUi(
-                            requestedTransactionId = requestedTransactionId,
-                            onTransactionRequestHandled = { requestedTransactionId = null }
-                        )
+                        if (databaseReady) {
+                            FinanceManagerAppUi(
+                                requestedTransactionId = requestedTransactionId,
+                                onTransactionRequestHandled = { requestedTransactionId = null }
+                            )
+                        } else {
+                            DatabaseUnavailableScreen(
+                                failed = databaseError,
+                                onRetry = ::prepareDatabase
+                            )
+                        }
                         // Drawn over (not instead of) the app so tabs and scroll survive a relock.
                         if (locked) LockCover()
                     }

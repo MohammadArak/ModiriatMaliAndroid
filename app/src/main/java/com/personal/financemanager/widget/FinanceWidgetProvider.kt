@@ -10,6 +10,8 @@ import android.widget.RemoteViews
 import com.personal.financemanager.MainActivity
 import com.personal.financemanager.R
 import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.data.DatabaseAccessException
+import com.personal.financemanager.security.FinancialNotificationPolicy
 import com.personal.financemanager.security.PrivacyPreferences
 import com.personal.financemanager.ui.FinanceAnalytics
 import com.personal.financemanager.ui.homeDaysLeftInMonth
@@ -52,24 +54,28 @@ class FinanceWidgetProvider : AppWidgetProvider() {
         }
 
         private suspend fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            val db = FinanceDatabase.get(context)
             val privacy = PrivacyPreferences.get(context)
-            val masked = privacy.appLockEnabled || privacy.hideAmounts
+            val masked = !FinancialNotificationPolicy.showDetails(privacy.appLockEnabled, privacy.hideAmounts)
             val today = LocalDate.now(ZoneId.systemDefault())
-            val transactions = db.transactionDao().observeAll().first()
-            val pendingCount = db.transactionDao().observePendingCount().first()
-            val pace = if (masked) {
-                null
-            } else {
-                homeSafeToSpend(FinanceAnalytics.build(transactions, db.budgetDao().getAll()), today)
+            val content = try {
+                val db = FinanceDatabase.get(context)
+                val transactions = db.transactionDao().observeAll().first()
+                val pendingCount = db.transactionDao().observePendingCount().first()
+                val pace = if (masked) {
+                    null
+                } else {
+                    homeSafeToSpend(FinanceAnalytics.build(transactions, db.budgetDao().getAll()), today)
+                }
+                financeWidgetContent(
+                    dailyToman = if (masked) 0L else pace?.dailyToman,
+                    overspent = pace?.overspent == true,
+                    daysLeft = pace?.daysLeft ?: homeDaysLeftInMonth(today),
+                    pendingCount = pendingCount,
+                    masked = masked
+                )
+            } catch (_: DatabaseAccessException) {
+                FinanceWidgetContent("دسترسی به اطلاعات متوقف شده", "—", "برای تلاش مجدد، برنامه را باز کنید")
             }
-            val content = financeWidgetContent(
-                dailyToman = if (masked) 0L else pace?.dailyToman,
-                overspent = pace?.overspent == true,
-                daysLeft = pace?.daysLeft ?: homeDaysLeftInMonth(today),
-                pendingCount = pendingCount,
-                masked = masked
-            )
             val open = PendingIntent.getActivity(
                 context,
                 0,

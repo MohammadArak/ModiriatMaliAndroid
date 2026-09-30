@@ -258,8 +258,21 @@ abstract class FinanceDatabase : RoomDatabase() {
                 val app = context.applicationContext
                 val builder = Room.databaseBuilder(app, FinanceDatabase::class.java, DATABASE_NAME)
                     .addMigrations(*ALL_MIGRATIONS)
-                DatabaseEncryption.openHelperFactory(app, DATABASE_NAME)?.let(builder::openHelperFactory)
-                builder.build()
+                val database = builder
+                    .openHelperFactory(DatabaseEncryption.openHelperFactory(app, DATABASE_NAME))
+                    .build()
+                try {
+                    // Validate the actual key/schema before publishing this instance.
+                    // MainActivity prepares it on IO before creating its ViewModel.
+                    database.openHelper.writableDatabase
+                } catch (error: LinkageError) {
+                    runCatching { database.close() }
+                    throw DatabaseAccessException(DatabaseAccessException.Reason.ENGINE_UNAVAILABLE, error)
+                } catch (error: Exception) {
+                    runCatching { database.close() }
+                    throw DatabaseAccessException(DatabaseAccessException.Reason.OPEN_FAILED, error)
+                }
+                database
             }.also { INSTANCE = it }
         }
     }
