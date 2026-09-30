@@ -16,13 +16,16 @@
 
 هر سه commit با GitHub Git Data API ایجاد، hash و mode تمام فایل‌های تغییرکرده با tree واقعی تطبیق، ref بدون force به‌روز و دوباره خوانده شد. main ادغام نشده است. snapshotهای محلی `.git` ندارند؛ clone احرازشدهٔ قبلی در محیط Windows شکست خورد. قبل از پوش بعدی ref جاری را بخوانید و parent را مقایسه کنید.
 
-مرحلهٔ چهارم در حال اعتبارسنجی: workflow خودکار Android/server با APK debug مستقل، اجبار همهٔ تست‌های native و بررسی نتایج XML، جلوگیری از موفقیت release با KVM غایب، بررسی تمام schemaها و اصلاح مستندات. CI و APK تا ثبت نتیجهٔ واقعی تأییدشده محسوب نمی‌شوند.
+4. `8b912b4c4a18142e030849a2d06a6ba1c8eecacc`: تنظیم CI، APK debug مستقل، gate نتیجهٔ native، schema و مستندات پوش شد. اجرای اولیه روی GitHub-hosted در چهار ثانیه بدون هیچ step یا log شکست خورد؛ run36715035112 و artifact صفر است. کاربر سپس تصریح کرد build باید روی self-hosted runner تعریف‌شده انجام شود؛ workflow جداگانهٔ hosted حذف و push شاخهٔ کاری به workflow موجود خودمیزبان متصل شد. اجرای خودکار debug همهٔ nativeها را لازم دارد؛ merge/main/release خودکار نیست.
+
+مرحلهٔ چهارم همچنان در حال اعتبارسنجی است. CI و APK تا ثبت نتیجهٔ واقعی تأییدشده محسوب نمی‌شوند. runner همان `[self-hosted, linux, x64]` قبلی با proxy ورودی یا CI_HTTPS_PROXY و برای push پیش‌فرض127.0.0.1:40000 است.
 
 ## شواهد و خطاها
 
 - مرحلهٔ سوم: ۶۷ JUnit اصلی domain/parser/sync، ۷ آزمون SQL استخراج‌شده از DAO روی SQLite/Room9، ۴۸ pytest واقعی server موفق بودند؛ جمع ۱۲۲. type probe با stub Android/Room و syntax۱۸۲ Kotlin نیز موفق بود، ولی build کامل یا native را اثبات نمی‌کرد.
 - مرحلهٔ چهارم: دو آزمون gate گزارش native موفق؛ این gate نتیجهٔ missing/failure/error/skipped را رد می‌کند و تمام ۱۰ تست فعلی چهار کلاس را لازم می‌داند.
-- Google Maven این محیط حتی برای AGP8.9.2 پاسخ404 داد؛ POM AGP9.3.2 و markerهای AGP/Room از Aliyun پاسخ200 داشتند. mirror اختیاری و محدود به گروه‌های Android افزوده شد. تلاش اول Gradle در resolve شکست خورد؛ تلاش بعدی همهٔ pluginها را resolve کرد و در مسیر غیرقابل‌نوشتن `C:\.android` متوقف شد. برای ادامه `ANDROID_USER_HOME` را به پوشهٔ runtime قابل‌نوشتن تنظیم کنید. SDK محلی اندروید نصب نیست. نسخه‌های AGP9.3.2/Kotlin2.4.10/Gradle9.7.1 حفظ شده‌اند.
+- Google Maven این محیط حتی برای AGP8.9.2 پاسخ404 داد؛ POM AGP9.3.2 و markerهای AGP/Room از Aliyun پاسخ200 داشتند. mirror اختیاری و محدود به گروه‌های Android افزوده شد. تلاش اول Gradle در resolve شکست خورد؛ تلاش بعدی pluginها را resolve کرد ولی مسیر `C:\.android` خطا داشت. پس از تنظیم ANDROID_USER_HOME قابل‌نوشتن، `gradlew help` با AGP9.3.2/Kotlin2.4.10/Gradle9.7.1 موفق شد؛ assembleDebug سپس به دلیل SDK غایب متوقف شد. دریافت metadata رسمی SDK از redirector.gvt1.com موفق و دانلود Platform37.0/BuildTools36 آغاز شد؛ SHA1 رسمی و SHA256 محلی باید قبل از استخراج ثبت شوند.
+- ۴۸ آزمون server در سورس مرحلهٔ چهارم دوباره موفق شد (11.54s، XML در خروجی). یک اجرای اشتباه از cwd والد در import server شکست خورد؛ run-server-tests.py از ریشهٔ سورس و temp UUID امن اجرا و اصلاح شد.
 - JDK17: `C:/Program Files/Java/jdk-17`. Python3.12: `ModiriatMaliAndroid-review-2026-09-30/.venv/Scripts/python.exe`. Gradle cache همان review/gradle-cache است؛ Python temp روی C قبلاً WinError5 داشت، از مسیر UUID تازه زیر خروجی استفاده کنید. خروجی PowerShell ممکن است UTF16 باشد.
 - مسیر سورس جاری `D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-fixes-phase4` و خروجی `D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-phase4-2026-09-30` است. سورس و خروجی مراحل قبلی تغییر نکنند. cache/build/DB/secret را در بسته یا Git قرار ندهید؛ دو pyc قدیمی واقعاً tracked هستند.
 

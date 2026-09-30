@@ -1,6 +1,8 @@
 name: Android Build & Release (server)
 
 on:
+  push:
+    branches: ['codex/financial-integrity-2026-09-30']
   workflow_dispatch:
     inputs:
       build_mode:
@@ -28,13 +30,17 @@ on:
 permissions:
   contents: write  # publishing the GitHub Release in release mode
 
+env:
+  BUILD_MODE: ${{ inputs.build_mode || 'debug' }}
+  RUN_MIGRATION_TEST: ${{ github.event_name == 'push' || inputs.run_migration_test || inputs.build_mode == 'release' }}
+
 concurrency:
   group: android-self-hosted-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: ${{ inputs.build_mode }} on Ubuntu self-hosted
+    name: ${{ inputs.build_mode || 'debug' }} on Ubuntu self-hosted
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 90
 
@@ -62,7 +68,7 @@ jobs:
       - name: Configure outbound proxy
         shell: bash
         env:
-          PROXY_INPUT: ${{ inputs.proxy || vars.CI_HTTPS_PROXY }}
+          PROXY_INPUT: ${{ inputs.proxy || vars.CI_HTTPS_PROXY || (github.event_name == 'push' && '127.0.0.1:40000') }}
         run: |
           target="${PROXY_INPUT#*://}"
           target="${target%%/*}"
@@ -148,7 +154,7 @@ jobs:
           echo "$tools/bin" >> "$GITHUB_PATH"
 
       - name: Install emulator packages
-        if: inputs.run_migration_test || inputs.build_mode == 'release'
+        if: env.RUN_MIGRATION_TEST == 'true'
         shell: bash
         run: |
           if [[ -r /dev/kvm && -w /dev/kvm ]]; then
@@ -178,7 +184,7 @@ jobs:
             --disable-pip-version-check \
             --requirement server/requirements-dev.txt
           "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" server/smoke_test.py
-          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m pytest -q server/tests
+          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m pytest -q server/tests --junitxml="$RUNNER_TEMP/server-test-results.xml"
           "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m unittest discover -s scripts/tests -v
 
       - name: Read app version
@@ -190,7 +196,7 @@ jobs:
           echo "version=$app_version" >> "$GITHUB_OUTPUT"
 
       - name: Build debug APK
-        if: inputs.build_mode == 'debug'
+        if: env.BUILD_MODE == 'debug'
         shell: bash
         run: |
           ./gradlew --no-daemon --stacktrace \
@@ -200,7 +206,7 @@ jobs:
             :app:assembleDebug
 
       - name: Validate signing secrets
-        if: inputs.build_mode == 'release'
+        if: env.BUILD_MODE == 'release'
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -218,7 +224,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/release.keystore"
 
       - name: Build signed release APK and AAB
-        if: inputs.build_mode == 'release'
+        if: env.BUILD_MODE == 'release'
         shell: bash
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
@@ -271,7 +277,7 @@ jobs:
         shell: bash
         env:
           APP_VERSION: ${{ steps.app_version.outputs.version }}
-          BUILD_MODE: ${{ inputs.build_mode }}
+          BUILD_MODE: ${{ env.BUILD_MODE }}
         run: |
           output_dir="$RUNNER_TEMP/modiriatmali-output"
           mkdir -p "$output_dir"
@@ -288,18 +294,26 @@ jobs:
           fi
           install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json \
             "$output_dir/room-schema-v9.json"
+          install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
+          mkdir -p "$output_dir/test-results"
+          cp -R app/build/test-results "$output_dir/test-results/unit"
+          if [[ "$RUN_MIGRATION_TEST" == 'true' ]]; then
+            cp -R app/build/outputs/androidTest-results "$output_dir/test-results/native"
+          fi
+          install -m 0644 "$RUNNER_TEMP/server-test-results.xml" "$output_dir/test-results/"
+          printf '%s\n' "commit=${GITHUB_SHA}" "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "$output_dir/BUILD_ID.txt"
           checksum_file="$RUNNER_TEMP/modiriatmali-checksums.txt"
-          (cd "$output_dir" && sha256sum -- *) > "$checksum_file"
+          (cd "$output_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$checksum_file"
           mv "$checksum_file" "$output_dir/SHA256SUMS.txt"
 
       # Artifacts use the account's Actions storage quota, which may be exhausted.
       # Releases are stored separately, so a failed upload must not block publishing.
       - name: Upload build outputs
         if: success()
-        continue-on-error: true
+        continue-on-error: ${{ env.BUILD_MODE == 'release' && inputs.publish_release }}
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ inputs.build_mode }}-self-hosted
+          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ env.BUILD_MODE }}-self-hosted
           path: ${{ runner.temp }}/modiriatmali-output/
           if-no-files-found: error
           retention-days: 30

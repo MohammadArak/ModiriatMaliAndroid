@@ -1,8 +1,8 @@
 # راهنمای APK آزمایشی
 
-خروجی workflow «Android verification and test APK» فقط برای آزمایش است. شناسهٔ نصب `com.personal.financemanager.experimental` و نسخهٔ نمایشی `2.6.0-test` است؛ نسخهٔ اصلی 2.6.0/code27 و Room9 فعلاً تغییر نکرده‌اند. این APK کنار برنامهٔ اصلی نصب می‌شود و فضای داده و کلیدهای مستقل دارد. واردکردن داده باید با پشتیبان رمزگذاری‌شده و انتخاب خود کاربر انجام شود.
+خروجی debug از workflow «Android Build & Release (server)» روی runner خودمیزبان تعریف‌شده فقط برای آزمایش است. شناسهٔ نصب `com.personal.financemanager.experimental` و نسخهٔ نمایشی `2.6.0-test` است؛ نسخهٔ اصلی 2.6.0/code27 و Room9 فعلاً تغییر نکرده‌اند. این APK کنار برنامهٔ اصلی نصب می‌شود و فضای داده و کلیدهای مستقل دارد. واردکردن داده باید با پشتیبان رمزگذاری‌شده و انتخاب خود کاربر انجام شود.
 
-در Actions، اجرای مربوط به همان commit شاخهٔ کاری را باز کنید. artifact با نام `ModiriatMali-test-apk-<commit>` شامل APK، SHA256SUMS، BUILD_ID و فایل ادامهٔ کار است. APK فقط پس از موفقیت unit/lint/KSP/Room و اجرای تمام ۱۰ آزمون native منتشر می‌شود؛ نتیجهٔ job سرور هم باید موفق باشد. artifact گزارش‌ها در شکست نیز برای رفع خطا نگهداری می‌شود. APK آزمایشی امضای debug دارد؛ کلید انتشار و سرور واقعی در این workflow استفاده نمی‌شوند.
+در Actions، اجرای مربوط به همان commit شاخهٔ کاری را باز کنید. artifact با نام `ModiriatMali-v2.6.0-debug-self-hosted` شامل APK، SHA256SUMS، BUILD_ID و فایل ادامهٔ کار است. push روی شاخهٔ `codex/financial-integrity-2026-09-30` به‌صورت خودکار debug، آزمون سرور و تمام ۱۰ آزمون native را اجرا می‌کند. APK فقط پس از موفقیت server/unit/lint/KSP/Room/native آماده می‌شود. اجرای دستی debug باید `run_migration_test=true` داشته باشد تا پذیرش کامل انجام شود؛ release همیشه native را لازم دارد. APK آزمایشی امضای debug دارد و اجرای خودکار به secret امضای release نیاز ندارد.
 
 پیش از نصب، SHA256 فایل را با SHA256SUMS و commit را با BUILD_ID مقایسه کنید. این آزمایش‌ها جای پذیرش دو گوشی واقعی، بررسی RTL/اعلان/ویجت و استقرار هماهنگ را نمی‌گیرند. فعلاً بنا بر انتخاب کاربر، آن پذیرش‌ها و انتشار عمومی به مرحلهٔ بعد موکول شده‌اند.
 
