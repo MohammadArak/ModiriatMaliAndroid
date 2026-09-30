@@ -221,10 +221,6 @@ private fun FinanceManagerContent(
                     },
                     onOpenWealth = { tab = AppTab.WEALTH },
                     installments = installments,
-                    installmentPayments = transactions,
-                    legacyInstallmentTotals = legacyInstallmentTotals,
-                    onAssignLegacyInstallmentTotal = vm::assignLegacyInstallmentTotal,
-                    onMoveInstallmentPayments = vm::moveInstallmentPayments,
                     onOpenInstallments = {
                         wealthSectionRequest = WealthScreenSection.INSTALLMENTS
                         tab = AppTab.WEALTH
@@ -296,6 +292,10 @@ private fun FinanceManagerContent(
                     },
                     onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
+                    installmentPayments = transactions,
+                    legacyInstallmentTotals = legacyInstallmentTotals,
+                    onAssignLegacyInstallmentTotal = vm::assignLegacyInstallmentTotal,
+                    onMoveInstallmentPayments = vm::moveInstallmentPayments,
                     onSetInstallmentTotal = { id, total, done ->
                         vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty(), done)
                     },
