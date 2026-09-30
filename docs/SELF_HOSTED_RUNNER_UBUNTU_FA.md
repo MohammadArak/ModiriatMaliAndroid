@@ -1,12 +1,12 @@
 # راه‌اندازی Ubuntu Self-hosted Runner
 
-Workflow مستقل زیر برای اجرای دستی روی Ubuntu x86_64 آماده است:
+Workflow زیر روی runner تعریف‌شدهٔ Ubuntu x86_64 اجرا می‌شود:
 
 ```text
 .github/workflows/android-self-hosted.yml
 ```
 
-این Workflow عمداً فقط `workflow_dispatch` دارد و روی Push یا Pull Request اجرا نمی‌شود. Runner شخصی را به Repository عمومی یا اجرای خودکار کد Pull Requestهای ناشناس اختصاص ندهید.
+اجرای انتشار همچنان فقط دستی است. push شاخهٔ `codex/financial-integrity-2026-09-30` به‌صورت خودکار debug و همهٔ آزمون‌های native را اجرا می‌کند. روی Pull Request اجرای خودکار این runner تعریف نشده است. تغییرات شاخهٔ کاری باید متعلق به افراد مجاز مخزن باشند.
 
 ## 1) آماده‌سازی ماشین Ubuntu
 
@@ -24,6 +24,16 @@ chmod +x scripts/setup-self-hosted-runner-ubuntu.sh
 ```
 
 حالت Emulator به `/dev/kvm` نیاز دارد. پس از اضافه‌شدن کاربر به گروه `kvm`، ماشین را Restart کنید یا Log out/Log in انجام دهید.
+
+در اجرای مرحلهٔ چهارم، proxy و SDK آماده شدند ولی KVM برای کاربر runner قابل‌استفاده نبود. با همان کاربر سرویس runner این بررسی‌های خواندنی را انجام دهید:
+
+```bash
+id
+ls -l /dev/kvm
+test -r /dev/kvm && test -w /dev/kvm
+```
+
+اگر دستگاه وجود ندارد، مدیر میزبان باید پشتیبانی virtualization/KVM و در ماشین مجازی nested virtualization را بررسی کند. اگر دستگاه موجود است ولی دسترسی ندارد، عضویت گروه و راه‌اندازی مجدد سرویس runner پس از اصلاح توسط مدیر سرور لازم است. حذف gate یا تغییر skipped به success راه‌حل نیست. APK experimental پیش از gate ساخته می‌شود و پذیرش native ندارد؛ release و artifact نهایی در شکست gate متوقف می‌شوند.
 
 ## 2) ثبت GitHub Runner
 
@@ -53,7 +63,7 @@ scripts/ci-self-hosted-preflight.sh
 
 - JDK 17
 - Python 3 و `venv`
-- Android SDK Platform 36
+- Android SDK Platform 37.0
 - Android Build Tools 36.0.0
 - Git، Zip و Unzip
 
@@ -68,14 +78,14 @@ scripts/ci-self-hosted-preflight.sh
 در GitHub:
 
 ```text
-Actions → Android Self-hosted Build → Run workflow
+Actions → Android Build & Release (server) → Run workflow
 ```
 
 ورودی‌ها:
 
 - `build_mode=debug`: تست سرور، Unit Test، Lint و Debug APK
-- `build_mode=release`: تست‌ها، Lint، APK و AAB امضاشده
-- `run_migration_test=true`: اجرای Migration دیتابیس v1 تا v8 روی Emulator محلی
+- `build_mode=release`: همهٔ تست‌ها از جمله native، Lint، APK و AAB امضاشده
+- `run_migration_test=true`: اجرای هر چهار کلاس native، مهاجرت تا Room9، رمزنگاری، sync و یکپارچگی مالی؛ در release و push شاخه الزامی است
 
 برای Release چهار Repository Secret زیر لازم است:
 
@@ -89,10 +99,10 @@ ANDROID_KEY_PASSWORD
 Workflow Release فایل Keystore موقت را پس از اجرا حذف می‌کند و این خروجی‌ها را در Artifact قرار می‌دهد:
 
 ```text
-ModiriatMali-v1.9.0-release.apk
-ModiriatMali-v1.9.0.aab
+ModiriatMali-v<versionName>-release.apk
+ModiriatMali-v<versionName>.aab
 mapping.txt
-room-schema-v8.json
+room-schema-v9.json
 SHA256SUMS.txt
 ```
 
