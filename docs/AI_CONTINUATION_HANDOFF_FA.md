@@ -29,6 +29,10 @@
 
 8. `36593f92aa1c290526ef779138f73ad9c91bd48d`: الزام assembleDebugAndroidTest و اسناد با hash/mode تمام۳۰۲ فایل کنترل و پوش شد. run36719840211 روی runner در36s تمام build/unit/lint/schema و Kotlin/KSP/native test APK را موفق ساخت؛ native همچنان به علت KVM اجرا نشد. بستهٔ experimental بعدی APK instrumentation کامپایل‌شده را هم همراه برنامه تحویل می‌دهد تا امکان اجرای همین۱۰ تست روی دستگاه فراهم باشد. PR draft45 ایجاد و به chat وصل شده است: https://github.com/MohammadArak/ModiriatMaliAndroid/pull/45 .
 
+9. `99a5eb9f5ec1f0f6eb83260eee2b6f55e7db1ade`: APK instrumentation به بسته اضافه و پوش شد. run36720808339 ساخت19s، server48، unit185، lint/schema و هر دو APK را موفق آماده و artifact11099356218 را واقعاً بارگذاری کرد. ZIP25,955,230bytes، SHA256=`6c55050422d88f8b3e380bcbcde646417084a0bbc30cdaa478276168608314f3`، CRC و checksum همهٔ۴۹ عضو تأیید شدند. برنامه همان SHA مرحلهٔ قبلی را دارد؛ APK instrumentation426,353bytes با SHA256=`841c0d1070489cf82ca16619d93fcef6ea679e87a0114013b845c4d246764d1e` است. کپی پایدار محلی در `experimental-apk-99a5eb9f` است. کل job به دلیل KVM failure دارد؛ کد۱۰ native test کامپایل شده ولی اجرا نشده‌اند.
+
+نام artifactهای بعدی پسوند attempt دارد تا خروجی تلاش‌های مختلف مستقل بماند. مستندات داخل ZIP snapshot زمان ساخت‌اند؛ فایل CURRENT کنار APK محلی و این فایل مرجع تازه‌ترند. شناسهٔ commit نهایی سورس و کنترل تمام blobها در git-push-verification.json کنار خروجی ثبت می‌شود.
+
 ## شواهد و خطاها
 
 - مرحلهٔ سوم: ۶۷ JUnit اصلی domain/parser/sync، ۷ آزمون SQL استخراج‌شده از DAO روی SQLite/Room9، ۴۸ pytest واقعی server موفق بودند؛ جمع ۱۲۲. type probe با stub Android/Room و syntax۱۸۲ Kotlin نیز موفق بود، ولی build کامل یا native را اثبات نمی‌کرد.
@@ -40,8 +44,8 @@
 
 ## کارهای باقی‌مانده
 
-1. نتیجهٔ workflow شاخه را بخوانید؛ خطای compile/KSP/lint/native را رفع و هر مرحله را پوش کنید. تا build و artifact واقعی نیست، APK آماده اعلام نشود. commit/run/hash دقیق را کنار خروجی ثبت کنید.
-2. APK و گزارش‌ها را از Actions دریافت و هویت SHA256 و BUILD_ID را کنترل کنید. فایل `TEST_APK_GUIDE_FA.md` را همراه APK بدهید.
+1. مدیر سرور باید KVM و دسترسی خواندن/نوشتن کاربر runner را فراهم کند؛ سپس workflow debug با run_migration_test=true یا push تغییر کد روی شاخه اجرا شود و هر۱۰ native test از XML به‌صورت موفق و بدون skip تأیید شوند. دستورهای بررسی خواندنی در SELF_HOSTED_RUNNER_UBUNTU_FA.md است. تا آن زمان release gate ناموفق می‌ماند.
+2. ساخت، unit/lint/KSP/schema و تحویل هر دو APK انجام و بسته دانلود/تأیید شده‌اند؛ دوباره این مراحل را از صفر شروع نکنید. پس از هر تغییر جدید، BUILD_ID و SHA256 بستهٔ مربوط به همان commit را کنترل و handoff را همراه خروجی نگه دارید. APK instrumentation ابزار اجرای تست است و نصب آن اجرای موفق محسوب نمی‌شود.
 3. پذیرش دو دستگاه واقعی: concurrent edit، lost ACK، clock برابر/عقب، restore/configuration حین درخواست، pull چندصفحه‌ای قطع‌شده، تعارض عضویت وام هم‌مبلغ. UI/RTL و قفل/پنهان‌کردن مبلغ/اعلان/ویجت نیز روی دستگاه بررسی شود.
 4. پس از پذیرش، نسخهٔ انتشار/code جدید و release notes نهایی انتخاب، همهٔ کلاینت‌ها با سرور1.6.0 هماهنگ ارتقا و backup واقعی غیرمخرب تهیه شود. اکنون نسخهٔ پایهٔ انتشار همان2.6.0/code27 است؛ debug پسوند `-test` و applicationId مستقل دارد.
 5. multitenant auth، archive UI تعارض، pruning و UI انتخاب دستی context مبهم هنوز طراحی نشده‌اند. در تاریخچهٔ مالی بزرگ کارایی reconcile/sync اندازه‌گیری شود.

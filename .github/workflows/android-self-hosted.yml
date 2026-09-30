@@ -261,7 +261,7 @@ jobs:
         if: env.BUILD_MODE == 'debug'
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-experimental-${{ github.sha }}
+          name: ModiriatMali-experimental-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: ${{ runner.temp }}/modiriatmali-experimental/
           if-no-files-found: error
           retention-days: 7
@@ -341,7 +341,7 @@ jobs:
         continue-on-error: ${{ env.BUILD_MODE == 'release' && inputs.publish_release }}
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ env.BUILD_MODE }}-self-hosted
+          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ env.BUILD_MODE }}-self-hosted-attempt${{ github.run_attempt }}
           path: ${{ runner.temp }}/modiriatmali-output/
           if-no-files-found: error
           retention-days: 30
@@ -372,7 +372,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}
+          name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}-attempt${{ github.run_attempt }}
           path: |
             app/build/reports/
             app/build/test-results/
