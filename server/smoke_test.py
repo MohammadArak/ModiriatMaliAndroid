@@ -46,9 +46,12 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="modiriat-mali-") as temp:
         root = Path(temp)
         os.environ["FINANCE_DATA_DIR"] = str(root / "data")
+        os.environ["FINANCE_DB_PATH"] = str(root / "data" / "finance.db")
         os.environ["FINANCE_BACKUP_DIR"] = str(root / "backups")
         os.environ["FINANCE_API_KEY"] = "test-secret"
         os.environ["FINANCE_ADMIN_API_KEY"] = "test-admin-secret"
+        # Explicitly exercise the optional old-client compatibility mode.
+        os.environ["ALLOW_LEGACY_SYNC"] = "true"
 
         from fastapi.testclient import TestClient
         import main as api
@@ -60,7 +63,7 @@ def main() -> None:
         with TestClient(api.app) as client:
             health = client.get("/health")
             assert health.status_code == 200, health.text
-            assert health.json()["version"] == "1.5.1"
+            assert health.json()["version"] == "1.6.0"
 
             auth_ok = client.get("/api/v1/auth/check", headers=headers)
             auth_bad = client.get("/api/v1/auth/check", headers={"X-API-Key": "wrong"})

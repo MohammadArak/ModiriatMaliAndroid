@@ -13,6 +13,12 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.util.UUID
+import com.personal.financemanager.util.Hashing
+import com.personal.financemanager.data.FinanceDatabase
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class ServerState(
     val baseUrl: String = "",
@@ -51,15 +57,25 @@ class ServerPreferences(context: Context) {
      * Blank apiKey means "keep the currently stored key". This lets Settings avoid
      * ever putting the saved secret back into a visible text field.
      */
-    fun saveConfig(baseUrl: String, apiKey: String) {
+    suspend fun saveConfig(baseUrl: String, apiKey: String) = withContext(Dispatchers.IO) {
+        val database = FinanceDatabase.get(appContext)
+        database.withTransaction {
+            saveConfigInTransaction(baseUrl, apiKey, database)
+        }
+    }
+
+    private fun saveConfigInTransaction(baseUrl: String, apiKey: String, database: FinanceDatabase) {
         val normalized = baseUrl.trim().trimEnd('/')
-        val serverChanged = prefs.getString(KEY_BASE_URL, "").orEmpty() != normalized
+        val serverChanged = prefs.getString(KEY_BASE_URL, "").orEmpty() != normalized ||
+            (apiKey.isNotBlank() && apiKey.trim() != readApiKey())
         val edit = prefs.edit().putString(KEY_BASE_URL, normalized).remove(KEY_LAST_ERROR)
         if (apiKey.isNotBlank()) {
             val encrypted = secretStore.encrypt(apiKey.trim())
             edit.putString(KEY_API_KEY_ENCRYPTED, encrypted).remove(KEY_API_KEY_LEGACY)
         }
         if (serverChanged) {
+            SyncStateStore.invalidate(database.openHelper.writableDatabase)
+            edit.putString("sync_v2_generation", UUID.randomUUID().toString())
             edit.putLong(KEY_CURSOR, 0L)
                 .putString(KEY_CURSOR_ID, "")
                 .putLong(KEY_LAST_SYNC, 0L)
@@ -68,18 +84,23 @@ class ServerPreferences(context: Context) {
         edit.apply()
     }
 
-    fun clearConfig() {
-        secretStore.deleteKey()
-        prefs.edit()
-            .remove(KEY_BASE_URL)
-            .remove(KEY_API_KEY_ENCRYPTED)
-            .remove(KEY_API_KEY_LEGACY)
-            .remove(KEY_CURSOR)
-            .remove(KEY_CURSOR_ID)
-            .remove(KEY_LAST_SYNC)
-            .remove(KEY_LAST_ERROR)
-            .remove(KEY_PROFILE_PUSHED)
-            .apply()
+    suspend fun clearConfig() = withContext(Dispatchers.IO) {
+        val database = FinanceDatabase.get(appContext)
+        database.withTransaction {
+            SyncStateStore.invalidate(database.openHelper.writableDatabase)
+            secretStore.deleteKey()
+            prefs.edit()
+                .putString("sync_v2_generation", UUID.randomUUID().toString())
+                .remove(KEY_BASE_URL)
+                .remove(KEY_API_KEY_ENCRYPTED)
+                .remove(KEY_API_KEY_LEGACY)
+                .remove(KEY_CURSOR)
+                .remove(KEY_CURSOR_ID)
+                .remove(KEY_LAST_SYNC)
+                .remove(KEY_LAST_ERROR)
+                .remove(KEY_PROFILE_PUSHED)
+                .apply()
+        }
     }
 
     fun setCursor(cursor: Long, cursorId: String) = prefs.edit()
@@ -88,6 +109,7 @@ class ServerPreferences(context: Context) {
         .apply()
 
     fun resetCursor() = prefs.edit()
+        .putString("sync_v2_generation", UUID.randomUUID().toString())
         .putLong(KEY_CURSOR, 0L)
         .putString(KEY_CURSOR_ID, "")
         .putLong(KEY_LAST_SYNC, 0L)
@@ -107,6 +129,19 @@ class ServerPreferences(context: Context) {
     fun markError(message: String) {
         prefs.edit().putString(KEY_LAST_ERROR, message.take(500)).apply()
     }
+
+    /** Non-secret identity; financial payloads and revisions stay in SQLCipher. */
+    @Synchronized
+    fun clientId(): String {
+        prefs.getString("sync_v2_client", null)?.let { return it }
+        val id = UUID.randomUUID().toString()
+        check(prefs.edit().putString("sync_v2_client", id).commit())
+        return id
+    }
+
+    fun syncSession(state: ServerState = snapshot()): String = Hashing.sha256(
+        state.baseUrl + "|" + state.apiKey + "|" + prefs.getString("sync_v2_generation", "initial")
+    )
 
     private fun readApiKey(): String {
         val encrypted = prefs.getString(KEY_API_KEY_ENCRYPTED, null)

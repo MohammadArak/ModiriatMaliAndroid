@@ -92,6 +92,7 @@ internal fun FinanceSettingsScreen(
     var importStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
+    var serverSaving by remember { mutableStateOf(false) }
     var showSmsLab by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var showClearServerConfirm by remember { mutableStateOf(false) }
@@ -318,6 +319,7 @@ internal fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = url,
                             onValueChange = { url = it },
+                            enabled = !serverSaving,
                             label = { Text("آدرس HTTPS سرور") },
                             supportingText = {
                                 if (url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true)) {
@@ -333,6 +335,7 @@ internal fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
+                            enabled = !serverSaving,
                             label = { Text(if (hasSavedKey) "API Key جدید (اختیاری)" else "API Key") },
                             supportingText = {
                                 if (hasSavedKey && apiKey.isBlank()) Text("کلید ذخیره‌شده امن باقی می‌ماند")
@@ -352,38 +355,59 @@ internal fun FinanceSettingsScreen(
                         ) {
                             Button(
                                 modifier = Modifier.weight(1f),
-                                enabled = serverInputValid,
+                                enabled = serverInputValid && !serverSaving,
                                 onClick = {
-                                    vm.saveServer(url.trim(), apiKey)
-                                    apiKey = ""
-                                    serverStatus = "تنظیمات سرور ذخیره شد"
-                                    serverStatusIsError = false
+                                    serverSaving = true
+                                    vm.saveServer(url.trim(), apiKey) { ok, message ->
+                                        if (ok) apiKey = ""
+                                        serverStatus = message
+                                        serverStatusIsError = !ok
+                                        serverSaving = false
+                                    }
                                 }
                             ) { Text("ذخیره") }
                             OutlinedButton(
                                 modifier = Modifier.weight(1f),
-                                enabled = serverInputValid,
+                                enabled = serverInputValid && !serverSaving,
                                 onClick = {
-                                    vm.saveServer(url.trim(), apiKey)
-                                    apiKey = ""
-                                    vm.testServer { ok, message ->
-                                        serverStatus = message
-                                        serverStatusIsError = !ok
+                                    serverSaving = true
+                                    vm.saveServer(url.trim(), apiKey) { saved, saveMessage ->
+                                        if (!saved) {
+                                            serverStatus = saveMessage
+                                            serverStatusIsError = true
+                                            serverSaving = false
+                                        } else {
+                                            apiKey = ""
+                                            vm.testServer { ok, message ->
+                                                serverStatus = message
+                                                serverStatusIsError = !ok
+                                                serverSaving = false
+                                            }
+                                        }
                                     }
                                 }
                             ) { Text("تست اتصال") }
                         }
                         FilledTonalButton(
                             onClick = vm::syncNow,
-                            enabled = httpsValid && hasSavedKey,
+                            enabled = httpsValid && hasSavedKey && !serverSaving,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(" همگام‌سازی اکنون")
                         }
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(android.content.Intent(context,
+                                    com.personal.financemanager.sync.SyncConflictsActivity::class.java))
+                            },
+                            enabled = httpsValid && hasSavedKey && !serverSaving,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("بررسی تعارض‌ها و انتخاب نسخه") }
                         if (hasSavedKey || initialUrl.isNotBlank()) {
                             TextButton(
                                 onClick = { showClearServerConfirm = true },
+                                enabled = !serverSaving,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("قطع اتصال و حذف کلید ذخیره‌شده", color = MaterialTheme.colorScheme.error)
@@ -504,11 +528,13 @@ internal fun FinanceSettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        vm.clearServer()
-                        url = ""
-                        apiKey = ""
-                        serverStatus = "اتصال سرور پاک شد"
-                        serverStatusIsError = false
+                        serverSaving = true
+                        vm.clearServer { ok, message ->
+                            if (ok) { url = ""; apiKey = "" }
+                            serverStatus = message
+                            serverStatusIsError = !ok
+                            serverSaving = false
+                        }
                         showClearServerConfirm = false
                     }
                 ) { Text("قطع اتصال", color = MaterialTheme.colorScheme.error) }

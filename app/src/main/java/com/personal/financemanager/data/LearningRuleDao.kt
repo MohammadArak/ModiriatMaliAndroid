@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LearningRuleDao {
+    @Query("DELETE FROM learning_rules WHERE id = :id")
+    suspend fun deleteForSyncMerge(id: String)
+
     @Query("SELECT * FROM learning_rules WHERE deletedAt IS NULL ORDER BY confirmations DESC, updatedAt DESC")
     fun observeAll(): Flow<List<LearningRuleEntity>>
 

@@ -461,13 +461,30 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { patternRepo.restore(pattern) }
     }
 
-    fun saveServer(baseUrl: String, apiKey: String) {
-        serverPrefs.saveConfig(baseUrl, apiKey)
-        SyncScheduler.enqueueNow(getApplication())
+    fun saveServer(baseUrl: String, apiKey: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        changeServerSettings("تنظیمات سرور ذخیره شد", onResult) {
+            serverPrefs.saveConfig(baseUrl, apiKey)
+            SyncScheduler.enqueueNow(getApplication())
+        }
     }
 
-    fun clearServer() {
-        serverPrefs.clearConfig()
+    fun clearServer(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        changeServerSettings("اتصال سرور پاک شد", onResult) { serverPrefs.clearConfig() }
+    }
+
+    private fun changeServerSettings(message: String, onResult: (Boolean, String) -> Unit, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+                onResult(true, message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                onResult(false, "ذخیرهٔ تنظیمات انجام نشد؛ دوباره تلاش کنید.")
+            } catch (_: LinkageError) {
+                onResult(false, "باز کردن پایگاه دادهٔ رمزگذاری‌شده ممکن نشد.")
+            }
+        }
     }
 
     fun syncNow() = SyncScheduler.enqueueNow(getApplication())
@@ -483,13 +500,13 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
             }
             try {
                 val ok = withContext(Dispatchers.IO) {
-                    SyncApiClient(state.baseUrl, state.apiKey).authenticatedCheck()
+                    SyncApiClient(state.baseUrl, state.apiKey).supportsRevisionSync()
                 }
                 onResult(ok, if (ok) "اتصال برقرار است" else "پاسخ نامعتبر")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                onResult(false, error.message ?: "خطا در اتصال به سرور")
+                onResult(false, com.personal.financemanager.sync.SyncV2Coordinator.errorMessage(error))
             }
         }
     }

@@ -77,5 +77,8 @@
             android:name="com.personal.financemanager.security.PrivacySettingsActivity"
             android:exported="false"
             android:launchMode="singleTop" />
+        <activity
+            android:name=".sync.SyncConflictsActivity"
+            android:exported="false" />
     </application>
 </manifest>

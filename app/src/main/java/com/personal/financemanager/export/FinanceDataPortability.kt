@@ -89,10 +89,16 @@ internal object FinanceDataPortability {
             val payload = JSONObject(BackupCrypto.decrypt(envelope, passphrase))
             validatePayload(payload)
             val db = FinanceDatabase.get(context)
-            val restored = db.withTransaction { restorePayload(db, payload) }
             val serverPreferences = ServerPreferences(context)
+            val restored = db.withTransaction {
+                val count = restorePayload(db, payload)
+                // Invalidate inside the restore transaction: an in-flight sync
+                // response must never overwrite the newly restored financial data.
+                com.personal.financemanager.sync.SyncStateStore.invalidate(db.openHelper.writableDatabase)
+                if (serverPreferences.snapshot().configured) serverPreferences.resetCursor()
+                count
+            }
             if (serverPreferences.snapshot().configured) {
-                serverPreferences.resetCursor()
                 SyncScheduler.enqueueNow(context)
             }
             PortabilityResult(restored, "$restored رکورد با موفقیت بازیابی شد")
