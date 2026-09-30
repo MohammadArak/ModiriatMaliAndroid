@@ -6,6 +6,16 @@
 
 artifact نهایی `ModiriatMali-v2.6.0-debug-self-hosted` فقط پس از موفقیت همهٔ gateهای لازم ساخته می‌شود. اجرای دستی debug با `run_migration_test=false` پذیرش native محسوب نمی‌شود؛ برای بررسی کامل آن را true بگذارید. release همیشه native را لازم دارد. APK آزمایشی امضای debug دارد و اجرای خودکار به secret امضای release نیاز ندارد. انتشار عمومی انجام نمی‌شود.
 
+بستهٔ experimental همچنین `ModiriatMali-instrumentation.apk` را دارد؛ این فایل خود برنامه نیست، بلکه runner همهٔ۱۰ تست native کامپایل‌شده است. پس از فراهم‌شدن گوشی آزمایشی یا emulator، دو APK همان بسته را نصب و با ADB اجرا کنید:
+
+```text
+adb install -r ModiriatMali-experimental.apk
+adb install -r ModiriatMali-instrumentation.apk
+adb shell am instrument -w com.personal.financemanager.experimental.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+تست‌ها از دیتابیس‌های مستقل تست استفاده می‌کنند. برای پذیرش CI، نتیجهٔ XML و موفقیت gate لازم است؛ ساخت یا نصب فایل instrumentation به‌تنهایی اجرای موفق تست‌ها را ثابت نمی‌کند.
+
 پیش از نصب، SHA256 فایل را با SHA256SUMS و commit را با BUILD_ID مقایسه کنید. این آزمایش‌ها جای پذیرش دو گوشی واقعی، بررسی RTL/اعلان/ویجت و استقرار هماهنگ را نمی‌گیرند. فعلاً بنا بر انتخاب کاربر، آن پذیرش‌ها و انتشار عمومی به مرحلهٔ بعد موکول شده‌اند.
 
 برای ساخت محلی با JDK17 و SDK Platform37.0 و BuildTools36.0.0:

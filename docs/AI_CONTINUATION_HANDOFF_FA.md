@@ -27,6 +27,8 @@
 
 نتیجهٔ کل run36718012424 همچنان failure است، چون پس از تحویل experimental، gate native در نبود KVM شکست خورد. این failure خطای ساخت APK نیست؛ native اجرا نشده و پذیرش دستگاه/انتشار تأیید نشده است. source داخل APK handoff همان commit ساخت را دارد؛ handoff به‌روز کنار APK محلی، مرجع جدیدتر است. مرحلهٔ بعد assembleDebugAndroidTest را هم پیش از gate الزام می‌کند تا حتی در نبود KVM، کد native testها واقعاً کامپایل شود.
 
+8. `36593f92aa1c290526ef779138f73ad9c91bd48d`: الزام assembleDebugAndroidTest و اسناد با hash/mode تمام۳۰۲ فایل کنترل و پوش شد. run36719840211 روی runner در36s تمام build/unit/lint/schema و Kotlin/KSP/native test APK را موفق ساخت؛ native همچنان به علت KVM اجرا نشد. بستهٔ experimental بعدی APK instrumentation کامپایل‌شده را هم همراه برنامه تحویل می‌دهد تا امکان اجرای همین۱۰ تست روی دستگاه فراهم باشد. PR draft45 ایجاد و به chat وصل شده است: https://github.com/MohammadArak/ModiriatMaliAndroid/pull/45 .
+
 ## شواهد و خطاها
 
 - مرحلهٔ سوم: ۶۷ JUnit اصلی domain/parser/sync، ۷ آزمون SQL استخراج‌شده از DAO روی SQLite/Room9، ۴۸ pytest واقعی server موفق بودند؛ جمع ۱۲۲. type probe با stub Android/Room و syntax۱۸۲ Kotlin نیز موفق بود، ولی build کامل یا native را اثبات نمی‌کرد.
