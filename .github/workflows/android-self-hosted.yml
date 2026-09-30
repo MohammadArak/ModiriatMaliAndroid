@@ -153,21 +153,11 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
           echo "$tools/bin" >> "$GITHUB_PATH"
 
-      - name: Install emulator packages
-        if: env.RUN_MIGRATION_TEST == 'true'
-        shell: bash
-        run: |
-          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-            yes | sdkmanager ${SDKMANAGER_PROXY_ARGS:-} --licenses > /dev/null || true
-            sdkmanager ${SDKMANAGER_PROXY_ARGS:-} "emulator" "system-images;android-35;google_apis;x86_64"
-            echo "RUN_MIGRATION_TEST=true" >> "$GITHUB_ENV"
-          else
-            echo "::error::Required native tests cannot run: /dev/kvm is not usable. Add the runner user to the kvm group."
-            exit 1
-          fi
-
       - name: Check runner and toolchain
         shell: bash
+        env:
+          # Native prerequisites are checked separately after the experimental APK.
+          RUN_MIGRATION_TEST: 'false'
         run: |
           chmod +x ./gradlew scripts/ci-self-hosted-preflight.sh
           scripts/ci-self-hosted-preflight.sh
@@ -249,6 +239,41 @@ jobs:
           test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
           git diff --exit-code -- app/schemas
           test -z "$(git ls-files --others --exclude-standard app/schemas)"
+
+      - name: Prepare experimental APK before device acceptance
+        if: env.BUILD_MODE == 'debug'
+        shell: bash
+        run: |
+          output_dir="$RUNNER_TEMP/modiriatmali-experimental"
+          mkdir -p "$output_dir/test-results"
+          install -m 0644 app/build/outputs/apk/debug/app-debug.apk "$output_dir/ModiriatMali-experimental.apk"
+          install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
+          cp -R app/build/test-results "$output_dir/test-results/unit"
+          install -m 0644 "$RUNNER_TEMP/server-test-results.xml" "$output_dir/test-results/"
+          printf '%s\n' "commit=${GITHUB_SHA}" "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" 'native_acceptance=not_verified; read workflow device-test result' > "$output_dir/BUILD_ID.txt"
+          (cd "$output_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/experimental-checksums.txt"
+          mv "$RUNNER_TEMP/experimental-checksums.txt" "$output_dir/SHA256SUMS.txt"
+
+      - name: Upload experimental APK
+        if: env.BUILD_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModiriatMali-experimental-${{ github.sha }}
+          path: ${{ runner.temp }}/modiriatmali-experimental/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install emulator packages (required native gate)
+        if: env.RUN_MIGRATION_TEST == 'true'
+        shell: bash
+        run: |
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::Required native tests cannot run: /dev/kvm is not usable. The experimental APK has not passed device acceptance."
+            exit 1
+          fi
+          yes | sdkmanager ${SDKMANAGER_PROXY_ARGS:-} --licenses > /dev/null || true
+          sdkmanager ${SDKMANAGER_PROXY_ARGS:-} "emulator" "system-images;android-35;google_apis;x86_64"
+          scripts/ci-self-hosted-preflight.sh
 
       - name: Run all native database tests on emulator
         if: env.RUN_MIGRATION_TEST == 'true'
@@ -371,4 +396,5 @@ jobs:
             "$RUNNER_TEMP/modiriatmali-server-venv" \
             "$RUNNER_TEMP/android-avd" \
             "$RUNNER_TEMP/modiriatmali-output" \
+            "$RUNNER_TEMP/modiriatmali-experimental" \
             "$RUNNER_TEMP/modiriatmali-release"

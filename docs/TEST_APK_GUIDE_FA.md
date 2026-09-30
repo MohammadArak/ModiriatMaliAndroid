@@ -2,7 +2,9 @@
 
 خروجی debug از workflow «Android Build & Release (server)» روی runner خودمیزبان تعریف‌شده فقط برای آزمایش است. شناسهٔ نصب `com.personal.financemanager.experimental` و نسخهٔ نمایشی `2.6.0-test` است؛ نسخهٔ اصلی 2.6.0/code27 و Room9 فعلاً تغییر نکرده‌اند. این APK کنار برنامهٔ اصلی نصب می‌شود و فضای داده و کلیدهای مستقل دارد. واردکردن داده باید با پشتیبان رمزگذاری‌شده و انتخاب خود کاربر انجام شود.
 
-در Actions، اجرای مربوط به همان commit شاخهٔ کاری را باز کنید. artifact با نام `ModiriatMali-v2.6.0-debug-self-hosted` شامل APK، SHA256SUMS، BUILD_ID و فایل ادامهٔ کار است. push روی شاخهٔ `codex/financial-integrity-2026-09-30` به‌صورت خودکار debug، آزمون سرور و تمام ۱۰ آزمون native را اجرا می‌کند. APK فقط پس از موفقیت server/unit/lint/KSP/Room/native آماده می‌شود. اجرای دستی debug باید `run_migration_test=true` داشته باشد تا پذیرش کامل انجام شود؛ release همیشه native را لازم دارد. APK آزمایشی امضای debug دارد و اجرای خودکار به secret امضای release نیاز ندارد.
+در Actions، اجرای مربوط به همان commit شاخهٔ کاری را باز کنید. artifact با نام `ModiriatMali-experimental-<commit>` پس از موفقیت server/unit/lint/KSP/schema شامل APK، SHA256SUMS، BUILD_ID و فایل ادامهٔ کار می‌شود. این APK هنوز پذیرش native ندارد؛ BUILD_ID صریحاً `native_acceptance=not_verified` دارد. push شاخهٔ `codex/financial-integrity-2026-09-30` سپس تمام ۱۰ آزمون native را الزام می‌کند؛ نبود KVM یا شکست تست job را ناموفق می‌کند و باید در نتیجهٔ همان run بررسی شود.
+
+artifact نهایی `ModiriatMali-v2.6.0-debug-self-hosted` فقط پس از موفقیت همهٔ gateهای لازم ساخته می‌شود. اجرای دستی debug با `run_migration_test=false` پذیرش native محسوب نمی‌شود؛ برای بررسی کامل آن را true بگذارید. release همیشه native را لازم دارد. APK آزمایشی امضای debug دارد و اجرای خودکار به secret امضای release نیاز ندارد. انتشار عمومی انجام نمی‌شود.
 
 پیش از نصب، SHA256 فایل را با SHA256SUMS و commit را با BUILD_ID مقایسه کنید. این آزمایش‌ها جای پذیرش دو گوشی واقعی، بررسی RTL/اعلان/ویجت و استقرار هماهنگ را نمی‌گیرند. فعلاً بنا بر انتخاب کاربر، آن پذیرش‌ها و انتشار عمومی به مرحلهٔ بعد موکول شده‌اند.
 
