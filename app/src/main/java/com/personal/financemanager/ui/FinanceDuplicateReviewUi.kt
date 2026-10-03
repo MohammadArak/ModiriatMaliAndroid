@@ -54,7 +54,7 @@ internal fun FinanceDuplicateReviewSheet(report: DuplicateReviewReport, amountsV
                     Text("«حفظ هر دو» فقط بررسی این دو نسخه را روی همین گوشی می‌بندد. با تغییر رکورد، دوباره بررسی می‌شوند.",
                         style = MaterialTheme.typography.bodySmall)
                     if (canUndo) OutlinedButton(onClick = onUndo, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text("بازگردانی آخرین حذف در این نشست")
+                        Text("بازگردانی آخرین حذف")
                     }
                     TextButton(onClick = onReset, enabled = !busy) { Text("بررسی دوباره موارد حفظ‌شده") }
                     if (report.truncated) Text("سقف بررسی پر شده؛ پس از رسیدگی به این موارد دوباره بررسی کن.", color = MaterialTheme.colorScheme.error)
