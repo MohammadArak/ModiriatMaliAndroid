@@ -31,4 +31,17 @@ object BankDetector {
         val haystack = "${sender.lowercase()} ${body.lowercase()}"
         return aliases.firstOrNull { (_, values) -> values.any { alias -> haystack.contains(alias.lowercase()) } }?.first
     }
+
+    /** A merchant receipt can mention the payment bank without being that bank's ledger SMS. */
+    fun detectTransactionBank(sender: String, body: String): String? {
+        detect(sender, "")?.let { return it }
+        val header = body.trimStart { it.isWhitespace() || it in "*:：-" }.lowercase()
+        return aliases.firstOrNull { (_, values) ->
+            values.any { value ->
+                val alias = value.lowercase()
+                header.startsWith(alias) &&
+                    (header.length == alias.length || !header[alias.length].isLetterOrDigit())
+            }
+        }?.first
+    }
 }

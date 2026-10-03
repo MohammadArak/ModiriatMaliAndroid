@@ -49,7 +49,7 @@ object GenericBankSmsParser {
     fun inspect(sender: String, originalBody: String): GenericBankSmsInspection {
         val body = normalizeText(originalBody)
         val normalizedSender = normalizeText(sender)
-        val bank = BankDetector.detect(normalizedSender, body)
+        val bank = BankDetector.detectTransactionBank(normalizedSender, body)
         if (body.isBlank()) {
             return GenericBankSmsInspection(
                 parsed = null,
