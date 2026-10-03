@@ -59,5 +59,8 @@ class SmsImportPreviewTest {
         assertTrue(result.samples.isEmpty())
         assertTrue(result.truncated)
         assertEquals(7, result.daysBack)
+        val receipt = message.copy(id = 2, sender = "SERVICE", body = "رسید خرید سرویس\nدرگاه بانک ملت\nمبلغ 850,000 ریال")
+        val limited = SmsImportPreview.report(listOf(message, receipt), emptyList(), emptySet(), 30, false, maxSamples = 1)
+        assertEquals(2L, limited.samples.single().inboxId)
     }
 }

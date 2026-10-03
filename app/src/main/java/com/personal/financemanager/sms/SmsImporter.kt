@@ -20,7 +20,7 @@ object SmsImporter {
 
     suspend fun prepare(context: Context, daysBack: Int = 30, maxMessages: Int = 20_000): SmsImportPlan =
         SmsInboxAnalyzer.prepare(context, FinanceDatabase.get(context).smsPatternDao().getEnabled(),
-            daysBack, maxMessages, maxSamples = 0)
+            daysBack, maxMessages, maxSamples = 160)
 
     /** User confirms this exact bounded selection; changed SMS or patterns require a new preview. */
     suspend fun importPrepared(context: Context, plan: SmsImportPlan,

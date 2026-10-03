@@ -53,8 +53,13 @@ object SmsImportPreview {
             if (inspection.outcome == SmsProcessingOutcome.UNRECOGNIZED) {
                 reasons[inspection.reason] = (reasons[inspection.reason] ?: 0) + 1
             }
-            if (inspection.outcome != SmsProcessingOutcome.NOT_FINANCIAL && samples.size < maxSamples.coerceAtLeast(0)) {
-                samples += SmsInboxSample(message.sender, message.body, message.timestamp, inspection, alreadyImported, message.id)
+            if (inspection.outcome != SmsProcessingOutcome.NOT_FINANCIAL && maxSamples > 0) {
+                val sample = SmsInboxSample(message.sender, message.body, message.timestamp, inspection, alreadyImported, message.id)
+                if (samples.size < maxSamples) samples += sample
+                else if (inspection.outcome == SmsProcessingOutcome.UNRECOGNIZED) {
+                    val replace = samples.indexOfFirst { it.inspection.outcome != SmsProcessingOutcome.UNRECOGNIZED }
+                    if (replace >= 0) samples[replace] = sample
+                }
             }
         }
         fun count(outcome: SmsProcessingOutcome) = counts[outcome] ?: 0

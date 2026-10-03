@@ -100,6 +100,7 @@ internal fun FinanceSettingsScreen(
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
     var serverSaving by remember { mutableStateOf(false) }
     var showSmsLab by rememberSaveable { mutableStateOf(false) }
+    var smsLabReport by remember { mutableStateOf<com.personal.financemanager.sms.SmsInboxReport?>(null) }
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
@@ -214,6 +215,7 @@ internal fun FinanceSettingsScreen(
 
     BackHandler(enabled = showSmsLab) {
         showSmsLab = false
+        smsLabReport = null
     }
     BackHandler(enabled = !showSmsLab && section != null) {
         section = null
@@ -224,7 +226,7 @@ internal fun FinanceSettingsScreen(
         SmsImportPreviewDialog(plan.report,
             "از ${PersianDateFormatter.dateTimeLabel(plan.since)} تا ${PersianDateFormatter.dateTimeLabel(plan.until)}",
             onConfirm = { confirmImport(plan) }, onDismiss = { importPlan = null },
-            onReviewUnknown = { importPlan = null; showSmsLab = true })
+            onReviewUnknown = { smsLabReport = plan.report; importPlan = null; showSmsLab = true })
     }
 
     if (showSmsLab) {
@@ -236,7 +238,9 @@ internal fun FinanceSettingsScreen(
             onRequestReadPermission = {
                 permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
             },
-            onBack = { showSmsLab = false }
+            onBack = { showSmsLab = false; smsLabReport = null },
+            daysBack = smsLabReport?.daysBack ?: importDays,
+            initialReport = smsLabReport
         )
         return
     }

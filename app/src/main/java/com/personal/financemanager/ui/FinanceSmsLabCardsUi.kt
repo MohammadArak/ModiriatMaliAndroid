@@ -267,7 +267,7 @@ internal fun SmsInboxScanIntro(
         if (scanning) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            Text("در حال بررسی پیامک‌های ۳۰ روز اخیر…", style = MaterialTheme.typography.bodySmall)
+            Text("در حال بررسی پیامک‌های بازهٔ انتخاب‌شده…", style = MaterialTheme.typography.bodySmall)
         } else {
             Button(
                 onClick = onScan,

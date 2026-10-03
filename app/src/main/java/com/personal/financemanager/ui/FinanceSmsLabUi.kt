@@ -116,14 +116,16 @@ internal fun FinanceSmsLabScreen(
     learningRules: List<LearningRuleEntity>,
     hasReadSmsPermission: Boolean,
     onRequestReadPermission: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    daysBack: Int = 30,
+    initialReport: SmsInboxReport? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTabName by rememberSaveable { mutableStateOf(SmsLabTab.REPORT.name) }
     val selectedTab = SmsLabTab.valueOf(selectedTabName)
-    var report by remember { mutableStateOf<SmsInboxReport?>(null) }
+    var report by remember { mutableStateOf(initialReport) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var scanAfterPermission by rememberSaveable { mutableStateOf(false) }
     var scanError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,7 +149,7 @@ internal fun FinanceSmsLabScreen(
             scanError = null
             try {
                 report = withContext(Dispatchers.IO) {
-                    SmsInboxAnalyzer.analyze(context, patterns)
+                    SmsInboxAnalyzer.analyze(context, patterns, daysBack)
                 }
                 val currentReport = report
                 sampleFilterName = if ((currentReport?.unrecognizedMessages ?: 0) > 0) {
