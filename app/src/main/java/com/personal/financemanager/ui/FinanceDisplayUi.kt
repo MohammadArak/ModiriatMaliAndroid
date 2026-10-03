@@ -23,16 +23,27 @@ import com.personal.financemanager.ui.theme.FinanceThemeTokens
 @Composable
 internal fun HomeDisclosureHeader(section: HomeSection, title: String, expanded: Boolean,
     onToggle: () -> Unit, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = FinanceSpacing.sectionHorizontal),
-        verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onToggle, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-            .testTag("home-section-toggle-${section.name.lowercase()}")
-            .semantics { heading(); stateDescription = if (expanded) "بخش باز است" else "بخش جمع شده است" }) {
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FinanceSpacing.sectionHorizontal)) {
+        val separateAction = actionLabel != null && onAction != null &&
+            (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.2f)
+        @Composable fun toggle(modifier: Modifier) {
+            TextButton(onClick = onToggle, modifier = modifier.heightIn(min = 48.dp)
+                .testTag("home-section-toggle-${section.name.lowercase()}")
+                .semantics { heading(); stateDescription = if (expanded) "بخش باز است" else "بخش جمع شده است" }) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
+            }
         }
-        if (actionLabel != null && onAction != null) TextButton(onClick = onAction,
-            modifier = Modifier.heightIn(min = 48.dp)) { Text(actionLabel) }
+        if (separateAction) Column(Modifier.fillMaxWidth()) {
+            toggle(Modifier.fillMaxWidth())
+            TextButton(onClick = onAction!!, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                Text(actionLabel!!)
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            toggle(Modifier.weight(1f))
+            if (actionLabel != null && onAction != null) TextButton(onClick = onAction,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(actionLabel) }
+        }
     }
 }
 

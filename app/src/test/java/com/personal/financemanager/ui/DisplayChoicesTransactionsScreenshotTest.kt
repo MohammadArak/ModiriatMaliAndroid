@@ -135,6 +135,13 @@ class DisplayChoicesTransactionsScreenshotTest {
         compose.onNodeWithTag("home-section-toggle-accounts").assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"بخش جمع شده است"))
         compose.onNodeWithTag("home-section-toggle-accounts").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("home-list").performScrollToNode(hasTestTag("home-section-toggle-recent"))
+        compose.onNodeWithText("آخرین تراکنش‌ها", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); action(results)
+                assertTrue(results.isNotEmpty())
+                assertTrue(results.all { !it.hasVisualOverflow && it.lineCount <= 2 })
+            }
         capture("phase11-home-collapsed-dark-320dp-font2")
     }
 }
