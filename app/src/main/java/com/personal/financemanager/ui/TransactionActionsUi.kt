@@ -1,6 +1,8 @@
 package com.personal.financemanager.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
@@ -53,7 +55,7 @@ internal fun TransactionDeleteConfirmation(
         onDismissRequest = onDismiss,
         title = { Text("حذف این تراکنش؟") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(transaction.merchantName?.takeIf { it.isNotBlank() } ?: transaction.category ?: "تراکنش")
                 Text(PersianDateFormatter.dateTimeLabel(transaction.transactionAt))
                 Text(if (amountsVisible) MoneyFormatter.display(transaction.amount, transaction.amountUnit)
