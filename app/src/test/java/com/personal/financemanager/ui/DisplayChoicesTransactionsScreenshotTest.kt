@@ -58,11 +58,11 @@ class DisplayChoicesTransactionsScreenshotTest {
                 onCompactChange = { compact = it })
         }
     }
-    private fun scrollToRow() = compose.onNodeWithTag("transaction-list").performScrollToNode(hasTestTag("compact-transaction-display-0"))
+    private fun scrollToRow() = compose.onNodeWithTag("transaction-list", useUnmergedTree = true).performScrollToNode(hasTestTag("compact-transaction-display-0"))
     @Test fun compactLightPreservesExplicitConfirmationAndExistingRows() {
         var confirmations = 0; list(confirm = { confirmations++ }); scrollToRow()
         assertEquals(0, confirmations); capture("phase11-compact-light")
-        compose.onNodeWithText("تأیید").performScrollTo().performClick()
+        compose.onNodeWithTag("transaction-confirm-display-0").performScrollTo().performClick()
         assertEquals(1, confirmations); assertEquals(8, rows.size)
     }
     @Test fun densityControlChangesOnlyThePresentation() {
@@ -75,20 +75,20 @@ class DisplayChoicesTransactionsScreenshotTest {
     }
     @Test fun compactHiddenAmountsDoNotExposeMoneyInSemantics() {
         list(visible = false); scrollToRow()
-        compose.onNodeWithTag("compact-amount-display-0").assertTextEquals(MoneyFormatter.maskedToman())
-        compose.onAllNodesWithText("۸۵,۰۰۰", substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("compact-amount-display-0", useUnmergedTree = true).assertTextEquals(MoneyFormatter.maskedToman())
+        compose.onAllNodesWithText("۸۵,۰۰۰", substring = true, useUnmergedTree = true).assertCountEquals(0)
         capture("phase11-compact-hidden")
     }
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun compactDarkNarrowLargeTextKeepsActionsReachable() {
         RuntimeEnvironment.setQualifiers("+night"); list(scale = 1.5f); scrollToRow()
-        compose.onNodeWithText("تأیید").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("transaction-confirm-display-0").performScrollTo().assertIsDisplayed()
         capture("phase11-compact-dark-320dp-large-text")
     }
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun largestAmountAtDoubleFontIsNeverEllipsized() {
         content(2f) { CompactTransactionRow(rows.first().copy(amount = Long.MAX_VALUE, amountUnit = "TOMAN"), true) }
-        compose.onNodeWithTag("compact-amount-display-0").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+        compose.onNodeWithTag("compact-amount-display-0", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>();action(results)
             assertTrue(results.isNotEmpty());assertFalse(results.any { it.hasVisualOverflow })
         }

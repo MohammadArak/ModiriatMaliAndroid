@@ -874,7 +874,7 @@ private fun SwipeableTransactionCard(
                         Button(
                             onClick = onQuickConfirm,
                             contentPadding = PaddingValues(horizontal = FinanceSpacing.md),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("transaction-confirm-${transaction.id}")
                         ) {
                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
