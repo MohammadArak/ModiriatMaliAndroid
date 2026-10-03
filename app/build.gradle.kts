@@ -162,6 +162,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
     systemProperty("largeHistoryReport", layout.buildDirectory.file("reports/large-history/phase9.json").get().asFile.absolutePath)
+    outputs.file(layout.buildDirectory.file("reports/large-history/phase9.json"))
+        .withPropertyName("largeHistoryBenchmarkReport")
+    if (project.findProperty("screenshots") != "true" && project.findProperty("smsCorpus") == null) {
+        // Timings must be measured in this execution, never restored from another run.
+        outputs.doNotCacheIf("Measure current synthetic large-history timings") { true }
+        outputs.upToDateWhen { false }
+    }
     // Local accuracy report over a private SMS export; never committed (see SmsCorpusReportTest).
     systemProperty("smsCorpus", project.findProperty("smsCorpus")?.toString() ?: "")
     if (project.findProperty("screenshots") == "true") {
