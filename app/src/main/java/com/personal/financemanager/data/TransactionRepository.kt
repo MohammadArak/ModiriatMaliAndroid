@@ -8,16 +8,19 @@ import com.personal.financemanager.parser.SmartTransactionClassifier
 import com.personal.financemanager.parser.SmartTransactionSuggestion
 import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
+import com.personal.financemanager.sms.SmsIdentity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
-class TransactionRepository(context: Context) {
-    private val appContext = context.applicationContext
-    private val database = FinanceDatabase.get(context)
+class TransactionRepository internal constructor(
+    private val database: FinanceDatabase,
+    private val requestSync: () -> Unit
+) {
+    constructor(context: Context) : this(FinanceDatabase.get(context), { SyncScheduler.enqueueNow(context.applicationContext) })
     private val dao = database.transactionDao()
     private val patternDao = database.smsPatternDao()
     private val contextDao = database.smsContextDao()
-    private val learningRepo = LearningRuleRepository(context)
+    private val learningRepo = LearningRuleRepository(database, requestSync)
 
     fun observeAll(): Flow<List<TransactionEntity>> = dao.observeAll()
     fun observePending(): Flow<List<TransactionEntity>> = dao.observePending()
@@ -30,9 +33,10 @@ class TransactionRepository(context: Context) {
         smsTimestamp: Long,
         receivedAt: Long = System.currentTimeMillis(),
         source: String = "SMS",
-        scheduleSync: Boolean = true
+        scheduleSync: Boolean = true,
+        legacySmsTimestamp: Long? = null
     ): TransactionEntity? = when (
-        val result = ingestSmsDetailed(sender, body, smsTimestamp, receivedAt, source, scheduleSync)
+        val result = ingestSmsDetailed(sender, body, smsTimestamp, receivedAt, source, scheduleSync, legacySmsTimestamp)
     ) {
         is SmsIngestResult.Inserted -> result.transaction
         else -> null
@@ -44,13 +48,14 @@ class TransactionRepository(context: Context) {
         smsTimestamp: Long,
         receivedAt: Long = System.currentTimeMillis(),
         source: String = "SMS",
-        scheduleSync: Boolean = true
+        scheduleSync: Boolean = true,
+        legacySmsTimestamp: Long? = null
     ): SmsIngestResult {
         val inspection = SmsProcessingInspector.inspect(sender, body, patternDao.getEnabled())
         when (inspection.outcome) {
             SmsProcessingOutcome.CONTEXT -> {
                 val parsed = requireNotNull(inspection.parsedContext)
-                val inserted = saveContextAndTryMatch(sender, body, smsTimestamp, parsed)
+                val inserted = saveContextAndTryMatch(sender, body, smsTimestamp, parsed, legacySmsTimestamp)
                 return SmsIngestResult.ContextHandled(inserted, inspection)
             }
 
@@ -62,10 +67,8 @@ class TransactionRepository(context: Context) {
         }
 
         val parsed = requireNotNull(inspection.parsedTransaction)
-        val dedupeKey = Hashing.sha256("$sender|$body|$smsTimestamp")
-        dao.findByDedupeKey(dedupeKey)?.let { existing ->
-            return SmsIngestResult.Duplicate(existing, inspection)
-        }
+        val keys = SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp)
+        val dedupeKey = keys.first()
 
         val now = System.currentTimeMillis()
         val bodySuggestion = SmartTransactionClassifier.classifyBody(parsed.type, body)
@@ -103,14 +106,17 @@ class TransactionRepository(context: Context) {
             updatedAt = now,
             deletedAt = null
         )
-        val inserted = dao.insert(entity) != -1L
-        if (!inserted) {
-            val existing = dao.findByDedupeKey(dedupeKey) ?: entity
-            return SmsIngestResult.Duplicate(existing, inspection)
+        // Lookup of both identities and insertion must be atomic when imports overlap.
+        val existing = database.withTransaction {
+            val known = keys.firstNotNullOfOrNull { dao.findByDedupeKey(it) }
+            if (known != null) known
+            else if (dao.insert(entity) != -1L) null
+            else requireNotNull(dao.findByDedupeKey(dedupeKey))
         }
+        if (existing != null) return SmsIngestResult.Duplicate(existing, inspection)
         tryMatchTransaction(entity)
         suggestFromHistoryIfUnpaired(entity.id)
-        if (scheduleSync) SyncScheduler.enqueueNow(appContext)
+        if (scheduleSync) requestSync()
         return SmsIngestResult.Inserted(entity, inspection)
     }
 
@@ -118,10 +124,11 @@ class TransactionRepository(context: Context) {
         sender: String,
         body: String,
         smsTimestamp: Long,
-        parsed: com.personal.financemanager.parser.ParsedSmsContext
+        parsed: com.personal.financemanager.parser.ParsedSmsContext,
+        legacySmsTimestamp: Long? = null
     ): Boolean {
-        val key = Hashing.sha256("CTX|$sender|$body|$smsTimestamp")
-        if (contextDao.findByDedupeKey(key) != null) return false
+        val keys = SmsIdentity.contextKeys(sender, body, smsTimestamp, legacySmsTimestamp)
+        val key = keys.first()
         val context = SmsContextEntity(
             id = UUID.randomUUID().toString(),
             dedupeKey = key,
@@ -137,7 +144,10 @@ class TransactionRepository(context: Context) {
             matchedTransactionId = null,
             createdAt = System.currentTimeMillis()
         )
-        val inserted = contextDao.insert(context) != -1L
+        val inserted = database.withTransaction {
+            if (keys.any { contextDao.findByDedupeKey(it) != null }) false
+            else contextDao.insert(context) != -1L
+        }
         if (inserted) tryMatchContext(context)
         return inserted
     }
@@ -169,7 +179,7 @@ class TransactionRepository(context: Context) {
             attach(tx, current)
             true
         }
-        if (attached) SyncScheduler.enqueueNow(appContext)
+        if (attached) requestSync()
     }
 
     private suspend fun attach(tx: TransactionEntity, context: SmsContextEntity) {
@@ -365,7 +375,7 @@ class TransactionRepository(context: Context) {
             reason = cleanNote,
             differedFromSuggestion = differed
         )
-        SyncScheduler.enqueueNow(appContext)
+        requestSync()
     }
 
     private fun nextSyncStatus(transaction: TransactionEntity): String =
@@ -376,7 +386,7 @@ class TransactionRepository(context: Context) {
         }
 
     private fun scheduleSyncIfNeeded(syncStatus: String) {
-        if (syncStatus == "PENDING") SyncScheduler.enqueueNow(appContext)
+        if (syncStatus == "PENDING") requestSync()
     }
 
     private suspend fun confirmedHistory(): List<TransactionEntity> =

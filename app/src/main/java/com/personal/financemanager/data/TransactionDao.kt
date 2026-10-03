@@ -99,8 +99,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE dedupeKey = :key LIMIT 1")
     suspend fun findByDedupeKey(key: String): TransactionEntity?
 
-    @Query("SELECT dedupeKey FROM transactions WHERE transactionAt >= :since")
-    suspend fun getDedupeKeysSince(since: Long): List<String>
+    // Inbox selection uses DATE (received), while transactionAt uses DATE_SENT.
+    // Include older sent messages and tombstones so a later import cannot resurrect them.
+    @Query("SELECT dedupeKey FROM transactions")
+    suspend fun getDedupeKeys(): List<String>
 
     @Query(
         """

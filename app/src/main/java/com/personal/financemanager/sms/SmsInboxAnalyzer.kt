@@ -8,7 +8,6 @@ import com.personal.financemanager.parser.SmsProcessingInspection
 import com.personal.financemanager.parser.SmsProcessingInspector
 import com.personal.financemanager.parser.SmsProcessingOutcome
 import com.personal.financemanager.parser.SmsProcessingReason
-import com.personal.financemanager.util.Hashing
 
 data class SmsInboxSample(
     val sender: String,
@@ -46,7 +45,7 @@ object SmsInboxAnalyzer {
         val since = System.currentTimeMillis() - safeDays * 24L * 60L * 60L * 1000L
         val knownKeys = FinanceDatabase.get(context)
             .transactionDao()
-            .getDedupeKeysSince(since)
+            .getDedupeKeys()
             .toHashSet()
         val enabledPatterns = patterns.filter { it.enabled }
         val samples = ArrayList<SmsInboxSample>(maxSamples.coerceAtLeast(0))
@@ -63,7 +62,7 @@ object SmsInboxAnalyzer {
 
         context.contentResolver.query(
             Uri.parse("content://sms/inbox"),
-            arrayOf("address", "body", "date"),
+            arrayOf("address", "body", "date", "date_sent"),
             "date >= ?",
             arrayOf(since.toString()),
             "date DESC"
@@ -71,6 +70,7 @@ object SmsInboxAnalyzer {
             val addressIndex = cursor.getColumnIndexOrThrow("address")
             val bodyIndex = cursor.getColumnIndexOrThrow("body")
             val dateIndex = cursor.getColumnIndexOrThrow("date")
+            val sentIndex = cursor.getColumnIndex("date_sent")
             while (cursor.moveToNext()) {
                 if (scanned >= safeLimit) {
                     hitLimit = true
@@ -79,10 +79,11 @@ object SmsInboxAnalyzer {
                 scanned++
                 val sender = cursor.getString(addressIndex).orEmpty()
                 val body = cursor.getString(bodyIndex).orEmpty()
-                val timestamp = cursor.getLong(dateIndex)
+                val received = cursor.getLong(dateIndex)
+                val sent = if (sentIndex >= 0 && !cursor.isNull(sentIndex)) cursor.getLong(sentIndex) else null
+                val timestamp = SmsIdentity.sentTimestamp(received, sent)
                 val inspection = SmsProcessingInspector.inspect(sender, body, enabledPatterns)
-                val key = Hashing.sha256("$sender|$body|$timestamp")
-                val alreadyImported = key in knownKeys
+                val alreadyImported = SmsIdentity.transactionKeys(sender, body, timestamp, received).any { it in knownKeys }
 
                 when (inspection.outcome) {
                     SmsProcessingOutcome.TRANSACTION -> {

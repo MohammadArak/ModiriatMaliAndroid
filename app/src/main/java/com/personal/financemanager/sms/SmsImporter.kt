@@ -29,7 +29,7 @@ object SmsImporter {
     ): Result {
         val repo = TransactionRepository(context)
         val uri = Uri.parse("content://sms/inbox")
-        val projection = arrayOf("address", "body", "date")
+        val projection = arrayOf("address", "body", "date", "date_sent")
         val since = System.currentTimeMillis() - daysBack.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
         var scanned = 0
         var imported = 0
@@ -50,16 +50,20 @@ object SmsImporter {
             val addressIndex = cursor.getColumnIndexOrThrow("address")
             val bodyIndex = cursor.getColumnIndexOrThrow("body")
             val dateIndex = cursor.getColumnIndexOrThrow("date")
+            val sentIndex = cursor.getColumnIndex("date_sent")
             while (cursor.moveToNext() && scanned < maxMessages) {
                 scanned++
                 val sender = cursor.getString(addressIndex).orEmpty()
                 val body = cursor.getString(bodyIndex).orEmpty()
                 val date = cursor.getLong(dateIndex)
+                val sent = if (sentIndex >= 0 && !cursor.isNull(sentIndex)) cursor.getLong(sentIndex) else null
                 when (
                     val result = repo.ingestSmsDetailed(
                         sender = sender,
                         body = body,
-                        smsTimestamp = date,
+                        smsTimestamp = SmsIdentity.sentTimestamp(date, sent),
+                        receivedAt = date,
+                        legacySmsTimestamp = date,
                         source = "SMS_IMPORT",
                         scheduleSync = false
                     )
