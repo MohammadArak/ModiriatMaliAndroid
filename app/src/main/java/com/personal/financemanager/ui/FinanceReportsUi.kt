@@ -126,7 +126,7 @@ internal fun FinanceMonthComparisonHero(
             Spacer(Modifier.height(17.dp))
             Text(
                 financeAmountText(comparison.current.expenseToman, amountsVisible),
-                modifier = Modifier.testTag("report-current-expense"),
+                modifier = Modifier.fillMaxWidth().testTag("report-current-expense"),
                 style = if (LocalDensity.current.fontScale > 1.25f) MaterialTheme.typography.headlineSmall
                     else MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,

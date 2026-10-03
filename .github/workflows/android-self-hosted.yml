@@ -417,6 +417,7 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            app/build/screenshots/
             ${{ runner.temp }}/emulator.log
           if-no-files-found: ignore
           retention-days: 7

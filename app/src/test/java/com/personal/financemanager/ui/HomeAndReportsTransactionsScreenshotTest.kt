@@ -96,7 +96,11 @@ class HomeAndReportsTransactionsScreenshotTest {
         compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             action(results)
-            assertFalse("Monetary text must not lose digits", results.any { it.hasVisualOverflow })
+            assertFalse("Monetary text must not lose digits: " + results.joinToString { result ->
+                "widthOverflow=${result.didOverflowWidth}, heightOverflow=${result.didOverflowHeight}, " +
+                    "size=${result.size}, paragraph=${result.multiParagraph.width}x${result.multiParagraph.height}, " +
+                    "lines=${result.lineCount}, constraints=${result.layoutInput.constraints}"
+            }, results.any { it.hasVisualOverflow })
         }
     }
     private fun capture(name: String) {
@@ -151,8 +155,9 @@ class HomeAndReportsTransactionsScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun reportsDarkLargeText() {
         RuntimeEnvironment.setQualifiers("+night"); reports(1.5f)
-        scroll("reports-list", "report-current-expense"); assertFits("report-current-expense")
+        scroll("reports-list", "report-current-expense")
         capture("phase8-reports-dark-320dp-large-text")
+        assertFits("report-current-expense")
     }
     @Test fun reportsHidden() {
         reports(visible = false); scroll("reports-list", "report-current-expense")
