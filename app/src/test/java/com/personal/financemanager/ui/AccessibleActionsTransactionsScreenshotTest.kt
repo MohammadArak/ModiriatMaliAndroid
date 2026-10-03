@@ -50,7 +50,12 @@ class AccessibleActionsTransactionsScreenshotTest {
         compose.waitForIdle()
     }
     private fun actions() = compose.onNodeWithTag("transaction-actions-action-1", useUnmergedTree = true)
-    private fun menu() { actions().performScrollTo().performClick() }
+    private fun revealActions(): SemanticsNodeInteraction {
+        compose.onNodeWithTag("transaction-list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("transaction-actions-action-1"))
+        return actions().performScrollTo()
+    }
+    private fun menu() { revealActions().performClick() }
     private fun requestDelete() { menu(); compose.onNodeWithTag("transaction-request-delete-action-1").performClick() }
     private fun capture(name: String, dialog: Boolean = false) {
         compose.waitForIdle()
@@ -92,7 +97,7 @@ class AccessibleActionsTransactionsScreenshotTest {
     }
     @Test fun accessibilityActionsAreExplicitAndConfirmOnlyEligibleSuggestions() {
         rows.value = listOf(original.copy(status = "PENDING", suggestedCategory = "خوراک", suggestionConfidence = .92))
-        list(); actions().performScrollTo(); customAction("جزئیات و ویرایش تراکنش")
+        list(); revealActions(); customAction("جزئیات و ویرایش تراکنش")
         assertEquals(1, opened); assertEquals(0, confirmed)
         customAction("تأیید پیشنهاد تراکنش"); assertEquals(1, confirmed); assertTrue(deleted.isEmpty())
         compose.runOnIdle { rows.value = listOf(original) }
@@ -101,7 +106,7 @@ class AccessibleActionsTransactionsScreenshotTest {
         assertFalse(available.contains("تأیید پیشنهاد تراکنش"))
     }
     @Test fun accessibilityDeleteStillRequiresDialogConfirmation() {
-        list(); actions().performScrollTo(); customAction("درخواست حذف تراکنش")
+        list(); revealActions(); customAction("درخواست حذف تراکنش")
         compose.onNodeWithTag("transaction-delete-confirm").assertIsDisplayed(); assertTrue(deleted.isEmpty())
         compose.onNodeWithTag("transaction-delete-confirm").performClick(); assertEquals(listOf(original), deleted)
     }
@@ -133,7 +138,7 @@ class AccessibleActionsTransactionsScreenshotTest {
                 title.all { it.lineCount <= 2 && !it.hasVisualOverflow &&
                     it.layoutInput.text.text.substring(0, it.getLineEnd(0)).contains("خروجی") })
         }
-        actions().performScrollTo().assertIsDisplayed(); capture("phase12-actions-dark-320dp-font2")
+        revealActions().assertIsDisplayed(); capture("phase12-actions-dark-320dp-font2")
         requestDelete(); compose.onNodeWithTag("transaction-delete-amount").assertTextEquals(MoneyFormatter.maskedToman())
         compose.onAllNodesWithText("۸۵,۰۰۰", substring = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithTag("transaction-delete-confirm").assertIsDisplayed()
@@ -141,13 +146,13 @@ class AccessibleActionsTransactionsScreenshotTest {
         capture("phase12-delete-hidden-dark-320dp-font2", dialog = true)
     }
     @Test fun rightwardSwipeInRtlRequestsDeletionAndCancellationRestoresTheCard() {
-        list(); actions().performScrollTo()
+        list(); revealActions()
         compose.onNodeWithTag("transaction-card-action-1").performTouchInput { swipeRight() }
         compose.onNodeWithTag("transaction-delete-cancel").assertIsDisplayed(); assertTrue(deleted.isEmpty())
         compose.onNodeWithTag("transaction-delete-cancel").performClick(); actions().assertIsDisplayed()
     }
     @Test fun leftwardSwipeInLtrRequiresTheSameExplicitConfirmation() {
-        list(rtl = false); actions().performScrollTo()
+        list(rtl = false); revealActions()
         compose.onNodeWithTag("transaction-card-action-1").performTouchInput { swipeLeft() }
         assertTrue(deleted.isEmpty()); compose.onNodeWithTag("transaction-delete-confirm").performClick()
         assertEquals(listOf(original), deleted)
