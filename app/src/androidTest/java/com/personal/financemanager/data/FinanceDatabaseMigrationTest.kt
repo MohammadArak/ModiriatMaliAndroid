@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,7 +32,7 @@ class FinanceDatabaseMigrationTest {
     }
 
     @Test
-    fun migrateFromVersion1To9PreservesTransactionAndBuildsCurrentSchema() = runBlocking {
+    fun migrateFromVersion1To10PreservesTransactionAndBuildsCurrentSchema() = runBlocking {
         createVersion1Database()
 
         val room = Room.databaseBuilder(context, FinanceDatabase::class.java, TEST_DB)
@@ -49,10 +50,10 @@ class FinanceDatabaseMigrationTest {
         assertNull(legacy.splits)
 
         val sqlite = room.openHelper.writableDatabase
-        assertEquals(9, sqlite.version)
+        assertEquals(10, sqlite.version)
         val expectedTables = setOf(
             "transactions", "sms_patterns", "sms_contexts", "learning_rules",
-            "budgets", "wealth_items", "financial_goals", "goal_movements"
+            "budgets", "wealth_items", "financial_goals", "goal_movements", "unknown_sms_reviews", "duplicate_delete_undo"
         )
         val actualTables = mutableSetOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type='table'").use { cursor ->
@@ -74,6 +75,29 @@ class FinanceDatabaseMigrationTest {
         }
         assertTrue(foreignKeys.contains("financial_goals"))
         room.close()
+    }
+
+    @Test fun migrationFromVersion9PreservesExistingReviewDataAndAddsEmptyLocalQueues() = runBlocking {
+        createVersion1Database()
+        val room = Room.databaseBuilder(context, FinanceDatabase::class.java, TEST_DB)
+            .addMigrations(*FinanceDatabase.ALL_MIGRATIONS).build()
+        val retained = requireNotNull(room.transactionDao().findById("legacy-1"))
+            .copy(note = "یادداشت محفوظ", tags = "خرید", splits = "خانه|1000", status = "CONFIRMED")
+        room.transactionDao().update(retained)
+        val sqlite = room.openHelper.writableDatabase
+        // Version 9 has identical financial columns; remove only the two new tables.
+        sqlite.execSQL("DROP TABLE unknown_sms_reviews")
+        sqlite.execSQL("DROP TABLE duplicate_delete_undo")
+        sqlite.execSQL("DROP TABLE room_master_table")
+        sqlite.version = 9
+        room.close()
+        val reopened = Room.databaseBuilder(context, FinanceDatabase::class.java, TEST_DB)
+            .addMigrations(*FinanceDatabase.ALL_MIGRATIONS).build()
+        assertEquals(10, reopened.openHelper.writableDatabase.version)
+        assertEquals(listOf(retained), reopened.transactionDao().getAllForSync())
+        assertNull(reopened.localReviewDao().lastUndo())
+        assertEquals(0, reopened.localReviewDao().observeUnknownCount().first())
+        reopened.close()
     }
 
     private fun createVersion1Database() {

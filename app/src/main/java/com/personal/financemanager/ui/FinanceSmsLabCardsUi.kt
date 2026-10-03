@@ -236,6 +236,7 @@ internal fun SmsLabTabs(selected: SmsLabTab, onSelect: (SmsLabTab) -> Unit) {
                     Icon(
                         when (tab) {
                             SmsLabTab.REPORT -> Icons.Rounded.Inbox
+                            SmsLabTab.SAVED -> Icons.Rounded.Sms
                             SmsLabTab.PATTERNS -> Icons.Rounded.Rule
                             SmsLabTab.LEARNING -> Icons.Rounded.AutoAwesome
                         },

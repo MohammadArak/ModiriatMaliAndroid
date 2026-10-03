@@ -28,7 +28,7 @@ internal data class PortabilityResult(
 
 internal object FinanceDataPortability {
     private const val BACKUP_FORMAT_VERSION = 1
-    private const val DATABASE_VERSION = 9
+    private const val DATABASE_VERSION = 10
 
     /** Backups from these versions restore; newer columns missing from old files become null. */
     private val RESTORABLE_DATABASE_VERSIONS = 8..DATABASE_VERSION
@@ -177,6 +177,7 @@ internal object FinanceDataPortability {
     private fun restorePayload(database: FinanceDatabase, payload: JSONObject): Int {
         val writable = database.openHelper.writableDatabase
         listOf(
+            "duplicate_delete_undo", "unknown_sms_reviews",
             "goal_movements", "financial_goals", "wealth_items", "budgets", "learning_rules",
             "sms_contexts", "sms_patterns", "transactions"
         ).forEach { writable.execSQL("DELETE FROM $it") }

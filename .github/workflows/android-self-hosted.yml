@@ -242,7 +242,7 @@ jobs:
       - name: Verify committed Room schema is current
         shell: bash
         run: |
-          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
+          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/10.json
           git diff --exit-code -- app/schemas
           test -z "$(git ls-files --others --exclude-standard app/schemas)"
 
@@ -300,6 +300,10 @@ jobs:
           test -f app/build/screenshots/phase8-reports-dark-320dp-large-text.png
           test -f app/build/screenshots/phase8-reports-hidden.png
           test -f app/build/screenshots/phase8-reports-confirmed.png
+          test -f app/build/screenshots/phase10-saved-unknown-light.png
+          test -f app/build/screenshots/phase10-saved-unknown-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase10-saved-unknown-purged.png
+          test -f app/build/screenshots/phase10-saved-unknown-busy.png
           printf '%s\n' "commit=${GITHUB_SHA}" 'synthetic_data=true; component_render_only; device_acceptance=not_verified' > app/build/screenshots/BUILD_ID.txt
           (cd app/build/screenshots && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/visual-checksums.txt"
           mv "$RUNNER_TEMP/visual-checksums.txt" app/build/screenshots/SHA256SUMS.txt
@@ -368,8 +372,8 @@ jobs:
             install -m 0644 app/build/outputs/mapping/release/mapping.txt \
               "$output_dir/mapping.txt"
           fi
-          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json \
-            "$output_dir/room-schema-v9.json"
+          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/10.json \
+            "$output_dir/room-schema-v10.json"
           install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
           mkdir -p "$output_dir/test-results"
           cp -R app/build/test-results "$output_dir/test-results/unit"
@@ -424,6 +428,7 @@ jobs:
         with:
           name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}-attempt${{ github.run_attempt }}
           path: |
+            app/schemas/
             app/build/reports/
             app/build/test-results/
             app/build/screenshots/

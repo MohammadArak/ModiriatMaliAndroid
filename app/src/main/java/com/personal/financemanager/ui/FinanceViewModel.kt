@@ -50,8 +50,16 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val duplicateReviews = com.personal.financemanager.data.DuplicateReviewStore(application)
     private val _duplicateBusy = MutableStateFlow(false)
     val duplicateBusy = _duplicateBusy.asStateFlow()
-    private val _lastDuplicateDeletion = MutableStateFlow<com.personal.financemanager.data.DuplicateDeleteReceipt?>(null)
-    val lastDuplicateDeletion = _lastDuplicateDeletion.asStateFlow()
+    val lastDuplicateDeletion = transactionsRepo.observeDuplicateUndo()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _unknownLimit = MutableStateFlow(100)
+    val unknownSms = _unknownLimit.flatMapLatest { transactionsRepo.observeUnknownSms(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val unknownSmsCount = transactionsRepo.observeUnknownSmsCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    fun loadMoreUnknownSms() { _unknownLimit.value = (_unknownLimit.value + 100).coerceAtMost(20_000) }
+    suspend fun retryUnknownSms(key: String) = withContext(Dispatchers.IO) { transactionsRepo.retryUnknownSms(key) }
+    suspend fun dismissUnknownSms(key: String) = withContext(Dispatchers.IO) { transactionsRepo.dismissUnknownSms(key) }
 
     private val _installmentReminders = MutableStateFlow(installmentPlans.remindersEnabled)
     val installmentReminders: StateFlow<Boolean> = _installmentReminders.asStateFlow()
@@ -143,7 +151,6 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { transactionsRepo.deleteReviewedDuplicate(candidate, removeId) }
-                if (result is com.personal.financemanager.data.DuplicateDeleteResult.Deleted) _lastDuplicateDeletion.value = result.receipt
                 done(result)
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { done(null) }
@@ -152,13 +159,12 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun undoLastDuplicateDeletion(done: (Boolean) -> Unit) {
-        val receipt = _lastDuplicateDeletion.value ?: return
+        val receipt = lastDuplicateDeletion.value ?: return
         if (_duplicateBusy.value) return
         _duplicateBusy.value = true
         viewModelScope.launch {
             try {
                 val restored = withContext(Dispatchers.IO) { transactionsRepo.undoDuplicateDeletion(receipt) }
-                if (restored) _lastDuplicateDeletion.value = null
                 done(restored)
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { done(false) }

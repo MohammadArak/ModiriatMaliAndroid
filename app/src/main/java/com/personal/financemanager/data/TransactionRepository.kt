@@ -10,6 +10,7 @@ import com.personal.financemanager.sync.SyncScheduler
 import com.personal.financemanager.util.Hashing
 import com.personal.financemanager.sms.SmsIdentity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class TransactionRepository internal constructor(
@@ -21,6 +22,36 @@ class TransactionRepository internal constructor(
     private val patternDao = database.smsPatternDao()
     private val contextDao = database.smsContextDao()
     private val learningRepo = LearningRuleRepository(database, requestSync)
+    private val reviews = database.localReviewDao()
+
+    fun observeUnknownSms(limit: Int = 100) = reviews.observeUnknown(limit.coerceIn(1, 20_000))
+    fun observeUnknownSmsCount() = reviews.observeUnknownCount()
+    fun observeDuplicateUndo(): Flow<DuplicateDeleteReceipt?> = reviews.observeUndo().map { saved ->
+        saved?.takeIf { DuplicateUndoPolicy.canRestore(it.transaction, it.savedHash) }
+            ?.let { DuplicateDeleteReceipt(it.transaction) }
+    }
+
+    suspend fun dismissUnknownSms(key: String) = database.withTransaction {
+        reviews.closeUnknown(key, "DISMISSED")
+    }
+
+    /** Re-inspect only on explicit user action, with the current enabled patterns. */
+    suspend fun retryUnknownSms(key: String): SmsIngestResult? {
+        val result = database.withTransaction {
+            val row = reviews.findUnknown(key) ?: return@withTransaction null
+            if (row.state != "OPEN" ||
+                com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(row.rawSms, row.receivedAt).isBlank()) return@withTransaction null
+            ingestSmsDetailed(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
+                "SMS_REVIEW", false, row.receivedAt)
+        }
+        if (result is SmsIngestResult.Inserted) requestSync()
+        return result
+    }
+
+    private suspend fun closeUnknownForKeys(keys: List<String>) {
+        keys.forEach { key -> reviews.findUnknown(key)?.let { reviews.closeUnknown(it.dedupeKey, "RESOLVED") } }
+    }
+
 
     fun observeAll(): Flow<List<TransactionEntity>> = dao.observeAll()
     fun observePending(): Flow<List<TransactionEntity>> = dao.observePending()
@@ -56,13 +87,32 @@ class TransactionRepository internal constructor(
         when (inspection.outcome) {
             SmsProcessingOutcome.CONTEXT -> {
                 val parsed = requireNotNull(inspection.parsedContext)
-                val inserted = saveContextAndTryMatch(sender, body, smsTimestamp, parsed, legacySmsTimestamp)
+                val inserted = database.withTransaction {
+                    val saved = saveContextAndTryMatch(sender, body, smsTimestamp, parsed, legacySmsTimestamp)
+                    closeUnknownForKeys(SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp))
+                    saved
+                }
                 return SmsIngestResult.ContextHandled(inserted, inspection)
             }
 
+            SmsProcessingOutcome.UNRECOGNIZED -> {
+                if (!source.startsWith("DEBUG")) database.withTransaction {
+                    val keys = SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp)
+                    // Reviewed financial tombstones and dismissed queue entries remain authoritative.
+                    if (keys.none { dao.findByDedupeKey(it) != null || reviews.findUnknown(it) != null }) {
+                        reviews.insertUnknown(UnknownSmsReviewEntity(keys.first(), keys.getOrNull(1),
+                            receivedAt, smsTimestamp, sender,
+                            com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(body, receivedAt),
+                            inspection.reason.name, "OPEN", System.currentTimeMillis()))
+                    }
+                }
+                return SmsIngestResult.Skipped(inspection)
+            }
             SmsProcessingOutcome.IGNORED,
-            SmsProcessingOutcome.UNRECOGNIZED,
-            SmsProcessingOutcome.NOT_FINANCIAL -> return SmsIngestResult.Skipped(inspection)
+            SmsProcessingOutcome.NOT_FINANCIAL -> {
+                database.withTransaction { closeUnknownForKeys(SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp)) }
+                return SmsIngestResult.Skipped(inspection)
+            }
 
             SmsProcessingOutcome.TRANSACTION -> Unit
         }
@@ -110,6 +160,7 @@ class TransactionRepository internal constructor(
         // Lookup of both identities and insertion must be atomic when imports overlap.
         val existing = database.withTransaction {
             val known = keys.firstNotNullOfOrNull { dao.findByDedupeKey(it) }
+            closeUnknownForKeys(keys)
             if (known != null) known
             else if (dao.insert(entity) != -1L) null
             else requireNotNull(dao.findByDedupeKey(dedupeKey))
@@ -360,6 +411,8 @@ class TransactionRepository internal constructor(
             val now = maxOf(System.currentTimeMillis(), removed.updatedAt + 1)
             val after = removed.copy(deletedAt = now, updatedAt = now, syncStatus = nextSyncStatus(removed))
             dao.update(after)
+            reviews.saveUndo(DuplicateUndoEntity(transactionId = after.id,
+                snapshotHash = DuplicateUndoPolicy.fingerprint(after), createdAt = now))
             DuplicateDeleteResult.Deleted(DuplicateDeleteReceipt(after))
         }
         if (result is DuplicateDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
@@ -369,13 +422,19 @@ class TransactionRepository internal constructor(
     /** Restore current data, allowing a sync ACK but never overwrite a later financial edit. */
     suspend fun undoDuplicateDeletion(receipt: DuplicateDeleteReceipt): Boolean {
         val restored = database.withTransaction {
-            val row = dao.findById(receipt.removedAfter.id) ?: return@withTransaction null
-            if (row.deletedAt == null || row.copy(syncStatus = receipt.removedAfter.syncStatus) != receipt.removedAfter) {
+            val saved = reviews.lastUndo() ?: return@withTransaction null
+            if (saved.transactionId != receipt.removedAfter.id ||
+                saved.snapshotHash != DuplicateUndoPolicy.fingerprint(receipt.removedAfter)) return@withTransaction null
+            val row = dao.findById(saved.transactionId)
+            if (!DuplicateUndoPolicy.canRestore(row, saved.snapshotHash)) {
+                reviews.clearUndo()
                 return@withTransaction null
             }
+            requireNotNull(row)
             val now = maxOf(System.currentTimeMillis(), row.updatedAt + 1)
             val restored = row.copy(deletedAt = null, updatedAt = now, syncStatus = nextSyncStatus(row))
             dao.update(restored)
+            reviews.clearUndo()
             restored
         } ?: return false
         scheduleSyncIfNeeded(restored.syncStatus)

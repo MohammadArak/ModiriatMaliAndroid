@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
 import org.junit.Assert.*
@@ -140,6 +141,44 @@ class SmsImportIdentityDatabaseTest {
         db.transactionDao().update(changed)
         assertFalse(repo.undoDuplicateDeletion(result.receipt))
         assertEquals(changed, db.transactionDao().findById(changed.id))
+    }
+    private fun reopen() {
+        db.close()
+        val key = ByteArray(32) { (it + 21).toByte() }
+        db = Room.databaseBuilder(context, FinanceDatabase::class.java, NAME)
+            .addMigrations(*FinanceDatabase.ALL_MIGRATIONS)
+            .openHelperFactory(SupportOpenHelperFactory(DatabaseEncryption.keySpec(key).toByteArray(Charsets.US_ASCII))).build()
+        repo = TransactionRepository(db) {}
+    }
+    @Test fun persistedUndoSurvivesReopenAndSyncAcknowledgement() = runBlocking {
+        val pair = legacyPair()
+        val receipt = (repo.deleteReviewedDuplicate(pair, pair.second.id) as DuplicateDeleteResult.Deleted).receipt
+        reopen()
+        db.transactionDao().update(receipt.removedAfter.copy(syncStatus = "SYNCED"))
+        val saved = requireNotNull(repo.observeDuplicateUndo().first())
+        assertTrue(repo.undoDuplicateDeletion(saved))
+        assertNull(repo.observeDuplicateUndo().first())
+        assertNull(db.localReviewDao().lastUndo())
+        assertNull(db.transactionDao().findById(pair.second.id)?.deletedAt)
+    }
+    @Test fun concurrentUndoRestoresExactlyOnce() = runBlocking {
+        val pair = legacyPair()
+        val receipt = (repo.deleteReviewedDuplicate(pair, pair.second.id) as DuplicateDeleteResult.Deleted).receipt
+        reopen()
+        val restored = coroutineScope { (0 until 8).map { async(Dispatchers.IO) { repo.undoDuplicateDeletion(receipt) } }.awaitAll() }
+        assertEquals(1, restored.count { it })
+        assertNull(db.localReviewDao().lastUndo())
+    }
+    @Test fun staleUndoCannotConsumeANewerDeletion() = runBlocking {
+        val pair = legacyPair()
+        val old = (repo.deleteReviewedDuplicate(pair, pair.second.id) as DuplicateDeleteResult.Deleted).receipt
+        assertTrue(repo.undoDuplicateDeletion(old))
+        val currentSecond = requireNotNull(db.transactionDao().findById(pair.second.id))
+        val current = (repo.deleteReviewedDuplicate(pair.copy(second = currentSecond), currentSecond.id) as DuplicateDeleteResult.Deleted).receipt
+        reopen()
+        assertFalse(repo.undoDuplicateDeletion(old))
+        assertNotNull(db.localReviewDao().lastUndo())
+        assertTrue(repo.undoDuplicateDeletion(current))
     }
     companion object { private const val NAME = "sms-import-identity-test.db" }
 }

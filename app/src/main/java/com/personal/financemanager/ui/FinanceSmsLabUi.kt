@@ -65,6 +65,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class SmsLabTab(val label: String) {
     REPORT("گزارش"),
+    SAVED("ذخیره‌شده‌ها"),
     PATTERNS("الگوها"),
     LEARNING("یادگیری")
 }
@@ -123,6 +125,10 @@ internal fun FinanceSmsLabScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val savedUnknowns by vm.unknownSms.collectAsState()
+    val savedUnknownCount by vm.unknownSmsCount.collectAsState()
+    var reviewBusy by remember { mutableStateOf(false) }
+    var unknownToDismiss by remember { mutableStateOf<com.personal.financemanager.data.UnknownSmsReviewEntity?>(null) }
     var selectedTabName by rememberSaveable { mutableStateOf(SmsLabTab.REPORT.name) }
     val selectedTab = SmsLabTab.valueOf(selectedTabName)
     var report by remember { mutableStateOf(initialReport) }
@@ -265,6 +271,53 @@ internal fun FinanceSmsLabScreen(
                     }
                 }
 
+                SmsLabTab.SAVED -> {
+                    item {
+                        FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("پیامک‌های مالی نیازمند بررسی: ${MoneyFormatter.toPersianDigits(savedUnknownCount.toString())}",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("پیامک‌های ناشناختهٔ دریافت‌شده یا واردشده پس از بستن برنامه هم اینجا می‌مانند. گزارش و پیش‌نمایش، پیام تازه‌ای در این صف ذخیره نمی‌کنند.",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("ساخت الگو به‌تنهایی تراکنش ثبت نمی‌کند؛ سپس «بررسی دوباره» را بزن. صف روی همین دستگاه نگهداری می‌شود و وارد همگام‌سازی یا فایل پشتیبان نمی‌شود.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (savedUnknownCount == 0) item {
+                        SmsLabEmptyCard("صف بررسی خالی است", "پس از واردکردن پیامک‌ها، موارد مالی ناشناخته اینجا نمایش داده می‌شوند.")
+                    }
+                    items(savedUnknowns, key = { it.dedupeKey }) { row ->
+                        UnknownSmsReviewCard(row, reviewBusy,
+                            onCreatePattern = {
+                                val reason = com.personal.financemanager.parser.SmsProcessingReason.entries.firstOrNull { it.name == row.reason }
+                                    ?: com.personal.financemanager.parser.SmsProcessingReason.NO_MATCH
+                                openEditorFromSample(SmsInboxSample(row.sender, row.rawSms, row.smsTimestamp,
+                                    com.personal.financemanager.parser.SmsProcessingInspection(SmsProcessingOutcome.UNRECOGNIZED, reason), false))
+                            },
+                            onRetry = {
+                                if (!reviewBusy) scope.launch {
+                                    reviewBusy = true
+                                    val message = try {
+                                        when (val result = vm.retryUnknownSms(row.dedupeKey)) {
+                                            is com.personal.financemanager.data.SmsIngestResult.Inserted -> "تراکنش برای تأیید شما ثبت شد"
+                                            is com.personal.financemanager.data.SmsIngestResult.Duplicate -> "این تراکنش قبلاً ثبت شده است"
+                                            is com.personal.financemanager.data.SmsIngestResult.ContextHandled -> "پیام تکمیلی بررسی شد"
+                                            is com.personal.financemanager.data.SmsIngestResult.Skipped ->
+                                                if (result.inspection.outcome == SmsProcessingOutcome.UNRECOGNIZED) "پیام هنوز شناخته نشد؛ الگو را بررسی کن"
+                                                else "طبق الگوی فعلی، پیام از صف خارج شد"
+                                            null -> "متن پیام در دسترس نیست یا قبلاً بررسی شده است"
+                                        }
+                                    } catch (error: CancellationException) { throw error }
+                                    catch (error: Exception) { "بررسی انجام نشد؛ دوباره تلاش کن" }
+                                    finally { reviewBusy = false }
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            },
+                            onDismiss = { unknownToDismiss = row })
+                    }
+                    if (savedUnknowns.size < savedUnknownCount && savedUnknowns.size < 20_000) item {
+                        TextButton(onClick = vm::loadMoreUnknownSms, modifier = Modifier.padding(horizontal = 16.dp)) { Text("نمایش موارد بیشتر") }
+                    }
+                }
                 SmsLabTab.PATTERNS -> {
                     item {
                         SmsPatternListHeader(
@@ -358,6 +411,23 @@ internal fun FinanceSmsLabScreen(
             )
         }
 
+        unknownToDismiss?.let { row ->
+            AlertDialog(onDismissRequest = { if (!reviewBusy) unknownToDismiss = null },
+                title = { Text("حذف از صف بررسی؟") },
+                text = { Text("متن ذخیره‌شدهٔ این پیام پاک می‌شود و با واردکردن دوباره به صف برنمی‌گردد. پیامک اصلی در صندوق گوشی باقی می‌ماند.") },
+                confirmButton = { TextButton(enabled = !reviewBusy, onClick = {
+                    if (!reviewBusy) scope.launch {
+                        reviewBusy = true
+                        val success = try { vm.dismissUnknownSms(row.dedupeKey); true }
+                        catch (error: CancellationException) { throw error }
+                        catch (error: Exception) { false }
+                        finally { reviewBusy = false }
+                        if (success) unknownToDismiss = null
+                        snackbarHostState.showSnackbar(if (success) "پیام از صف حذف شد" else "حذف انجام نشد؛ دوباره تلاش کن")
+                    }
+                }) { Text("حذف از صف") } },
+                dismissButton = { TextButton(enabled = !reviewBusy, onClick = { unknownToDismiss = null }) { Text("انصراف") } })
+        }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
