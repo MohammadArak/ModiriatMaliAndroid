@@ -169,6 +169,7 @@ tasks.withType<Test>().configureEach {
         // Keep regular CI runs fast: Robolectric would otherwise download its Android jar.
         filter.excludeTestsMatching("*AppScreenshotTest")
         filter.excludeTestsMatching("*SecurityScreensScreenshotTest")
+        filter.excludeTestsMatching("*TransactionsScreenshotTest")
     }
     if (project.findProperty("smsCorpus") == null) {
         filter.excludeTestsMatching("*SmsCorpusReportTest")

@@ -266,6 +266,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Render transaction list for visual review
+        if: env.BUILD_MODE == 'debug'
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest \
+            -Pscreenshots=true --tests '*TransactionsScreenshotTest'
+          test -f app/build/screenshots/phase5-transactions-light.png
+          test -f app/build/screenshots/phase5-transactions-dark.png
+          test -f app/build/screenshots/phase5-transactions-320dp-large-text.png
+          test -f app/build/screenshots/phase5-transactions-hidden.png
+          printf '%s\n' "commit=${GITHUB_SHA}" 'synthetic_data=true; component_render_only; device_acceptance=not_verified' > app/build/screenshots/BUILD_ID.txt
+          (cd app/build/screenshots && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/visual-checksums.txt"
+          mv "$RUNNER_TEMP/visual-checksums.txt" app/build/screenshots/SHA256SUMS.txt
+
+      - name: Upload visual review evidence
+        if: env.BUILD_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModiriatMali-visual-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: app/build/screenshots/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Install emulator packages (required native gate)
         if: env.RUN_MIGRATION_TEST == 'true'
         shell: bash

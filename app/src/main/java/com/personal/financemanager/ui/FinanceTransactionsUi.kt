@@ -166,11 +166,7 @@ internal fun FinanceTransactionListScreen(
             Column {
                 FinanceHeader(
                     title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
-                    subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
-                        "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
-                    } else {
-                        "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
-                    },
+                    subtitle = "",
                     actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
                     onAction = { onAmountsVisibilityChange(!amountsVisible) }
@@ -183,7 +179,7 @@ internal fun FinanceTransactionListScreen(
                     onOpenFilters = { showFilters = true }
                 )
 
-                if (pendingCount > 0) {
+                if (pendingCount > 0 && filterState.status != TransactionStatusFilter.PENDING) {
                     TransactionReviewBanner(
                         pendingCount = pendingCount,
                         active = filterState.status == TransactionStatusFilter.PENDING,
@@ -423,38 +419,21 @@ private fun TransactionReviewBanner(
             .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
         containerColor = container,
         borderColor = content.copy(alpha = 0.12f),
+        contentPadding = PaddingValues(horizontal = FinanceSpacing.sm, vertical = FinanceSpacing.xxs),
         onClick = onClick
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FinanceIconTile(
-                icon = if (active) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tone = if (active) FinanceTone.PRIMARY else FinanceTone.WARNING
-            )
-            Spacer(Modifier.width(FinanceSpacing.sm))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    if (active) "صف بررسی فعال است" else "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر بررسی",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = content
-                )
-                Text(
-                    if (active) {
-                        "برای تأیید سریع به سمت تیک بکش یا برای جزئیات روی کارت بزن."
-                    } else {
-                        "پیشنهادهای برنامه را یک‌جا تأیید یا اصلاح کن."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = content.copy(alpha = 0.82f)
-                )
-            }
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(FinanceSpacing.xs))
             Text(
-                if (active) "در حال بررسی" else "شروع",
-                style = MaterialTheme.typography.labelLarge,
+                "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر بررسی",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = content
+                color = content,
+                maxLines = 2
             )
+            TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text("بررسی", color = content) }
         }
     }
 }
@@ -567,21 +546,21 @@ private fun TransactionSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
         ) {
             TransactionSummaryMetric(
-                label = "ورودی",
+                label = "ورودی · تومان",
                 valueToman = result.incomeToman,
                 amountsVisible = amountsVisible,
                 tone = FinanceTone.SUCCESS,
                 modifier = Modifier.weight(1f)
             )
             TransactionSummaryMetric(
-                label = "خروجی",
+                label = "خروجی · تومان",
                 valueToman = result.expenseToman,
                 amountsVisible = amountsVisible,
                 tone = FinanceTone.ERROR,
                 modifier = Modifier.weight(1f)
             )
             TransactionSummaryMetric(
-                label = "خالص",
+                label = "خالص · تومان",
                 valueToman = result.netToman,
                 amountsVisible = amountsVisible,
                 tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
@@ -844,6 +823,7 @@ private fun SwipeableTransactionCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
+                        modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         color = FinanceThemeTokens.colors.warningContainer
                     ) {
@@ -866,17 +846,17 @@ private fun SwipeableTransactionCard(
                                 } ?: "نیازمند دسته‌بندی",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = FinanceThemeTokens.colors.onWarningContainer,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(FinanceSpacing.xs))
                     if (quickConfirm) {
                         Button(
                             onClick = onQuickConfirm,
                             contentPadding = PaddingValues(horizontal = FinanceSpacing.md),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -1077,7 +1057,7 @@ private fun DuplicateMergeBanner(
             FinanceIconTile(Icons.Rounded.CheckCircle, contentDescription = null, tone = FinanceTone.SUCCESS)
             Spacer(Modifier.width(FinanceSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
-                Text("ادغام پیامک‌های تکراری", style = MaterialTheme.typography.titleSmall)
+                Text("جلوگیری از ثبت دوباره", style = MaterialTheme.typography.titleSmall)
                 Text(
                     buildString {
                         append("${MoneyFormatter.toPersianDigits(notice.duplicates.toString())} پیامک قبلاً ثبت شده بود و دوباره اضافه نشد")
