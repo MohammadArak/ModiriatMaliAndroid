@@ -88,4 +88,18 @@ class FinanceReportScopeTest {
         assertEquals(first, second)
         assertEquals(copies, rows)
     }
+
+    @Test fun excludedCounterpartyCannotCreateAnInternalTransferInConfirmedReports() {
+        val outgoing = row("transfer-out", 702_000).copy(category = TransferCategories.LEGACY,
+            contextKind = "TRANSFER", contextAmount = 700_000, contextAmountUnit = "TOMAN")
+        val incoming = row("transfer-in", 700_000, "PENDING", now + 1_000)
+            .copy(type = "INCOME", bankName = "پاسارگاد", accountHint = "5678")
+        val all = FinanceAnalytics.build(listOf(outgoing, incoming), nowMillis = now)
+        val confirmed = FinanceAnalytics.build(listOf(outgoing, incoming), nowMillis = now,
+            reportScope = FinanceReportScope.CONFIRMED_ONLY)
+        assertEquals(1, all.internalTransfers.size)
+        assertTrue(confirmed.internalTransfers.isEmpty())
+        assertEquals(702_000L, confirmed.expenseToman)
+        assertEquals(all.accounts, confirmed.accounts)
+    }
 }

@@ -34,5 +34,6 @@ class FinanceWidgetContentTest {
         val negative = financeWidgetContent(0L, true, 5, 0, true)
         assertEquals(missing.label, negative.label)
         assertEquals(missing.amount, negative.amount)
+        assertEquals(missing.footer, negative.footer)
     }
 }

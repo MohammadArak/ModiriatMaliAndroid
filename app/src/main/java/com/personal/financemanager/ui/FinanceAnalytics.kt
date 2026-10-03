@@ -218,7 +218,10 @@ internal object FinanceAnalytics {
             .filterNot { it.finished }
             .sumOf { it.remainingToman ?: 0L }
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
-        val real = TransferReporting.rows(rawReal, accountAnalysis.internalTransfers).filter(reportScope::includes)
+        val reportRows = rawReal.filter(reportScope::includes)
+        val reportingMatches = if (reportScope == FinanceReportScope.ALL_RECORDED) accountAnalysis.internalTransfers
+            else AccountAnalytics.build(reportRows, nowMillis).internalTransfers
+        val real = TransferReporting.rows(reportRows, reportingMatches)
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
         val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
@@ -436,7 +439,7 @@ internal object FinanceAnalytics {
         val anomalies = detectAnomalies(real, current.startAt, nowMillis)
         val insights = buildInsights(
             transactions = transactions,
-            accountAnalysis = accountAnalysis,
+            accountAnalysis = accountAnalysis.copy(internalTransfers = reportingMatches),
             wealth = wealth,
             categories = categories,
             budgetProgress = budgetProgress,
@@ -468,7 +471,7 @@ internal object FinanceAnalytics {
             anomalies = anomalies.take(6),
             accounts = accountAnalysis.accounts,
             totalLiquidityToman = accountAnalysis.totalLiquidityToman,
-            internalTransfers = accountAnalysis.internalTransfers.take(20),
+            internalTransfers = reportingMatches.take(20),
             wealth = wealth,
             insights = insights,
             reportScope = reportScope,

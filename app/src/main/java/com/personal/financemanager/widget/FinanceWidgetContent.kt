@@ -29,6 +29,8 @@ internal fun financeWidgetContent(
     }
     val footer = if (pendingCount > 0) {
         "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر تأیید"
+    } else if (masked) {
+        "برای دیدن جزئیات، برنامه را باز کنید"
     } else if (dailyToman != null) {
         "${MoneyFormatter.toPersianDigits(daysLeft.toString())} روز تا پایان ماه"
     } else {

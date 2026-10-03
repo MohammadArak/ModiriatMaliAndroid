@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -117,7 +116,7 @@ class HomeAndReportsTransactionsScreenshotTest {
         compose.onNodeWithTag("home-daily-estimate").assertTextEquals(MoneyFormatter.maskedToman())
         capture("phase8-home-hidden")
         scroll("home-list", "home-account-total")
-        compose.onNodeWithTag("home-account-total").assertTextContains(MoneyFormatter.maskedToman())
+        compose.onNodeWithTag("home-account-total").assertTextEquals("جمع مانده‌های ثبت‌شده · " + MoneyFormatter.maskedToman())
     }
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun accountsWithDoubleText() {
@@ -128,14 +127,16 @@ class HomeAndReportsTransactionsScreenshotTest {
         home(); scroll("home-list", "report-scope-CONFIRMED_ONLY")
         compose.onNodeWithTag("report-scope-CONFIRMED_ONLY").performClick().assertIsSelected()
         scroll("home-list", "home-net-amount")
-        compose.onNodeWithTag("home-net-amount").assertTextContains(MoneyFormatter.fullToman(16_800_000).removeSuffix(" تومان"))
+        compose.onNodeWithTag("home-net-amount").assertTextEquals(MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS,
+            MoneyFormatter.fullToman(16_800_000).removeSuffix(" تومان")) + " تومان")
         capture("phase8-home-confirmed")
         scroll("home-list", "home-account-total")
-        compose.onNodeWithTag("home-account-total").assertTextContains(MoneyFormatter.fullToman(26_000_000))
+        compose.onNodeWithTag("home-account-total").assertTextEquals("جمع مانده‌های ثبت‌شده · " + MoneyFormatter.fullToman(26_000_000))
         scroll("home-list", "report-scope-ALL_RECORDED")
         compose.onNodeWithTag("report-scope-ALL_RECORDED").performClick().assertIsSelected()
         scroll("home-list", "home-net-amount")
-        compose.onNodeWithTag("home-net-amount").assertTextContains(MoneyFormatter.fullToman(16_000_000).removeSuffix(" تومان"))
+        compose.onNodeWithTag("home-net-amount").assertTextEquals(MoneyFormatter.signed(MoneyFormatter.SIGN_PLUS,
+            MoneyFormatter.fullToman(16_000_000).removeSuffix(" تومان")) + " تومان")
     }
     @Test fun noIncomeDoesNotInventDailyBudget() {
         home(rows = rows().filter { it.type != "INCOME" })
