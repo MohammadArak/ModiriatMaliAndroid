@@ -161,6 +161,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    systemProperty("largeHistoryReport", layout.buildDirectory.file("reports/large-history/phase9.json").get().asFile.absolutePath)
     // Local accuracy report over a private SMS export; never committed (see SmsCorpusReportTest).
     systemProperty("smsCorpus", project.findProperty("smsCorpus")?.toString() ?: "")
     if (project.findProperty("screenshots") == "true") {

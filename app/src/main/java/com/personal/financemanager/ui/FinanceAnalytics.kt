@@ -743,56 +743,69 @@ internal object FinanceAnalytics {
                     it.transactionAt <= nowMillis
             }
             .sortedBy { it.transactionAt }
+        // Only strictly earlier timestamps are evidence. Publish each timestamp batch
+        // after evaluating it, and retain just the same 12/24 peers as before.
+        val merchantHistory = mutableMapOf<String, ArrayDeque<Long>>()
+        val categoryHistory = mutableMapOf<String, ArrayDeque<Long>>()
         val result = mutableListOf<AnomalyExpense>()
-        for (tx in expenses.filter { it.transactionAt >= monthStart }) {
-            val amount = amountToman(tx)
-            if (amount < 250_000L) continue
-            val key = identityKey(tx)
-            var baseline: Long? = null
-            var threshold = 2.2
-            var baselineKind = "سابقه همین پذیرنده"
-            if (key != null) {
-                val peers = expenses
-                    .filter { it.transactionAt < tx.transactionAt && identityKey(it) == key }
-                    .takeLast(12)
-                    .map(::amountToman)
-                    .filter { it > 0L }
-                if (peers.size >= 2) baseline = peers.medianLong()
+        var index = 0
+        while (index < expenses.size) {
+            var end = index + 1
+            while (end < expenses.size && expenses[end].transactionAt == expenses[index].transactionAt) end++
+            val batch = expenses.subList(index, end).map { tx ->
+                Triple(tx, identityKey(tx), effectiveCategory(tx))
             }
-            if (baseline == null) {
-                val category = effectiveCategory(tx)
-                val peers = expenses
-                    .filter { it.transactionAt < tx.transactionAt && effectiveCategory(it) == category }
-                    .takeLast(24)
-                    .map(::amountToman)
-                    .filter { it > 0L }
-                if (peers.size >= 6) {
-                    baseline = peers.medianLong()
-                    threshold = 3.0
-                    baselineKind = "میانه دسته $category"
+            for ((tx, key, category) in batch) {
+                if (tx.transactionAt < monthStart) continue
+                val amount = amountToman(tx)
+                if (amount < 250_000L) continue
+                var baseline: Long? = null
+                var threshold = 2.2
+                var baselineKind = "سابقه همین پذیرنده"
+                val merchantPeers = key?.let { merchantHistory[it] }
+                if (merchantPeers != null && merchantPeers.size >= 2) baseline = merchantPeers.toList().medianLong()
+                if (baseline == null) {
+                    val peers = categoryHistory[category]
+                    if (peers != null && peers.size >= 6) {
+                        baseline = peers.toList().medianLong()
+                        threshold = 3.0
+                        baselineKind = "میانه دسته $category"
+                    }
+                }
+                val base = baseline?.coerceAtLeast(1L) ?: continue
+                val multiplier = amount.toDouble() / base
+                val difference = amount - base
+                if (multiplier >= threshold && difference >= 400_000L) {
+                    val severity = if (multiplier >= 4.0 || difference >= 2_000_000L) {
+                        AnomalySeverity.HIGH
+                    } else {
+                        AnomalySeverity.MEDIUM
+                    }
+                    result += AnomalyExpense(
+                        transactionId = tx.id,
+                        identity = identityLabel(tx),
+                        category = effectiveCategory(tx),
+                        amountToman = amount,
+                        baselineToman = base,
+                        multiplier = multiplier,
+                        transactionAt = tx.transactionAt,
+                        severity = severity,
+                        reason = "$baselineKind حدود ${MoneyFormatter.fullToman(base)} بوده است"
+                    )
                 }
             }
-            val base = baseline?.coerceAtLeast(1L) ?: continue
-            val multiplier = amount.toDouble() / base
-            val difference = amount - base
-            if (multiplier >= threshold && difference >= 400_000L) {
-                val severity = if (multiplier >= 4.0 || difference >= 2_000_000L) {
-                    AnomalySeverity.HIGH
-                } else {
-                    AnomalySeverity.MEDIUM
+            for ((tx, key, category) in batch) {
+                val amount = amountToman(tx)
+                key?.let {
+                    val peers = merchantHistory.getOrPut(it) { ArrayDeque() }
+                    peers.addLast(amount)
+                    if (peers.size > 12) peers.removeFirst()
                 }
-                result += AnomalyExpense(
-                    transactionId = tx.id,
-                    identity = identityLabel(tx),
-                    category = effectiveCategory(tx),
-                    amountToman = amount,
-                    baselineToman = base,
-                    multiplier = multiplier,
-                    transactionAt = tx.transactionAt,
-                    severity = severity,
-                    reason = "$baselineKind حدود ${MoneyFormatter.fullToman(base)} بوده است"
-                )
+                val peers = categoryHistory.getOrPut(category) { ArrayDeque() }
+                peers.addLast(amount)
+                if (peers.size > 24) peers.removeFirst()
             }
+            index = end
         }
         return result.sortedWith(
             compareByDescending<AnomalyExpense> { it.severity.ordinal }

@@ -115,6 +115,11 @@ object AccountAnalytics {
             .filter { it.type == "INCOME" && accountKey(it) != null }
             .sortedBy { it.transactionAt }
 
+        val incomingAccounts = incoming.map { accountKey(it) }
+        val incomingAmounts = incoming.map { MoneyFormatter.toToman(it.amount, it.amountUnit) }
+        var windowStart = 0
+        var windowEnd = 0
+
         val usedIncoming = mutableSetOf<String>()
         val matches = mutableListOf<InternalTransferMatch>()
 
@@ -123,20 +128,22 @@ object AccountAnalytics {
             val expectedAmount = expectedTransferAmountToman(out)
             if (expectedAmount <= 0L) continue
             // A false positive would hide a real expense, so automatic matching is intentionally strict.
-            val candidates = incoming
-                .asSequence()
-                .filter { it.id !in usedIncoming }
-                .filter { accountKey(it) != outKey }
-                .map { candidate ->
-                    val candidateAmount = MoneyFormatter.toToman(candidate.amount, candidate.amountUnit)
-                    val amountDiff = abs(candidateAmount - expectedAmount)
-                    val timeDiff = abs(candidate.transactionAt - out.transactionAt)
-                    Triple(candidate, amountDiff, timeDiff)
+            val earliest = if (out.transactionAt < Long.MIN_VALUE + INTERNAL_TRANSFER_WINDOW_MS)
+                Long.MIN_VALUE else out.transactionAt - INTERNAL_TRANSFER_WINDOW_MS
+            val latest = if (out.transactionAt > Long.MAX_VALUE - INTERNAL_TRANSFER_WINDOW_MS)
+                Long.MAX_VALUE else out.transactionAt + INTERNAL_TRANSFER_WINDOW_MS
+            while (windowStart < incoming.size && incoming[windowStart].transactionAt < earliest) windowStart++
+            if (windowEnd < windowStart) windowEnd = windowStart
+            while (windowEnd < incoming.size && incoming[windowEnd].transactionAt <= latest) windowEnd++
+            // Both lists are ordered by time. Account/amount evidence and ambiguity
+            // rules remain unchanged; unrelated years are never revisited per debit.
+            val candidates = (windowStart until windowEnd).asSequence()
+                .filter { incoming[it].id !in usedIncoming && incomingAccounts[it] != outKey }
+                .map { position ->
+                    Triple(incoming[position], abs(incomingAmounts[position] - expectedAmount),
+                        abs(incoming[position].transactionAt - out.transactionAt))
                 }
-                .filter { (_, amountDiff, timeDiff) ->
-                    amountDiff <= INTERNAL_TRANSFER_AMOUNT_TOLERANCE_TOMAN &&
-                        timeDiff <= INTERNAL_TRANSFER_WINDOW_MS
-                }
+                .filter { (_, amountDiff, _) -> amountDiff <= INTERNAL_TRANSFER_AMOUNT_TOLERANCE_TOMAN }
                 .sortedWith(compareBy<Triple<TransactionEntity, Long, Long>> { it.second }.thenBy { it.third })
                 .toList()
             if (candidates.isEmpty()) continue
