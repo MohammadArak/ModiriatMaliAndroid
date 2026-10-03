@@ -71,6 +71,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,6 +117,14 @@ internal fun FinanceTransactionListScreen(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var bank by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    // A deletion request belongs to this screen session; never restore a destructive prompt.
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    val currentDelete = pendingDelete?.let { requested ->
+        rows.firstOrNull { it.id == requested.id && it.deletedAt == null }
+    }
+    LaunchedEffect(pendingDelete?.id, currentDelete) {
+        if (pendingDelete != null && currentDelete == null) pendingDelete = null
+    }
 
     val pendingCount = remember(rows) { rows.count { it.deletedAt == null && it.status == "PENDING" } }
     val categories = remember(rows) { transactionCategories(rows) }
@@ -283,7 +295,7 @@ internal fun FinanceTransactionListScreen(
                             compact = compact,
                             onClick = { onClick(transaction) },
                             onQuickConfirm = { onQuickConfirm(transaction) },
-                            onDelete = { onDelete(transaction) }
+                            onDelete = { pendingDelete = transaction }
                         )
                     }
                 }
@@ -322,11 +334,30 @@ internal fun FinanceTransactionListScreen(
                         compact = compact,
                         onClick = { onClick(transaction) },
                         onQuickConfirm = { onQuickConfirm(transaction) },
-                        onDelete = { onDelete(transaction) }
+                        onDelete = { pendingDelete = transaction }
                     )
                 }
             }
         }
+    }
+
+    if (currentDelete != null) {
+        val changed = currentDelete != pendingDelete
+        TransactionDeleteConfirmation(
+            transaction = currentDelete,
+            amountsVisible = amountsVisible,
+            changed = changed,
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                if (pendingDelete?.id == currentDelete.id) {
+                    if (changed) pendingDelete = currentDelete
+                    else {
+                        pendingDelete = null
+                        onDelete(currentDelete)
+                    }
+                }
+            }
+        )
     }
 
     if (showFilters) {
@@ -752,7 +783,7 @@ private fun TransactionDayHeader(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeableTransactionCard(
+internal fun SwipeableTransactionCard(
     transaction: TransactionEntity,
     amountsVisible: Boolean,
     compact: Boolean,
@@ -771,7 +802,8 @@ private fun SwipeableTransactionCard(
 
                 SwipeToDismissBoxValue.EndToStart -> {
                     onDelete()
-                    true
+                    // The confirmation dialog owns deletion. Keep this row visible on cancellation.
+                    false
                 }
 
                 SwipeToDismissBoxValue.Settled -> false
@@ -800,6 +832,7 @@ private fun SwipeableTransactionCard(
             val alignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart
             Row(
                 modifier = Modifier
+                    .clearAndSetSemantics { }
                     .fillMaxSize()
                     .background(actionColor)
                     .wrapContentSize(alignment)
@@ -821,7 +854,14 @@ private fun SwipeableTransactionCard(
         }
     ) {
         FinanceCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("transaction-card-${transaction.id}")
+                .semantics {
+                    customActions = buildList {
+                        add(CustomAccessibilityAction("جزئیات و ویرایش تراکنش") { onClick(); true })
+                        if (quickConfirm) add(CustomAccessibilityAction("تأیید پیشنهاد تراکنش") { onQuickConfirm(); true })
+                        add(CustomAccessibilityAction("درخواست حذف تراکنش") { onDelete(); true })
+                    }
+                },
             contentPadding = PaddingValues(0.dp),
             onClick = onClick
         ) {
@@ -831,6 +871,7 @@ private fun SwipeableTransactionCard(
                 amountsVisible = amountsVisible,
                 embedded = true
             )
+            TransactionActionsMenu(transaction.id, onClick, onDelete)
             if (transaction.status == "PENDING") {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = FinanceSpacing.sm))
                 Row(
