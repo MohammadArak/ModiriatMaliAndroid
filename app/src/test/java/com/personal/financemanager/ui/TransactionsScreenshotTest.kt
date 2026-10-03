@@ -2,6 +2,10 @@ package com.personal.financemanager.ui
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,7 +58,9 @@ class TransactionsScreenshotTest {
                 val density = LocalDensity.current.density
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
                     LocalDensity provides Density(density, fontScale)) {
-                    FinanceTransactionListScreen(rows, false, {}, visible, {}, {}, {}, {})
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        FinanceTransactionListScreen(rows, false, {}, visible, {}, {}, {}, {})
+                    }
                 }
             }
         }
