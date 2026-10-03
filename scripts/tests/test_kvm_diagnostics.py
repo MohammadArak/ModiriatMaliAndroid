@@ -1,4 +1,6 @@
 import errno
+import contextlib
+import io
 import importlib.util
 import json
 import stat
@@ -60,7 +62,8 @@ class KvmDiagnosticsTest(unittest.TestCase):
 
     def test_required_mode_fails_and_persists_diagnostic_without_private_metadata(self):
         result = dict(kvmUsable=False, status='missing_device', apiVersion=None, deviceAcceptance=False, nativeTestsExecuted=0)
-        with tempfile.TemporaryDirectory() as directory, patch.object(diagnostics, 'collect', return_value=result):
+        with tempfile.TemporaryDirectory() as directory, patch.object(diagnostics, 'collect', return_value=result), \
+                contextlib.redirect_stdout(io.StringIO()):
             output = Path(directory) / 'result.json'
             self.assertEqual(1, diagnostics.main(['--output', str(output), '--require']))
             self.assertEqual(result, json.loads(output.read_text(encoding='utf-8')))
