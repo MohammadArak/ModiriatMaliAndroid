@@ -1,3 +1,31 @@
+# مرجع جاری مرحلهٔ۶ — پوش و ساخت 2026-10-03
+
+اصلاح جلوگیری از ثبت رسید فروشنده به‌عنوان پیام بانک با GitHub plugin و commit `b646ee50626716218e47c6d55f6a1919a471e1a1`، tree `dc2ba7809f214091ba194279f3bb0e4cf9c93770` روی شاخه `codex/financial-integrity-2026-09-30` پوش شد. ref از GitHub دوباره خوانده و تمام310 blob و mode تطبیق شدند؛ main همچنان `c45f1de10418d5e906d49f99e9a2562f3a86a6a7` و PR45 باز و draft است. پس از این commit فقط اسناد نهایی به‌روز می‌شوند؛ SHA/tree نهایی تحویل و برابری تمام فایل‌های غیرمستند با commit ساخت در `git-push-verification.json` ثبت می‌شود.
+
+## رفتار اصلاح و داده
+
+parser عمومی بانک را از فرستندهٔ شناخته‌شده یا سربرگ صریح ابتدای متن تعیین می‌کند؛ ذکر بانک در وسط رسید اپراتور/فروشنده یا URL کافی نیست. تشخیص نامزدها حفظ شده و رسید به‌صورت UNRECOGNIZED/BANK_NOT_FOUND قابل بررسی است؛ الگوی سفارشی صریح کاربر همچنان قابل استفاده است. parser اختصاصی ملت/مهر و context، هویت SMS مرحله۵، اسکیما و sync تغییری نکردند. هفت fixture جدید کاملاً مصنوعی‌اند و مجموع104 آزمون محلی موفق بود. تغییر غیرمستند نسبت به phase5 فقط BankDetector، GenericBankSmsParser و BankReceiptSafetyTest است.
+
+گزارش خصوصی پیامک‌ها و داده‌های مالی ردیفی در خروجی محلیِ تحلیل باقی می‌مانند؛ raw XML، JSON/CSV تحلیل، اعداد/نام‌ها/فرستندهٔ واقعی در GitHub یا CI بارگذاری نشدند. آموزش ML یا دقت بدون ground-truth ادعا نمی‌شود. فایل ادامهٔ کارِ خصوصی در ModiriatMaliAndroid-sms-review-2026-10-03 برای مسیر داده مرجع است. عبارت‌های «اتصال خراب/پوش نشده/APK جدید ساخته نشده» در تحویل قبلی تاریخچه‌اند؛ اتصال GitHub plugin اکنون کار می‌کند. از CLI با اعتبار نامعتبر قبلی استفاده نشد.
+
+## شواهد ساخت
+
+[run37110243566](https://github.com/MohammadArak/ModiriatMaliAndroid/actions/runs/37110243566)، self-hosted[linux,x64]، codehead همان commit بالا:
+
+- 198 unit در42 کلاس و48server، بدون failure/error/skipped، از XML artifact دانلودشده تأیید شدند.2meta-gate نیز موفق است.104محلی بخشی از unit هستند و با آن جمع نشوند.
+- KotlinDebug/Release، Room/KSP، lintRelease، schema و هر دو APK موفق.4تصویر کنترل‌شدهٔ فهرست با دادهٔ مصنوعی نیز موفق‌اند؛ کد UI این مرحله تغییر نکرده است و این تصاویر پذیرش دستگاه محسوب نمی‌شوند.
+- native: 15 تست الزامی، 0 اجرا، پذیرش `False`. نتیجهٔ کلی run `failure`؛ علت یا محدودیت: Required native tests cannot run: /dev/kvm is not usable; device acceptance remains unverified..
+- APK برنامه SHA256=`555f67ecb6b1360008204cb38b08b5b63b2f82340ea43973d24065618abf23ed`، package=com.personal.financemanager.experimental، نسخه2.6.0-test/code27/min26. APKinstrumentation SHA256=`76018ac13a3f6f754fb91fb38eadd349c4803e4e76cd9888087a66d20adc6b3b`. امضای debug، packageهای هر دو و گواهی مشترک بررسی شده‌اند. ZIP artifact SHA256=`9524ffdbc7b31e8bb7815e82ddb8d73d1d956a61f891f893aa1b1ea3d5da6559`؛ digestGitHub، CRC، تمام checksumها و BUILD_ID کنترل شدند.
+
+## تحویل و ادامه
+
+سورس جاری `ModiriatMaliAndroid-fixes-phase6`؛ خروجی به‌روز `ModiriatMaliAndroid-phase6-push-2026-10-03`. بستهٔ phase6-delivery شامل سورس310فایل، patchازphase5، manifest و رسیدGit، APKبرنامه/تست و XML نتایج، سند رفتار و handoff است. hash/CRC/bytes/mode و patch-check در DELIVERY_VERIFICATION.json ثبت می‌شوند. فایل CURRENT کنار APK تازه‌تر از handoff زمان ساخت داخل artifact است؛ فایل قبلی و بستهٔ تحلیل اولیه snapshots تاریخی‌اند.
+
+باقی‌مانده: اجرای موفق15native و پذیرش دو گوشی؛ بررسی تکراری‌های قدیمی و context مبهم با حفظ هر دو؛ پیش‌نمایش import/صف بررسی و برچسب انسانیِ corpus مستقل؛ سپس benchmark و تصمیم انتشار هماهنگ سرور1.6.0/کلاینت. محدودیت بانک از سربرگ می‌تواند قالب ناشناخته با senderعددی و نام بانک در وسط متن را به review ببرد؛ این داده حذف نمی‌شود و برای پوشش دقیق fixture لازم است. تشخیص بانک اصالت قطعی پیام یا وقوع پرداخت را تضمین نمی‌کند. gateKVM را تضعیف نکنید؛ release/merge/deploy انجام نشده‌اند.
+
+مجوز پوش هر مرحله موجود است؛ قبل از کار بعدی live ref و parent را بررسی، hash/mode/tree را تطبیق و pushnonforce را readback کنید. raw/privatecorpus وارد tree نشود؛ هیچ نیاز به تأیید دوبارهٔ همین پوش نیست. خطای قدیمی transportGitHub در این نوبت رفع شد؛ خطای محیط را از خطای محصول جدا نگه دارید.
+
+---
 # ادامهٔ مرحلهٔ۶ — 2026-10-03
 
 گزارش خصوصی همهٔ پیامک‌های تحویل‌شده و فایل ادامهٔ تحلیل در خروجی محلی آماده شده‌اند. دادهٔ خام، داده‌های مالی ردیفی و گزارش مخصوص corpus وارد سورس یا گیت نشده‌اند. هیچ آموزش ML یا درصد دقتِ بدون برچسب انسانی ادعا نمی‌شود. بخش مرحلهٔ۵ و عبارت «corpus دریافت نشده» در تاریخچهٔ پایین، وضعیت زمان آن تحویل است و اکنون جاری نیست.
