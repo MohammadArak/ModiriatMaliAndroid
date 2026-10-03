@@ -68,6 +68,7 @@ private fun FinanceManagerContent(
     requestedTransactionId: String?,
     onTransactionRequestHandled: () -> Unit
 ) {
+    val displaySettings by vm.displaySettings.collectAsStateWithLifecycle()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val duplicateReport by vm.duplicateReport.collectAsStateWithLifecycle()
@@ -215,6 +216,8 @@ private fun FinanceManagerContent(
                 AppTab.HOME -> FinanceHomeScreen(
                     snapshot = reportSnapshot,
                     onReportScopeChange = vm::setReportScope,
+                    displaySettings = displaySettings,
+                    onToggleSection = vm::toggleHomeSection,
                     transactions = transactions,
                     pendingCount = pending.size,
                     onReview = {
@@ -325,7 +328,9 @@ private fun FinanceManagerContent(
                     duplicateNotice = duplicateNotice,
                     onDismissDuplicateNotice = { importStats.dismiss() },
                     duplicateCandidateCount = duplicateReport.candidates.size,
-                    onOpenDuplicateReview = { showDuplicateReview = true }
+                    onOpenDuplicateReview = { showDuplicateReview = true },
+                    compact = displaySettings.compactTransactions,
+                    onCompactChange = vm::setCompactTransactions
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(

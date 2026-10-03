@@ -39,6 +39,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class FinanceViewModel(application: Application) : AndroidViewModel(application) {
+    private val displayPreferences = FinanceDisplayPreferences(application)
+    private val _displaySettings = MutableStateFlow(displayPreferences.read())
+    val displaySettings = _displaySettings.asStateFlow()
+    fun setCompactTransactions(compact: Boolean) = saveDisplaySettings(_displaySettings.value.copy(compactTransactions = compact))
+    fun toggleHomeSection(section: HomeSection) = saveDisplaySettings(_displaySettings.value.toggle(section))
+    private fun saveDisplaySettings(next: FinanceDisplaySettings) {
+        displayPreferences.save(next)
+        _displaySettings.value = next
+    }
     private val transactionsRepo = TransactionRepository(application)
     private val patternRepo = SmsPatternRepository(application)
     private val learningRepo = LearningRuleRepository(application)

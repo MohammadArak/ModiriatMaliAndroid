@@ -97,7 +97,9 @@ internal fun FinanceHomeScreen(
     installments: List<InstallmentSeries> = emptyList(),
     onOpenInstallments: () -> Unit = onOpenWealth,
     onReportScopeChange: (FinanceReportScope) -> Unit = {},
-    today: LocalDate = LocalDate.now(ZoneId.systemDefault())
+    today: LocalDate = LocalDate.now(ZoneId.systemDefault()),
+    displaySettings: FinanceDisplaySettings = FinanceDisplaySettings(),
+    onToggleSection: (HomeSection) -> Unit = {}
 ) {
     val upcoming = homeUpcomingPayments(snapshot.recurringExpenses)
     val pace = homeSafeToSpend(snapshot, today)
@@ -147,7 +149,9 @@ internal fun FinanceHomeScreen(
         if (snapshot.accounts.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.xl)
-                HomeSectionTitle(title = "آخرین ماندهٔ پیامک حساب‌ها")
+                HomeDisclosureHeader(HomeSection.ACCOUNTS, "آخرین ماندهٔ پیامک حساب‌ها",
+                    displaySettings.expanded(HomeSection.ACCOUNTS), { onToggleSection(HomeSection.ACCOUNTS) })
+                if (displaySettings.expanded(HomeSection.ACCOUNTS)) {
                 Column(Modifier.padding(horizontal = FinanceSpacing.sectionHorizontal)) {
                     Text("جمع مانده‌های ثبت‌شده · " + privateAmount(amountsVisible,
                         MoneyFormatter.fullToman(snapshot.totalLiquidityToman)),
@@ -158,30 +162,34 @@ internal fun FinanceHomeScreen(
                     Spacer(Modifier.height(FinanceSpacing.sm))
                 }
                 HomeAccountsRow(accounts = snapshot.accounts, amountsVisible = amountsVisible)
+                }
             }
         }
         if (budgets.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.xl)
-                HomeBudgetsCard(
-                    monthLabel = PersianDateFormatter.monthLabel(today),
+                HomeDisclosureHeader(HomeSection.BUDGETS, "بودجه‌های ${PersianDateFormatter.monthLabel(today)}",
+                    displaySettings.expanded(HomeSection.BUDGETS), { onToggleSection(HomeSection.BUDGETS) }, "همه", onOpenAnalytics)
+                if (displaySettings.expanded(HomeSection.BUDGETS)) HomeBudgetsCard(
                     budgets = budgets,
-                    amountsVisible = amountsVisible,
-                    onOpenAll = onOpenAnalytics
+                    amountsVisible = amountsVisible
                 )
             }
         }
         if (upcoming.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.md)
-                HomeUpcomingCard(payments = upcoming, today = today, amountsVisible = amountsVisible)
+                HomeDisclosureHeader(HomeSection.UPCOMING, "پرداخت‌های پیش رو",
+                    displaySettings.expanded(HomeSection.UPCOMING), { onToggleSection(HomeSection.UPCOMING) })
+                if (displaySettings.expanded(HomeSection.UPCOMING)) HomeUpcomingCard(payments = upcoming, today = today, amountsVisible = amountsVisible)
             }
         }
         if (installments.any { !it.finished }) {
             item {
                 HomeSpacer(FinanceSpacing.xl)
-                HomeSectionTitle(title = "اقساط", actionLabel = "همه اقساط", onAction = onOpenInstallments)
-                HomeInstallmentsCard(
+                HomeDisclosureHeader(HomeSection.INSTALLMENTS, "اقساط",
+                    displaySettings.expanded(HomeSection.INSTALLMENTS), { onToggleSection(HomeSection.INSTALLMENTS) }, "همه اقساط", onOpenInstallments)
+                if (displaySettings.expanded(HomeSection.INSTALLMENTS)) HomeInstallmentsCard(
                     series = installments,
                     amountsVisible = amountsVisible,
                     nowMillis = System.currentTimeMillis(),
@@ -192,18 +200,22 @@ internal fun FinanceHomeScreen(
         goalPortfolio.nextGoal?.let { goal ->
             item {
                 HomeSpacer(FinanceSpacing.xl)
-                HomeSectionTitle(title = "هدف بعدی", actionLabel = "همه اهداف", onAction = onOpenWealth)
-                FinanceGoalMiniCard(goal = goal, onOpen = onOpenWealth, amountsVisible = amountsVisible)
+                HomeDisclosureHeader(HomeSection.GOALS, "هدف بعدی",
+                    displaySettings.expanded(HomeSection.GOALS), { onToggleSection(HomeSection.GOALS) }, "همه اهداف", onOpenWealth)
+                if (displaySettings.expanded(HomeSection.GOALS)) FinanceGoalMiniCard(goal = goal, onOpen = onOpenWealth, amountsVisible = amountsVisible)
             }
         }
         item {
             HomeSpacer(FinanceSpacing.xl)
-            HomeSectionTitle(
+            HomeDisclosureHeader(
+                section = HomeSection.RECENT,
+                expanded = displaySettings.expanded(HomeSection.RECENT),
+                onToggle = { onToggleSection(HomeSection.RECENT) },
                 title = "آخرین تراکنش‌ها",
                 actionLabel = if (transactions.isEmpty()) null else "مشاهده همه",
                 onAction = if (transactions.isEmpty()) null else onOpenTransactions
             )
-            HomeRecentTransactions(
+            if (displaySettings.expanded(HomeSection.RECENT)) HomeRecentTransactions(
                 transactions = transactions.take(5),
                 amountsVisible = amountsVisible,
                 onOpenTransaction = onOpenTransaction,
@@ -400,6 +412,7 @@ private fun HomeReviewBanner(pendingCount: Int, onReview: () -> Unit) {
             .padding(horizontal = FinanceSpacing.pageHorizontal)
             .clip(MaterialTheme.shapes.large)
             .background(semantic.warningContainer)
+            .testTag("home-review-banner")
             .clickable(role = Role.Button, onClick = onReview)
             .padding(horizontal = FinanceSpacing.md, vertical = FinanceSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
@@ -646,10 +659,8 @@ private data class HomeQuickAction(
 
 @Composable
 private fun HomeBudgetsCard(
-    monthLabel: String,
     budgets: List<BudgetProgress>,
-    amountsVisible: Boolean,
-    onOpenAll: () -> Unit
+    amountsVisible: Boolean
 ) {
     val semantic = FinanceThemeTokens.colors
     FinanceCard(
@@ -658,24 +669,6 @@ private fun HomeBudgetsCard(
             .padding(horizontal = FinanceSpacing.pageHorizontal),
         contentPadding = PaddingValues(start = FinanceSpacing.md, end = FinanceSpacing.md, bottom = FinanceSpacing.md, top = FinanceSpacing.xs)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(
-                "بودجه‌های ${monthLabel.substringBefore(' ')}",
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                "همه",
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClick = onOpenAll)
-                    .padding(horizontal = FinanceSpacing.xs, vertical = FinanceSpacing.sm),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
         budgets.forEachIndexed { index, budget ->
             if (index > 0) Spacer(Modifier.height(FinanceSpacing.md))
             val over = budget.ratio >= 1.0
@@ -724,7 +717,7 @@ private fun HomeUpcomingCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(
-                "پرداخت‌های پیش رو",
+                "برآورد از پرداخت‌های تکراری",
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() },

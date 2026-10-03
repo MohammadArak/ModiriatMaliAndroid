@@ -68,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +95,9 @@ internal fun FinanceTransactionListScreen(
     duplicateNotice: com.personal.financemanager.sms.DuplicateMergeNotice? = null,
     onDismissDuplicateNotice: () -> Unit = {},
     duplicateCandidateCount: Int = 0,
-    onOpenDuplicateReview: (() -> Unit)? = null
+    onOpenDuplicateReview: (() -> Unit)? = null,
+    compact: Boolean = false,
+    onCompactChange: (Boolean) -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(requestedQuery) {
@@ -159,7 +162,7 @@ internal fun FinanceTransactionListScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("transaction-list"),
         contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
     ) {
         // Header, search, filters and summary scroll with the list so the transactions
@@ -206,6 +209,7 @@ internal fun FinanceTransactionListScreen(
                     }
                 }
 
+                TransactionDensityControl(compact, onCompactChange)
                 TransactionQuickFilters(
                     state = filterState,
                     pendingCount = pendingCount,
@@ -276,6 +280,7 @@ internal fun FinanceTransactionListScreen(
                         SwipeableTransactionCard(
                             transaction = transaction,
                             amountsVisible = amountsVisible,
+                            compact = compact,
                             onClick = { onClick(transaction) },
                             onQuickConfirm = { onQuickConfirm(transaction) },
                             onDelete = { onDelete(transaction) }
@@ -314,6 +319,7 @@ internal fun FinanceTransactionListScreen(
                     SwipeableTransactionCard(
                         transaction = transaction,
                         amountsVisible = amountsVisible,
+                        compact = compact,
                         onClick = { onClick(transaction) },
                         onQuickConfirm = { onQuickConfirm(transaction) },
                         onDelete = { onDelete(transaction) }
@@ -749,6 +755,7 @@ private fun TransactionDayHeader(
 private fun SwipeableTransactionCard(
     transaction: TransactionEntity,
     amountsVisible: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
     onQuickConfirm: () -> Unit,
     onDelete: () -> Unit
@@ -818,7 +825,8 @@ private fun SwipeableTransactionCard(
             contentPadding = PaddingValues(0.dp),
             onClick = onClick
         ) {
-            FinanceTransactionRow(
+            if (compact) CompactTransactionRow(transaction, amountsVisible)
+            else FinanceTransactionRow(
                 tx = transaction,
                 amountsVisible = amountsVisible,
                 embedded = true
