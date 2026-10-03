@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -34,6 +36,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** Production dialogs with synthetic data; no financial database or real SMS provider. */
 @RunWith(RobolectricTestRunner::class)
@@ -83,13 +87,20 @@ class ImportAndDuplicatesTransactionsScreenshotTest {
     }
     @Test fun duplicateComparisonKeepsBothUntilExplicitChoice() {
         var keptBoth = 0; var removals = 0
-        content { FinanceDuplicateReviewSheet(candidates(), true, false, false, {}, {}, { keptBoth++ }, { _, _ -> removals++ }, {}, {}) }
+        val feedback = SnackbarHostState()
+        lateinit var scope: CoroutineScope
+        content {
+            scope = rememberCoroutineScope()
+            FinanceDuplicateReviewSheet(candidates(), true, false, false, {}, {}, { keptBoth++ }, { _, _ -> removals++ }, {}, {}, feedback)
+        }
         assertEquals(0, keptBoth)
         assertEquals(0, removals)
         capture("phase7-duplicate-review-light")
         compose.onNodeWithText("حفظ هر دو").performScrollTo().performClick()
         assertEquals(1, keptBoth)
         assertEquals(0, removals)
+        compose.runOnIdle { scope.launch { feedback.showSnackbar("هر دو نسخه حفظ شدند") } }
+        compose.onNodeWithText("هر دو نسخه حفظ شدند").assertExists()
     }
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun darkLargeTextComparison() {

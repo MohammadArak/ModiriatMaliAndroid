@@ -407,7 +407,8 @@ private fun FinanceManagerContent(
                 })
             } },
             onOpen = { row -> showDuplicateReview = false; selected = row },
-            onReset = { vm.resetDuplicateReviews { saved -> if (!saved) duplicateMessage("بازکردن بررسی‌ها انجام نشد") } })
+            onReset = { vm.resetDuplicateReviews { saved -> if (!saved) duplicateMessage("بازکردن بررسی‌ها انجام نشد") } },
+            snackbarHostState = snackbarHostState)
     }
 
     selected?.let { tx ->
