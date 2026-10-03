@@ -22,9 +22,10 @@ internal fun financeWidgetContent(
         else -> MoneyFormatter.fullToman(dailyToman)
     }
     val label = when {
+        masked -> "برآورد روزانه از خالص ماه"
         dailyToman == null -> "هنوز درآمدی برای این ماه ثبت نشده"
-        overspent && !masked -> "بودجه این ماه تمام شده"
-        else -> "امروز می‌توانید خرج کنید"
+        overspent -> "خالص ماه پس از پرداخت‌های پیش رو کافی نیست"
+        else -> "برآورد روزانه از خالص ماه"
     }
     val footer = if (pendingCount > 0) {
         "${MoneyFormatter.toPersianDigits(pendingCount.toString())} تراکنش منتظر تأیید"

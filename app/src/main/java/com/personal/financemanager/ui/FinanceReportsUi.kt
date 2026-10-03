@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -124,6 +125,7 @@ internal fun FinanceMonthComparisonHero(
             Spacer(Modifier.height(17.dp))
             Text(
                 financeAmountText(comparison.current.expenseToman, amountsVisible),
+                modifier = Modifier.testTag("report-current-expense"),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
                 color = semantic.expense,

@@ -168,7 +168,9 @@ internal data class FinanceSnapshot(
     val wealth: WealthSummary,
     val insights: List<FinanceInsight>,
     val pace: SpendingPace? = null,
-    val topPayees: List<PayeeTotal> = emptyList()
+    val topPayees: List<PayeeTotal> = emptyList(),
+    val reportScope: FinanceReportScope = FinanceReportScope.ALL_RECORDED,
+    val pendingReviewCount: Int = comparison.current.pendingCount
 )
 
 /**
@@ -205,7 +207,8 @@ internal object FinanceAnalytics {
         wealthItems: List<WealthItemEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis(),
         installmentTotals: Map<String, Int> = emptyMap(),
-        installmentBindings: Map<String, String> = emptyMap()
+        installmentBindings: Map<String, String> = emptyMap(),
+        reportScope: FinanceReportScope = FinanceReportScope.ALL_RECORDED
     ): FinanceSnapshot {
         val zone = ZoneId.systemDefault()
         val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
@@ -215,7 +218,7 @@ internal object FinanceAnalytics {
             .filterNot { it.finished }
             .sumOf { it.remainingToman ?: 0L }
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
-        val real = TransferReporting.rows(rawReal, accountAnalysis.internalTransfers)
+        val real = TransferReporting.rows(rawReal, accountAnalysis.internalTransfers).filter(reportScope::includes)
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
         val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
@@ -467,7 +470,12 @@ internal object FinanceAnalytics {
             totalLiquidityToman = accountAnalysis.totalLiquidityToman,
             internalTransfers = accountAnalysis.internalTransfers.take(20),
             wealth = wealth,
-            insights = insights
+            insights = insights,
+            reportScope = reportScope,
+            pendingReviewCount = rawReal.count { tx ->
+                tx.deletedAt == null && tx.status == "PENDING" &&
+                    tx.transactionAt in current.startAt until current.endAt
+            }
         )
     }
 

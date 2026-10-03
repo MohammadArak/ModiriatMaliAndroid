@@ -89,6 +89,7 @@ private fun FinanceManagerContent(
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
     }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val reportSnapshot by vm.reportSnapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val learningRules by vm.learningRules.collectAsStateWithLifecycle()
@@ -212,7 +213,8 @@ private fun FinanceManagerContent(
         ) {
             when (tab) {
                 AppTab.HOME -> FinanceHomeScreen(
-                    snapshot = snapshot,
+                    snapshot = reportSnapshot,
+                    onReportScopeChange = vm::setReportScope,
                     transactions = transactions,
                     pendingCount = pending.size,
                     onReview = {
@@ -327,8 +329,9 @@ private fun FinanceManagerContent(
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
-                    snapshot = snapshot,
-                    transactions = transactions,
+                    snapshot = reportSnapshot,
+                    onReportScopeChange = vm::setReportScope,
+                    transactions = transactions.filter(reportSnapshot.reportScope::includes),
                     budgets = budgets,
                     onOpenTag = { tag ->
                         reviewOnly = false

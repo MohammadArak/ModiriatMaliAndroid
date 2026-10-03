@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -225,6 +226,23 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         SharingStarted.WhileSubscribed(5_000),
         FinanceAnalytics.build(emptyList(), emptyList(), emptyList())
     )
+
+    private val _reportScope = MutableStateFlow(FinanceReportScope.ALL_RECORDED)
+
+    fun setReportScope(scope: FinanceReportScope) { _reportScope.value = scope }
+
+    /** The default reuses the existing calculation; the optional lens runs off the UI thread. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val reportSnapshot: StateFlow<FinanceSnapshot> = _reportScope
+        .flatMapLatest { scope ->
+            if (scope == FinanceReportScope.ALL_RECORDED) snapshot
+            else combine(transactions, allBudgets, wealthItems, allRules) { rows, limits, wealth, rules ->
+                FinanceAnalytics.build(rows, limits, wealth,
+                    installmentTotals = InstallmentPlanRule.totals(rules),
+                    installmentBindings = InstallmentPlanRule.bindings(rules), reportScope = scope)
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            FinanceAnalytics.build(emptyList()))
 
     val goalPortfolio: StateFlow<GoalPortfolio> = combine(financialGoals, goalMovements, snapshot) { goals, movements, finance ->
         GoalAnalytics.build(goals, movements, finance.incomeToman)

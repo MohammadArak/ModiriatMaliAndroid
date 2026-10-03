@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,9 +95,10 @@ internal fun FinanceHomeScreen(
     amountsVisible: Boolean,
     onAmountsVisibilityChange: (Boolean) -> Unit,
     installments: List<InstallmentSeries> = emptyList(),
-    onOpenInstallments: () -> Unit = onOpenWealth
+    onOpenInstallments: () -> Unit = onOpenWealth,
+    onReportScopeChange: (FinanceReportScope) -> Unit = {},
+    today: LocalDate = LocalDate.now(ZoneId.systemDefault())
 ) {
-    val today = LocalDate.now(ZoneId.systemDefault())
     val upcoming = homeUpcomingPayments(snapshot.recurringExpenses)
     val pace = homeSafeToSpend(snapshot, today)
     val alerts = buildHomeAlerts(
@@ -107,7 +111,7 @@ internal fun FinanceHomeScreen(
     )
     val budgets = snapshot.budgets.sortedByDescending { it.ratio }.take(3)
 
-    LazyColumn(contentPadding = PaddingValues(bottom = FinanceSpacing.xxl)) {
+    LazyColumn(modifier = Modifier.testTag("home-list"), contentPadding = PaddingValues(bottom = FinanceSpacing.xxl)) {
         item {
             HomeTopBar(
                 date = PersianDateFormatter.fullDayLabel(today),
@@ -130,6 +134,10 @@ internal fun FinanceHomeScreen(
                 HomeReviewBanner(pendingCount = pendingCount, onReview = onReview)
             }
         }
+        item {
+            HomeSpacer()
+            FinanceReportScopeControl(snapshot.reportScope, snapshot.pendingReviewCount, onReportScopeChange)
+        }
         if (alerts.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.sm)
@@ -139,12 +147,16 @@ internal fun FinanceHomeScreen(
         if (snapshot.accounts.isNotEmpty()) {
             item {
                 HomeSpacer(FinanceSpacing.xl)
-                HomeSectionTitle(
-                    title = "حساب‌ها",
-                    trailing = if (amountsVisible) {
-                        "جمع ${MoneyFormatter.fullToman(snapshot.totalLiquidityToman)}"
-                    } else null
-                )
+                HomeSectionTitle(title = "آخرین ماندهٔ پیامک حساب‌ها")
+                Column(Modifier.padding(horizontal = FinanceSpacing.sectionHorizontal)) {
+                    Text("جمع مانده‌های ثبت‌شده · " + privateAmount(amountsVisible,
+                        MoneyFormatter.fullToman(snapshot.totalLiquidityToman)),
+                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("home-account-total"))
+                    Text("این مانده‌ها در زمان‌های متفاوت ثبت شده‌اند؛ موجودی زندهٔ بانک نیستند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(FinanceSpacing.sm))
+                }
                 HomeAccountsRow(accounts = snapshot.accounts, amountsVisible = amountsVisible)
             }
         }
@@ -286,127 +298,70 @@ private fun HomeHero(
     onOpenSettings: () -> Unit
 ) {
     val semantic = FinanceThemeTokens.colors
-    val netText = privateAmount(amountsVisible, signedGrouped(snapshot.netToman))
-    val incomeText = privateAmount(amountsVisible, MoneyFormatter.compactToman(snapshot.incomeToman))
-    val expenseText = privateAmount(amountsVisible, MoneyFormatter.compactToman(snapshot.expenseToman))
-    val paceText = when {
-        pace == null -> null
-        pace.overspent -> "با پرداخت‌های پیش رو، خرج این ماه از درآمد بیشتر می‌شود"
-        else -> privateAmount(amountsVisible, MoneyFormatter.fullToman(pace.dailyToman))
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FinanceSpacing.pageHorizontal)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(semantic.hero)
-            .semantics(mergeDescendants = true) {
-                contentDescription = buildString {
-                    append("خالص ${PersianDateFormatter.monthLabel()}، ")
-                    append(if (amountsVisible) "$netText تومان" else "مخفی")
-                    append(". درآمد $incomeText، هزینه $expenseText.")
-                    paceText?.let { append(" قابل خرج روزانه: $it.") }
+    val netText = privateAmount(amountsVisible, signedGrouped(snapshot.netToman) + " تومان")
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FinanceSpacing.pageHorizontal)) {
+        val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.25f
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+            .background(semantic.hero).padding(FinanceSpacing.md)) {
+            Text("خالص جریان مالی ${snapshot.comparison.current.label}",
+                style = MaterialTheme.typography.titleMedium, color = semantic.onHeroMuted,
+                modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(FinanceSpacing.sm))
+            Text(netText, modifier = Modifier.fillMaxWidth().testTag("home-net-amount"),
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                color = semantic.onHero)
+            Text("درآمد منهای هزینهٔ ثبت‌شدهٔ ماه", style = MaterialTheme.typography.bodySmall,
+                color = semantic.onHeroMuted)
+            Spacer(Modifier.height(FinanceSpacing.md))
+            if (compact) {
+                HomeHeroFlow("درآمد", privateAmount(amountsVisible, MoneyFormatter.fullToman(snapshot.incomeToman)),
+                    Icons.Rounded.SouthWest, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(FinanceSpacing.sm))
+                HomeHeroFlow("هزینه", privateAmount(amountsVisible, MoneyFormatter.fullToman(snapshot.expenseToman)),
+                    Icons.Rounded.NorthEast, Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)) {
+                    HomeHeroFlow("درآمد", privateAmount(amountsVisible, MoneyFormatter.fullToman(snapshot.incomeToman)),
+                        Icons.Rounded.SouthWest, Modifier.weight(1f))
+                    HomeHeroFlow("هزینه", privateAmount(amountsVisible, MoneyFormatter.fullToman(snapshot.expenseToman)),
+                        Icons.Rounded.NorthEast, Modifier.weight(1f))
                 }
             }
-            .padding(FinanceSpacing.lg)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "مانده خالص ${PersianDateFormatter.monthLabel().substringBefore(' ')}",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = semantic.onHeroMuted
-            )
-            Surface(
-                onClick = onOpenSettings,
-                shape = RoundedCornerShape(12.dp),
-                color = if (sync.isError) MaterialTheme.colorScheme.errorContainer else semantic.heroTile
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        sync.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHeroMuted
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        sync.text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHero
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(FinanceSpacing.sm))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = netText,
-                style = MaterialTheme.typography.displaySmall,
-                color = semantic.onHero,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (amountsVisible) {
-                Spacer(Modifier.width(FinanceSpacing.xs))
-                Text(
-                    text = "تومان",
-                    modifier = Modifier.padding(bottom = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = semantic.onHeroMuted
-                )
-            }
-        }
-        Spacer(Modifier.height(FinanceSpacing.lg))
-        Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)) {
-            HomeHeroFlow(
-                label = "درآمد",
-                value = incomeText,
-                icon = Icons.Rounded.SouthWest,
-                modifier = Modifier.weight(1f)
-            )
-            HomeHeroFlow(
-                label = "هزینه",
-                value = expenseText,
-                icon = Icons.Rounded.NorthEast,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (paceText != null) {
             Spacer(Modifier.height(FinanceSpacing.md))
             HorizontalDivider(color = semantic.onHero.copy(alpha = 0.16f))
             Spacer(Modifier.height(FinanceSpacing.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = semantic.heroAccent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(FinanceSpacing.xs))
-                if (pace?.overspent == true) {
-                    Text(
-                        text = paceText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.heroAccent
-                    )
-                } else {
-                    Text(
-                        text = "قابل خرج در هر روز تا آخر ماه",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.onHeroMuted
-                    )
-                    Text(
-                        text = paceText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = semantic.heroAccent
-                    )
+            Text("برآورد روزانه تا پایان ماه", style = MaterialTheme.typography.titleSmall,
+                color = semantic.heroAccent, modifier = Modifier.semantics { heading() })
+            val paceText = when {
+                pace == null -> "درآمد ثبت‌شده برای این برآورد کافی نیست"
+                pace.overspent -> "پس از پرداخت‌های پیش‌بینی‌شده، مبلغی از خالص ماه باقی نمی‌ماند"
+                else -> privateAmount(amountsVisible, MoneyFormatter.fullToman(pace.dailyToman))
+            }
+            Text(paceText, style = MaterialTheme.typography.titleMedium, color = semantic.onHero,
+                modifier = Modifier.testTag("home-daily-estimate"))
+            if (pace != null) {
+                val days = MoneyFormatter.toPersianDigits(pace.daysLeft.toString())
+                Text("خالص ماه پس از کسر پرداخت‌های پیش‌بینی‌شده، تقسیم بر $days روز باقیمانده؛ موجودی حساب مبنای این برآورد نیست.",
+                    style = MaterialTheme.typography.bodySmall, color = semantic.onHeroMuted)
+                Text("پرداخت‌های پیش‌بینی‌شده: " + privateAmount(amountsVisible,
+                    MoneyFormatter.fullToman(pace.reservedToman)),
+                    style = MaterialTheme.typography.bodySmall, color = semantic.onHeroMuted)
+            }
+            if (snapshot.pendingReviewCount > 0) {
+                Spacer(Modifier.height(FinanceSpacing.sm))
+                Text(reportScopeDescription(snapshot.reportScope, snapshot.pendingReviewCount),
+                    style = MaterialTheme.typography.bodySmall, color = semantic.onHeroMuted)
+            }
+            Spacer(Modifier.height(FinanceSpacing.md))
+            Surface(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = if (sync.isError) MaterialTheme.colorScheme.errorContainer else semantic.heroTile) {
+                Row(Modifier.padding(FinanceSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(sync.icon, null, Modifier.size(20.dp),
+                        tint = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHeroMuted)
+                    Spacer(Modifier.width(FinanceSpacing.sm))
+                    Text(sync.text, style = MaterialTheme.typography.labelMedium,
+                        color = if (sync.isError) MaterialTheme.colorScheme.onErrorContainer else semantic.onHero)
                 }
             }
         }
@@ -431,9 +386,7 @@ private fun HomeHeroFlow(label: String, value: String, icon: ImageVector, modifi
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = semantic.onHero,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = semantic.onHero
         )
     }
 }
@@ -630,13 +583,15 @@ private fun HomeSectionTitle(
 
 @Composable
 private fun HomeAccountsRow(accounts: List<AccountSummary>, amountsVisible: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val cardWidth = (maxWidth - 32.dp).coerceAtMost(300.dp)
     LazyRow(
         contentPadding = PaddingValues(horizontal = FinanceSpacing.pageHorizontal),
         horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
     ) {
         items(accounts, key = { it.key }) { account ->
             FinanceCard(
-                modifier = Modifier.width(164.dp),
+                modifier = Modifier.width(cardWidth),
                 contentPadding = PaddingValues(FinanceSpacing.md)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -661,28 +616,25 @@ private fun HomeAccountsRow(accounts: List<AccountSummary>, amountsVisible: Bool
                             MoneyFormatter.toPersianDigits(account.maskedAccount),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                            )
                     }
                 }
                 Spacer(Modifier.height(FinanceSpacing.sm))
                 Text(
                     privateAmount(amountsVisible, MoneyFormatter.fullToman(account.balanceToman)),
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
                 if (account.balanceUpdatedAt > 0L) {
                     Text(
-                        "مانده پیامک · ${homeSyncTimeLabel(account.balanceUpdatedAt)}",
+                        "زمان آخرین مانده: ${PersianDateFormatter.dateTimeLabel(account.balanceUpdatedAt)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
                     )
                 }
             }
         }
     }
+}
 }
 
 private data class HomeQuickAction(

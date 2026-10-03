@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,7 +68,8 @@ internal fun FinanceAnalyticsScreen(
     onToggleBudget: (String, Boolean, (BudgetEntity?) -> Unit) -> Unit,
     onDeleteBudget: (BudgetEntity, () -> Unit) -> Unit,
     onRestoreBudget: (BudgetEntity) -> Unit,
-    onOpenTag: (String) -> Unit = {}
+    onOpenTag: (String) -> Unit = {},
+    onReportScopeChange: (FinanceReportScope) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(AnalyticsSection.OVERVIEW.name) }
     val tagSummaries = remember(transactions) { TagReport.build(transactions) }
@@ -102,7 +104,7 @@ internal fun FinanceAnalyticsScreen(
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
+    LazyColumn(modifier = Modifier.testTag("reports-list"), contentPadding = PaddingValues(bottom = 30.dp)) {
         item {
             FinanceHeader(
                 title = "گزارش‌ها",
@@ -121,6 +123,11 @@ internal fun FinanceAnalyticsScreen(
             Spacer(Modifier.height(12.dp))
         }
 
+        item {
+            FinanceReportScopeControl(snapshot.reportScope, snapshot.pendingReviewCount, onReportScopeChange)
+            Spacer(Modifier.height(12.dp))
+        }
+
         when (section) {
             AnalyticsSection.OVERVIEW -> {
                 item {
@@ -131,12 +138,6 @@ internal fun FinanceAnalyticsScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                if (snapshot.comparison.current.pendingCount > 0) {
-                    item {
-                        FinanceReportAccuracyBanner(snapshot.comparison.current.pendingCount)
-                        Spacer(Modifier.height(14.dp))
-                    }
-                }
 
                 item {
                     FinanceSection(
