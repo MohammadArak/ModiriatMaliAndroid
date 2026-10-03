@@ -70,6 +70,10 @@ private fun FinanceManagerContent(
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val duplicateReport by vm.duplicateReport.collectAsStateWithLifecycle()
+    val duplicateBusy by vm.duplicateBusy.collectAsStateWithLifecycle()
+    val lastDuplicateDeletion by vm.lastDuplicateDeletion.collectAsStateWithLifecycle()
+    var showDuplicateReview by rememberSaveable { mutableStateOf(false) }
     val installments by vm.installments.collectAsStateWithLifecycle()
     val legacyInstallmentTotals by vm.legacyInstallmentTotals.collectAsStateWithLifecycle()
     val installmentReminders by vm.installmentReminders.collectAsStateWithLifecycle()
@@ -317,7 +321,9 @@ private fun FinanceManagerContent(
                     requestedQuery = transactionQueryRequest,
                     onQueryRequestHandled = { transactionQueryRequest = null },
                     duplicateNotice = duplicateNotice,
-                    onDismissDuplicateNotice = { importStats.dismiss() }
+                    onDismissDuplicateNotice = { importStats.dismiss() },
+                    duplicateCandidateCount = duplicateReport.candidates.size,
+                    onOpenDuplicateReview = { showDuplicateReview = true }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
@@ -376,6 +382,32 @@ private fun FinanceManagerContent(
             initialMerchant = merchant,
             initialCategory = category
         )
+    }
+
+    if (showDuplicateReview) {
+        fun duplicateMessage(message: String) { scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        } }
+        FinanceDuplicateReviewSheet(duplicateReport, amountsVisible, duplicateBusy,
+            canUndo = lastDuplicateDeletion != null,
+            onUndo = { vm.undoLastDuplicateDeletion { restored ->
+                duplicateMessage(if (restored) "تراکنش بازگردانده شد" else "رکورد تغییر کرده است؛ بازگردانی خودکار انجام نشد")
+            } },
+            onDismiss = { showDuplicateReview = false },
+            onKeepBoth = { candidate -> vm.keepBothDuplicates(candidate) { saved ->
+                duplicateMessage(if (saved) "هر دو نسخه حفظ شدند" else "ثبت انتخاب انجام نشد؛ دوباره تلاش کن")
+            } },
+            onRemove = { candidate, id -> vm.removeReviewedDuplicate(candidate, id) { result ->
+                duplicateMessage(when (result) {
+                    is com.personal.financemanager.data.DuplicateDeleteResult.Deleted -> "نسخهٔ انتخاب‌شده حذف شد؛ بازگردانی در صفحهٔ بررسی در دسترس است"
+                    com.personal.financemanager.data.DuplicateDeleteResult.Changed -> "یکی از رکوردها تغییر کرده است؛ نسخه‌های تازه را بررسی کن"
+                    com.personal.financemanager.data.DuplicateDeleteResult.Linked -> "این رکورد به اقساط یا پیام تکمیلی متصل است؛ از جزئیات آن بررسی کن"
+                    null -> "حذف انجام نشد؛ دوباره تلاش کن"
+                })
+            } },
+            onOpen = { row -> showDuplicateReview = false; selected = row },
+            onReset = { vm.resetDuplicateReviews { saved -> if (!saved) duplicateMessage("بازکردن بررسی‌ها انجام نشد") } })
     }
 
     selected?.let { tx ->

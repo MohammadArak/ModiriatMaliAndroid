@@ -46,6 +46,11 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val goalRepo = FinancialGoalRepository(application)
     private val serverPrefs = ServerPreferences(application)
     private val installmentPlans = InstallmentPlanStore(application)
+    private val duplicateReviews = com.personal.financemanager.data.DuplicateReviewStore(application)
+    private val _duplicateBusy = MutableStateFlow(false)
+    val duplicateBusy = _duplicateBusy.asStateFlow()
+    private val _lastDuplicateDeletion = MutableStateFlow<com.personal.financemanager.data.DuplicateDeleteReceipt?>(null)
+    val lastDuplicateDeletion = _lastDuplicateDeletion.asStateFlow()
 
     private val _installmentReminders = MutableStateFlow(installmentPlans.remindersEnabled)
     val installmentReminders: StateFlow<Boolean> = _installmentReminders.asStateFlow()
@@ -100,6 +105,65 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
 
     val pending: StateFlow<List<TransactionEntity>> = transactionsRepo.observePending()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val duplicateReport = combine(transactions, duplicateReviews.keptBoth) { rows, decisions ->
+        com.personal.financemanager.data.DuplicateTransactions.review(rows, decisions)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+        com.personal.financemanager.data.DuplicateReviewReport(emptyList(), false))
+
+    fun keepBothDuplicates(candidate: com.personal.financemanager.data.DuplicateCandidate, done: (Boolean) -> Unit) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { duplicateReviews.keepBoth(candidate) }
+                done(true)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { done(false) }
+            finally { _duplicateBusy.value = false }
+        }
+    }
+
+    fun resetDuplicateReviews(done: (Boolean) -> Unit) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { duplicateReviews.reset() }; done(true) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { done(false) }
+            finally { _duplicateBusy.value = false }
+        }
+    }
+
+    fun removeReviewedDuplicate(candidate: com.personal.financemanager.data.DuplicateCandidate, removeId: String,
+        done: (com.personal.financemanager.data.DuplicateDeleteResult?) -> Unit) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { transactionsRepo.deleteReviewedDuplicate(candidate, removeId) }
+                if (result is com.personal.financemanager.data.DuplicateDeleteResult.Deleted) _lastDuplicateDeletion.value = result.receipt
+                done(result)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { done(null) }
+            finally { _duplicateBusy.value = false }
+        }
+    }
+
+    fun undoLastDuplicateDeletion(done: (Boolean) -> Unit) {
+        val receipt = _lastDuplicateDeletion.value ?: return
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
+        viewModelScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) { transactionsRepo.undoDuplicateDeletion(receipt) }
+                if (restored) _lastDuplicateDeletion.value = null
+                done(restored)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { done(false) }
+            finally { _duplicateBusy.value = false }
+        }
+    }
 
     val patterns: StateFlow<List<SmsPatternEntity>> = patternRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

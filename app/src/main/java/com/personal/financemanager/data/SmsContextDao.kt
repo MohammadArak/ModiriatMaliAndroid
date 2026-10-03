@@ -7,6 +7,9 @@ import androidx.room.Query
 
 @Dao
 interface SmsContextDao {
+    @Query("SELECT COUNT(*) FROM sms_contexts WHERE matchedTransactionId = :transactionId")
+    suspend fun linkedCount(transactionId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(context: SmsContextEntity): Long
 

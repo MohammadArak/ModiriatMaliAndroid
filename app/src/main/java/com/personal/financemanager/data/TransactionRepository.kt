@@ -49,9 +49,10 @@ class TransactionRepository internal constructor(
         receivedAt: Long = System.currentTimeMillis(),
         source: String = "SMS",
         scheduleSync: Boolean = true,
-        legacySmsTimestamp: Long? = null
+        legacySmsTimestamp: Long? = null,
+        patternsSnapshot: List<SmsPatternEntity>? = null
     ): SmsIngestResult {
-        val inspection = SmsProcessingInspector.inspect(sender, body, patternDao.getEnabled())
+        val inspection = SmsProcessingInspector.inspect(sender, body, patternsSnapshot ?: patternDao.getEnabled())
         when (inspection.outcome) {
             SmsProcessingOutcome.CONTEXT -> {
                 val parsed = requireNotNull(inspection.parsedContext)
@@ -338,6 +339,47 @@ class TransactionRepository internal constructor(
             )
         )
         scheduleSyncIfNeeded(syncStatus)
+    }
+
+    /** Recheck both exact snapshots and relationships under the same Room transaction. */
+    suspend fun deleteReviewedDuplicate(candidate: DuplicateCandidate, removeId: String): DuplicateDeleteResult {
+        val result = database.withTransaction {
+            val first = dao.findById(candidate.first.id) ?: return@withTransaction DuplicateDeleteResult.Changed
+            val second = dao.findById(candidate.second.id) ?: return@withTransaction DuplicateDeleteResult.Changed
+            if (first != candidate.first || second != candidate.second ||
+                removeId !in setOf(candidate.first.id, candidate.second.id) ||
+                DuplicateTransactions.evidence(candidate.first, candidate.second) == null) {
+                return@withTransaction DuplicateDeleteResult.Changed
+            }
+            val removed = if (removeId == first.id) first else second
+            val bindings = InstallmentPlanRule.bindings(database.learningRuleDao().getAll())
+            if (removed.dedupeKey in bindings || com.personal.financemanager.ui.InstallmentTracker.isInstallment(removed) ||
+                contextDao.linkedCount(removed.id) > 0 || removed.contextKind != null || removed.feeAmount != null) {
+                return@withTransaction DuplicateDeleteResult.Linked
+            }
+            val now = maxOf(System.currentTimeMillis(), removed.updatedAt + 1)
+            val after = removed.copy(deletedAt = now, updatedAt = now, syncStatus = nextSyncStatus(removed))
+            dao.update(after)
+            DuplicateDeleteResult.Deleted(DuplicateDeleteReceipt(after))
+        }
+        if (result is DuplicateDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
+        return result
+    }
+
+    /** Restore current data, allowing a sync ACK but never overwrite a later financial edit. */
+    suspend fun undoDuplicateDeletion(receipt: DuplicateDeleteReceipt): Boolean {
+        val restored = database.withTransaction {
+            val row = dao.findById(receipt.removedAfter.id) ?: return@withTransaction null
+            if (row.deletedAt == null || row.copy(syncStatus = receipt.removedAfter.syncStatus) != receipt.removedAfter) {
+                return@withTransaction null
+            }
+            val now = maxOf(System.currentTimeMillis(), row.updatedAt + 1)
+            val restored = row.copy(deletedAt = null, updatedAt = now, syncStatus = nextSyncStatus(row))
+            dao.update(restored)
+            restored
+        } ?: return false
+        scheduleSyncIfNeeded(restored.syncStatus)
+        return true
     }
 
     /**

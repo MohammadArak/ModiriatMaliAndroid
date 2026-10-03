@@ -82,5 +82,64 @@ class SmsImportIdentityDatabaseTest {
         assertNotNull((inbox() as SmsIngestResult.Duplicate).transaction.deletedAt)
         assertEquals(1, db.transactionDao().getAllForSync().size)
     }
+    private suspend fun legacyPair(): DuplicateCandidate {
+        val live = (repo.ingestSmsDetailed(sender, body, sent, received, scheduleSync = false) as SmsIngestResult.Inserted).transaction
+        val old = (repo.ingestSmsDetailed(sender, body, received, received, "SMS_IMPORT", false) as SmsIngestResult.Inserted).transaction
+        return DuplicateCandidate(live, old, requireNotNull(DuplicateTransactions.evidence(live, old)))
+    }
+
+    @Test fun reviewedDuplicateDeletionPreservesBothSnapshotsAndBlocksReimport() = runBlocking {
+        val pair = legacyPair()
+        val edited = pair.second.copy(note = "یادداشت نسخهٔ دوم", tags = "خرید", splits = "خوراک|10000")
+        db.transactionDao().update(edited)
+        val candidate = pair.copy(second = edited)
+        val result = repo.deleteReviewedDuplicate(candidate, edited.id) as DuplicateDeleteResult.Deleted
+        assertEquals(pair.first, db.transactionDao().findById(pair.first.id))
+        assertEquals(edited.note, result.receipt.removedAfter.note)
+        assertEquals(edited.tags, result.receipt.removedAfter.tags)
+        assertEquals(edited.splits, result.receipt.removedAfter.splits)
+        assertEquals("PENDING", result.receipt.removedAfter.syncStatus)
+        assertTrue(inbox() is SmsIngestResult.Duplicate)
+        assertEquals(2, db.transactionDao().getAllForSync().size)
+    }
+    @Test fun duplicateUndoAfterSyncAckRestoresRetainedData() = runBlocking {
+        val pair = legacyPair()
+        val result = repo.deleteReviewedDuplicate(pair, pair.second.id) as DuplicateDeleteResult.Deleted
+        db.transactionDao().update(result.receipt.removedAfter.copy(syncStatus = "SYNCED"))
+        assertTrue(repo.undoDuplicateDeletion(result.receipt))
+        val restored = requireNotNull(db.transactionDao().findById(pair.second.id))
+        assertNull(restored.deletedAt)
+        assertEquals(pair.second.dedupeKey, restored.dedupeKey)
+        assertEquals("PENDING", restored.syncStatus)
+        assertFalse(repo.undoDuplicateDeletion(result.receipt))
+    }
+    @Test fun changedPairCannotBeDeletedFromStaleReview() = runBlocking {
+        val pair = legacyPair()
+        db.transactionDao().update(pair.first.copy(note = "ویرایش تازه", updatedAt = pair.first.updatedAt + 1))
+        assertEquals(DuplicateDeleteResult.Changed, repo.deleteReviewedDuplicate(pair, pair.second.id))
+        assertNull(db.transactionDao().findById(pair.second.id)?.deletedAt)
+    }
+    @Test fun linkedContextPreventsDuplicateDeletion() = runBlocking {
+        val pair = legacyPair()
+        db.smsContextDao().insert(SmsContextEntity("synthetic-context", "synthetic-context-key", "ملت", "PURCHASE",
+            850_000, "RIAL", "فروشگاه نمونه", null, sender, "", sent, pair.second.id, sent))
+        assertEquals(DuplicateDeleteResult.Linked, repo.deleteReviewedDuplicate(pair, pair.second.id))
+        assertNull(db.transactionDao().findById(pair.second.id)?.deletedAt)
+    }
+    @Test fun installmentPaymentPreventsDuplicateDeletion() = runBlocking {
+        val pair = legacyPair()
+        val installment = pair.second.copy(category = "اقساط و بدهی")
+        db.transactionDao().update(installment)
+        assertEquals(DuplicateDeleteResult.Linked, repo.deleteReviewedDuplicate(pair.copy(second = installment), installment.id))
+        assertNull(db.transactionDao().findById(installment.id)?.deletedAt)
+    }
+    @Test fun undoNeverOverwritesARecordChangedAfterDeletion() = runBlocking {
+        val pair = legacyPair()
+        val result = repo.deleteReviewedDuplicate(pair, pair.second.id) as DuplicateDeleteResult.Deleted
+        val changed = result.receipt.removedAfter.copy(note = "ویرایش از دستگاه دیگر", updatedAt = result.receipt.removedAfter.updatedAt + 1)
+        db.transactionDao().update(changed)
+        assertFalse(repo.undoDuplicateDeletion(result.receipt))
+        assertEquals(changed, db.transactionDao().findById(changed.id))
+    }
     companion object { private const val NAME = "sms-import-identity-test.db" }
 }

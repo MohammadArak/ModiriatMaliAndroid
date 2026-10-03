@@ -276,6 +276,12 @@ jobs:
           test -f app/build/screenshots/phase5-transactions-dark.png
           test -f app/build/screenshots/phase5-transactions-320dp-large-text.png
           test -f app/build/screenshots/phase5-transactions-hidden.png
+          test -f app/build/screenshots/phase7-import-preview-light.png
+          test -f app/build/screenshots/phase7-import-preview-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase7-duplicate-review-light.png
+          test -f app/build/screenshots/phase7-duplicate-review-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase7-duplicate-review-hidden.png
+          test -f app/build/screenshots/phase7-duplicate-delete-confirmation.png
           printf '%s\n' "commit=${GITHUB_SHA}" 'synthetic_data=true; component_render_only; device_acceptance=not_verified' > app/build/screenshots/BUILD_ID.txt
           (cd app/build/screenshots && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/visual-checksums.txt"
           mv "$RUNNER_TEMP/visual-checksums.txt" app/build/screenshots/SHA256SUMS.txt

@@ -252,7 +252,7 @@ internal fun FinanceSmsLabScreen(
                         } else {
                             items(
                                 items = visibleSamples,
-                                key = { "${it.timestamp}|${it.sender}|${it.body.hashCode()}" }
+                                key = { "${it.inboxId}|${it.timestamp}|${it.sender}|${it.body.hashCode()}" }
                             ) { sample ->
                                 SmsInboxSampleCard(
                                     sample = sample,

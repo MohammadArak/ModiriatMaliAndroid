@@ -65,6 +65,11 @@ import androidx.core.content.ContextCompat
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.sms.SmsImporter
+import kotlinx.coroutines.Job
+import com.personal.financemanager.sms.SmsImportPlan
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.FilterChip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +77,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FinanceSettingsScreen(
     vm: FinanceViewModel,
@@ -97,7 +103,12 @@ internal fun FinanceSettingsScreen(
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
-    var importing by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
+    var importPlan by remember { mutableStateOf<SmsImportPlan?>(null) }
+    var importProgress by remember { mutableStateOf<SmsImporter.Progress?>(null) }
+    var importDays by rememberSaveable { mutableStateOf(30) }
+    var preparingImport by remember { mutableStateOf(false) }
     var hasReadSmsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -118,36 +129,55 @@ internal fun FinanceSettingsScreen(
 
     fun importInbox() {
         if (importing) return
-        scope.launch {
-            importing = true
+        importing = true
+        preparingImport = true
+        importPlan = null
+        importProgress = null
+        importStatus = null
+        importJob = scope.launch {
             try {
-                val imported = withContext(Dispatchers.IO) { SmsImporter.importInbox(context) }
-                importStatus = buildString {
-                    append("از ${MoneyFormatter.toPersianDigits(imported.scanned.toString())} پیامک، ")
-                    append("${MoneyFormatter.toPersianDigits(imported.imported.toString())} تراکنش جدید ثبت شد")
-                    if (imported.duplicates > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.duplicates.toString())} مورد تکراری بود")
-                    }
-                    if (imported.contextMessages > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.contextMessages.toString())} پیام تکمیلی پردازش شد")
-                    }
-                    if (imported.ignoredByRuleOrSafety > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.ignoredByRuleOrSafety.toString())} پیام امنیتی یا مستثنا نادیده گرفته شد")
-                    }
-                    if (imported.unrecognizedFinancial > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.unrecognizedFinancial.toString())} پیام مالی نیازمند الگو است")
-                    }
-                }
+                importPlan = withContext(Dispatchers.IO) { SmsImporter.prepare(context, importDays) }
             } catch (error: CancellationException) {
+                importStatus = "بررسی لغو شد؛ پیامکی از این بررسی ثبت نشد"
                 throw error
             } catch (error: Exception) {
-                importStatus = "ورود پیامک‌ها انجام نشد: ${error.message ?: "دسترسی یا صندوق پیامک را بررسی کن"}"
+                importStatus = "ورود پیامک‌ها انجام نشد: مجوز خواندن و دسترسی به صندوق پیامک را بررسی کن"
             } finally {
                 importing = false
+                preparingImport = false
             }
         }
     }
 
+    fun confirmImport(plan: SmsImportPlan) {
+        if (importing) return
+        importPlan = null
+        importing = true
+        preparingImport = false
+        importJob = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SmsImporter.importPrepared(context, plan) { progress ->
+                        withContext(Dispatchers.Main) { importProgress = progress }
+                    }
+                }
+                importStatus = "${MoneyFormatter.toPersianDigits(result.scanned.toString())} پیامک پردازش شد؛ " +
+                    "${MoneyFormatter.toPersianDigits(result.imported.toString())} تراکنش جدید، " +
+                    "${MoneyFormatter.toPersianDigits(result.duplicates.toString())} مورد قبلاً ثبت‌شده، " +
+                    "${MoneyFormatter.toPersianDigits(result.contextMessages.toString())} پیام تکمیلی و " +
+                    "${MoneyFormatter.toPersianDigits(result.unrecognizedFinancial.toString())} پیام نیازمند بررسی"
+            } catch (error: CancellationException) {
+                importStatus = "پردازش متوقف شد؛ رکوردهای ثبت‌شده حفظ شدند. ادامهٔ خواندن، آن‌ها را دوباره ثبت نمی‌کند."
+                throw error
+            } catch (error: Exception) {
+                importStatus = if (error is com.personal.financemanager.sms.SmsPreviewChangedException) {
+                    "ورود پیامک‌ها انجام نشد: صندوق یا الگوها تغییر کرده‌اند؛ پیش‌نمایش را دوباره بگیر"
+                } else {
+                    "ورود پیامک‌ها انجام نشد: ممکن است بخشی ثبت شده باشد؛ دسترسی را بررسی کن و دوباره پیش‌نمایش بگیر"
+                }
+            } finally { importing = false }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -187,6 +217,14 @@ internal fun FinanceSettingsScreen(
     }
     BackHandler(enabled = !showSmsLab && section != null) {
         section = null
+    }
+
+    BackHandler(enabled = importing) { importJob?.cancel() }
+    importPlan?.let { plan ->
+        SmsImportPreviewDialog(plan.report,
+            "از ${PersianDateFormatter.dateTimeLabel(plan.since)} تا ${PersianDateFormatter.dateTimeLabel(plan.until)}",
+            onConfirm = { confirmImport(plan) }, onDismiss = { importPlan = null },
+            onReviewUnknown = { importPlan = null; showSmsLab = true })
     }
 
     if (showSmsLab) {
@@ -274,6 +312,13 @@ internal fun FinanceSettingsScreen(
                     title = "وارد کردن پیامک‌های قبلی",
                     subtitle = "تاریخچه مالی را از صندوق پیامک گوشی بساز"
                 ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(7, 30, 90, 365).forEach { days ->
+                            FilterChip(selected = importDays == days, enabled = !importing,
+                                onClick = { importDays = days; importPlan = null },
+                                label = { Text("${MoneyFormatter.toPersianDigits(days.toString())} روز") })
+                        }
+                    }
                     OutlinedButton(
                         enabled = !importing,
                         onClick = {
@@ -289,10 +334,17 @@ internal fun FinanceSettingsScreen(
                         if (importing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال بررسی صندوق پیامک…")
+                            Text(if (preparingImport) "در حال آماده‌کردن پیش‌نمایش…" else "در حال پردازش پیامک‌ها…")
                         } else {
-                            Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
+                            Text("پیش‌نمایش پیامک‌های ${MoneyFormatter.toPersianDigits(importDays.toString())} روز اخیر")
                         }
+                    }
+                    if (importing) {
+                        importProgress?.let { progress ->
+                            Text("${MoneyFormatter.toPersianDigits(progress.scanned.toString())} از ${MoneyFormatter.toPersianDigits(progress.total.toString())} پیامک پردازش شد",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { importJob?.cancel() }) { Text(if (preparingImport) "لغو بررسی" else "توقف پردازش") }
                     }
                     importStatus?.let {
                         val failed = it.startsWith("ورود پیامک‌ها انجام نشد")

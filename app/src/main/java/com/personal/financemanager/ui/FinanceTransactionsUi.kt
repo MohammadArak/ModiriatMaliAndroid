@@ -92,7 +92,9 @@ internal fun FinanceTransactionListScreen(
     requestedQuery: String? = null,
     onQueryRequestHandled: () -> Unit = {},
     duplicateNotice: com.personal.financemanager.sms.DuplicateMergeNotice? = null,
-    onDismissDuplicateNotice: () -> Unit = {}
+    onDismissDuplicateNotice: () -> Unit = {},
+    duplicateCandidateCount: Int = 0,
+    onOpenDuplicateReview: (() -> Unit)? = null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(requestedQuery) {
@@ -194,6 +196,14 @@ internal fun FinanceTransactionListScreen(
 
                 duplicateNotice?.let { notice ->
                     DuplicateMergeBanner(notice = notice, onDismiss = onDismissDuplicateNotice)
+                }
+
+                onOpenDuplicateReview?.let { open ->
+                    TextButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (duplicateCandidateCount > 0)
+                            "بررسی ${MoneyFormatter.toPersianDigits(duplicateCandidateCount.toString())} مورد احتمال تکرار"
+                            else "بررسی تکراری‌های قدیمی")
+                    }
                 }
 
                 TransactionQuickFilters(
