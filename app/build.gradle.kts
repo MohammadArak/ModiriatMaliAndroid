@@ -161,8 +161,9 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
-    systemProperty("largeHistoryReport", layout.buildDirectory.file("reports/large-history/phase9.json").get().asFile.absolutePath)
-    outputs.file(layout.buildDirectory.file("reports/large-history/phase9.json"))
+    val largeHistoryReport = layout.buildDirectory.file("reports/large-history/$name.json")
+    systemProperty("largeHistoryReport", largeHistoryReport.get().asFile.absolutePath)
+    outputs.file(largeHistoryReport)
         .withPropertyName("largeHistoryBenchmarkReport")
     if (project.findProperty("screenshots") != "true" && project.findProperty("smsCorpus") == null) {
         // Timings must be measured in this execution, never restored from another run.

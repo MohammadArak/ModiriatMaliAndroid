@@ -256,7 +256,7 @@ jobs:
           install -m 0644 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$output_dir/ModiriatMali-instrumentation.apk"
           install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
           cp -R app/build/test-results "$output_dir/test-results/unit"
-          install -m 0644 app/build/reports/large-history/phase9.json "$output_dir/large-history-benchmark.json"
+          install -m 0644 app/build/reports/large-history/testDebugUnitTest.json "$output_dir/large-history-benchmark.json"
           install -m 0644 "$RUNNER_TEMP/kvm-diagnostics.json" "$output_dir/"
           install -m 0644 "$RUNNER_TEMP/server-test-results.xml" "$output_dir/test-results/"
           printf '%s\n' "commit=${GITHUB_SHA}" "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" 'native_acceptance=not_verified; read workflow device-test result' > "$output_dir/BUILD_ID.txt"
@@ -373,7 +373,7 @@ jobs:
           install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
           mkdir -p "$output_dir/test-results"
           cp -R app/build/test-results "$output_dir/test-results/unit"
-          install -m 0644 app/build/reports/large-history/phase9.json "$output_dir/large-history-benchmark.json"
+          install -m 0644 app/build/reports/large-history/testDebugUnitTest.json "$output_dir/large-history-benchmark.json"
           install -m 0644 "$RUNNER_TEMP/kvm-diagnostics.json" "$output_dir/"
           if [[ "$RUN_MIGRATION_TEST" == 'true' ]]; then
             cp -R app/build/outputs/androidTest-results "$output_dir/test-results/native"
