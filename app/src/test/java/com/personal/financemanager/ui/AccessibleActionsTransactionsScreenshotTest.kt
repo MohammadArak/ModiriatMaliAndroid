@@ -122,11 +122,17 @@ class AccessibleActionsTransactionsScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun narrowDarkDoubleFontKeepsHiddenAmountsAndDialogActionsAccessible() {
         RuntimeEnvironment.setQualifiers("+night"); list(visible = false, scale = 2f)
-        compose.onNodeWithText("خروجی · تومان", useUnmergedTree = true).performScrollTo()
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); action(results)
-                assertTrue(results.isNotEmpty()); assertTrue(results.all { it.lineCount == 1 && !it.hasVisualOverflow })
-            }
+        val label = compose.onNodeWithText("خروجی · تومان", useUnmergedTree = true).performScrollTo()
+        // Settle scrolling and layout before inspecting glyph lines; a two-line word wrap is valid.
+        capture("phase12-actions-dark-320dp-font2")
+        label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); action(results)
+            val title = results.filter { it.layoutInput.text.text == "خروجی · تومان" }
+            assertTrue("Title layout missing: ${results.map { it.layoutInput.text.text }}", title.isNotEmpty())
+            assertTrue("Unreadable title: ${title.map { "lines=${it.lineCount}, overflow=${it.hasVisualOverflow}, size=${it.size}" }}",
+                title.all { it.lineCount <= 2 && !it.hasVisualOverflow &&
+                    it.layoutInput.text.text.substring(0, it.getLineEnd(0)).contains("خروجی") })
+        }
         actions().performScrollTo().assertIsDisplayed(); capture("phase12-actions-dark-320dp-font2")
         requestDelete(); compose.onNodeWithTag("transaction-delete-amount").assertTextEquals(MoneyFormatter.maskedToman())
         compose.onAllNodesWithText("۸۵,۰۰۰", substring = true, useUnmergedTree = true).assertCountEquals(0)

@@ -687,6 +687,7 @@ private fun TransactionSummaryMetric(
         ) {
             Text(
                 label,
+                modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
