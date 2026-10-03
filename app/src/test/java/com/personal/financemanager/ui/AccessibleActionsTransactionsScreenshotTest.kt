@@ -53,6 +53,13 @@ class AccessibleActionsTransactionsScreenshotTest {
     private fun menu() { actions().performScrollTo().performClick() }
     private fun requestDelete() { menu(); compose.onNodeWithTag("transaction-request-delete-action-1").performClick() }
     private fun capture(name: String, dialog: Boolean = false) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        if (dialog) {
+            compose.onNodeWithText("حذف این تراکنش؟").assertIsDisplayed()
+            compose.onNode(isDialog()).assertIsDisplayed()
+        }
         val dir = File(System.getProperty("screenshotDir") ?: "build/screenshots").apply { mkdirs() }
         (if (dialog) compose.onNode(isDialog()) else compose.onRoot()).captureRoboImage(File(dir, "$name.png").absolutePath)
     }
@@ -115,6 +122,11 @@ class AccessibleActionsTransactionsScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
     fun narrowDarkDoubleFontKeepsHiddenAmountsAndDialogActionsAccessible() {
         RuntimeEnvironment.setQualifiers("+night"); list(visible = false, scale = 2f)
+        compose.onNodeWithText("خروجی · تومان", useUnmergedTree = true).performScrollTo()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); action(results)
+                assertTrue(results.isNotEmpty()); assertTrue(results.all { it.lineCount == 1 && !it.hasVisualOverflow })
+            }
         actions().performScrollTo().assertIsDisplayed(); capture("phase12-actions-dark-320dp-font2")
         requestDelete(); compose.onNodeWithTag("transaction-delete-amount").assertTextEquals(MoneyFormatter.maskedToman())
         compose.onAllNodesWithText("۸۵,۰۰۰", substring = true, useUnmergedTree = true).assertCountEquals(0)

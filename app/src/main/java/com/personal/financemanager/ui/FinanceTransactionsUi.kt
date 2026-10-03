@@ -69,6 +69,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -588,31 +589,16 @@ private fun TransactionSummaryCard(
             .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.xs),
         contentPadding = PaddingValues(FinanceSpacing.sm)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)
-        ) {
-            TransactionSummaryMetric(
-                label = "ورودی · تومان",
-                valueToman = result.incomeToman,
-                amountsVisible = amountsVisible,
-                tone = FinanceTone.SUCCESS,
-                modifier = Modifier.weight(1f)
-            )
-            TransactionSummaryMetric(
-                label = "خروجی · تومان",
-                valueToman = result.expenseToman,
-                amountsVisible = amountsVisible,
-                tone = FinanceTone.ERROR,
-                modifier = Modifier.weight(1f)
-            )
-            TransactionSummaryMetric(
-                label = "خالص · تومان",
-                valueToman = result.netToman,
-                amountsVisible = amountsVisible,
-                tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
-                modifier = Modifier.weight(1f)
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.2f) {
+                Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                    TransactionSummaryMetrics(result, amountsVisible, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.xs)) {
+                    TransactionSummaryMetrics(result, amountsVisible, Modifier.weight(1f))
+                }
+            }
         }
         if (result.transferToman > 0L || result.unknownUnitCount > 0) {
             Spacer(Modifier.height(FinanceSpacing.xs))
@@ -646,6 +632,31 @@ private fun TransactionSummaryCard(
             }
         }
     }
+}
+
+@Composable
+private fun TransactionSummaryMetrics(result: TransactionFilterResult, amountsVisible: Boolean, modifier: Modifier) {
+    TransactionSummaryMetric(
+        label = "ورودی · تومان",
+        valueToman = result.incomeToman,
+        amountsVisible = amountsVisible,
+        tone = FinanceTone.SUCCESS,
+        modifier = modifier
+    )
+    TransactionSummaryMetric(
+        label = "خروجی · تومان",
+        valueToman = result.expenseToman,
+        amountsVisible = amountsVisible,
+        tone = FinanceTone.ERROR,
+        modifier = modifier
+    )
+    TransactionSummaryMetric(
+        label = "خالص · تومان",
+        valueToman = result.netToman,
+        amountsVisible = amountsVisible,
+        tone = if (result.netToman >= 0) FinanceTone.PRIMARY else FinanceTone.WARNING,
+        modifier = modifier
+    )
 }
 
 @Composable
