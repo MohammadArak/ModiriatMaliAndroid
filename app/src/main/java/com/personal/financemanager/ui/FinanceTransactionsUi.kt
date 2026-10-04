@@ -264,6 +264,7 @@ internal fun FinanceTransactionListScreen(
                         title = when {
                             filterState.status == TransactionStatusFilter.PENDING && pendingCount == 0 -> "همه تراکنش‌ها بررسی شده‌اند"
                             query.isNotBlank() || filterState.activeFilterCount > 0 -> "تراکنشی با این فیلتر پیدا نشد"
+                            deletionUndoAvailable -> "تراکنشی برای نمایش نیست"
                             else -> "هنوز تراکنشی ثبت نشده"
                         },
                         description = when {
@@ -271,6 +272,7 @@ internal fun FinanceTransactionListScreen(
                                 "صف بررسی خالی است و همه موارد موجود تأیید شده‌اند."
                             query.isNotBlank() || filterState.activeFilterCount > 0 ->
                                 "عبارت جست‌وجو یا یکی از فیلترها را تغییر بده."
+                            deletionUndoAvailable -> "می‌توانی آخرین حذف را بازگردانی کنی یا تراکنش تازه‌ای ثبت کنی."
                             else -> "پس از ورود پیامک بانکی، تراکنش‌ها اینجا نمایش داده می‌شوند."
                         },
                         icon = if (filterState.status == TransactionStatusFilter.PENDING) {

@@ -53,6 +53,8 @@ class DeletionUndoTransactionsScreenshotTest {
     @Test fun undoIsAvailableEvenWhenNoTransactionsRemainAndIsExplicit() {
         screen(); compose.onNodeWithTag("transaction-deletion-undo").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         assertEquals(0, calls); capture("phase13-durable-undo-light")
+        compose.onNodeWithText("تراکنشی برای نمایش نیست").assertIsDisplayed()
+        compose.onNodeWithText("هنوز تراکنشی ثبت نشده").assertDoesNotExist()
         compose.onNodeWithTag("transaction-deletion-undo").performClick(); assertEquals(1, calls)
     }
     @Test fun busyOperationDisablesUndo() {
