@@ -146,10 +146,13 @@ class SyncDispatchJournalTest {
         assertEquals(after, pending()); assertEquals(row.category, db.transactionDao().findById(row.id)?.category); assertEquals(2, requests)
     }
     @Test(timeout = 10000) fun acceptedLearningPublishesIntentAndCannotConsumeReceiptTwice() = runBlocking {
-        db.transactionDao().insert(row); val repo = TransactionRepository(db) { requests++ }; val receipt = edit(repo).receipt
+        val learningRow = row.copy(merchantName = "فروشگاه مصنوعی")
+        db.transactionDao().insert(learningRow); val repo = TransactionRepository(db) { requests++ }
+        val receipt = (repo.updateTransaction(learningRow, "EXPENSE", "خرید", "مصنوعی") as TransactionEditResult.Saved).receipt
         val before = pending(); assertTrue(repo.learnFromConfirmedEdit(receipt)); val after = requireNotNull(pending())
         assertTrue(receipt.consumed); assertNotEquals(before, after); assertFalse(repo.learnFromConfirmedEdit(receipt)); val rules = db.learningRuleDao().getAll()
-        assertTrue(rules.isNotEmpty()); reopen(); assertEquals(after, pending()); assertEquals(rules, db.learningRuleDao().getAll()); assertEquals(2, requests)
+        assertEquals("MERCHANT", rules.single().matchType); assertEquals(1, rules.single().confirmations)
+        reopen(); assertEquals(after, pending()); assertEquals(rules, db.learningRuleDao().getAll()); assertEquals(2, requests)
     }
     @Test(timeout = 10000) fun incompleteProfileCannotPublishInstallmentIntent() = runBlocking {
         db.transactionDao().insert(financialRow("payment"))
