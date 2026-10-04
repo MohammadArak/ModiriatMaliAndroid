@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.personal.financemanager.sync.ManualSchedulingFuture
 import com.personal.financemanager.sync.SyncOperationMonitor
+import com.personal.financemanager.sync.SyncSchedulingDeadline
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -31,11 +32,14 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w393dp-h851dp-xxhdpi", application = Application::class)
 class AsyncSyncTransactionsScreenshotTest {
     @get:Rule val compose = createComposeRule()
-    private val monitor = SyncOperationMonitor()
+    private var expire: (() -> Unit)? = null
+    private val monitor = SyncOperationMonitor(SyncSchedulingDeadline { callback ->
+        expire = callback; { Unit }
+    })
     private val retry = ManualSchedulingFuture()
     private var calls = 0
-    private fun screen(scale: Float = 1f) {
-        monitor.enqueue { throw IllegalStateException("synthetic initial failure") }
+    private fun screen(scale: Float = 1f, initialFailure: Boolean = true) {
+        if (initialFailure) monitor.enqueue { throw IllegalStateException("synthetic initial failure") }
         compose.setContent { FinanceManagerTheme {
             val scheduling by monitor.state.collectAsState()
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -84,5 +88,29 @@ class AsyncSyncTransactionsScreenshotTest {
         val text = compose.onNodeWithTag("sync-scheduling-retry-banner", useUnmergedTree = true).printToString()
         listOf("rawSms", "apiKey", "850,000").forEach { assertFalse(text.contains(it)) }
         capture("phase16-async-sync-waiting-dark-320dp-font2")
+    }
+    @Test fun unresolvedFirstRequestShowsUncertaintyAndAllowsOnlyExplicitRetry() {
+        screen(initialFailure = false); val original = ManualSchedulingFuture()
+        compose.runOnIdle { monitor.enqueue { original } }
+        compose.onNodeWithTag("sync-scheduling-retry-banner").assertDoesNotExist()
+        val firstExpiry = requireNotNull(expire)
+        compose.runOnIdle { firstExpiry() }
+        compose.onNodeWithText("اطلاعات ذخیره شده‌اند؛ شروع همگام‌سازی تأیید نشد.").assertIsDisplayed()
+        compose.onNodeWithTag("sync-scheduling-retry").assertIsEnabled(); assertEquals(0, calls)
+        assertFalse(original.isCancelled); capture("phase19-enqueue-deadline-light")
+        compose.onNodeWithTag("sync-scheduling-retry").performClick()
+        compose.runOnIdle { original.succeed(); firstExpiry() }
+        compose.onNodeWithTag("sync-scheduling-retry").assertIsNotEnabled(); assertEquals(1, calls)
+        compose.runOnIdle { retry.succeed() }
+        compose.onNodeWithTag("sync-scheduling-retry-banner").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
+    fun expiredRetryShowsEnabledReachableActionWithLargeFontAndNoAutomaticSubmit() {
+        RuntimeEnvironment.setQualifiers("+night"); screen(2f)
+        compose.onNodeWithTag("sync-scheduling-retry").performScrollTo().performClick()
+        compose.runOnIdle { requireNotNull(expire)() }
+        compose.onNodeWithTag("sync-scheduling-retry").performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        assertEquals(1, calls); assertFalse(retry.isCancelled); assertFalse(retry.isDone)
+        capture("phase19-enqueue-deadline-dark-320dp-font2")
     }
 }

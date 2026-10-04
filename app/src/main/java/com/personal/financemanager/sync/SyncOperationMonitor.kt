@@ -9,10 +9,13 @@ import java.util.concurrent.Executor
 internal data class SyncSchedulingState(val retryNeeded: Boolean = false, val requesting: Boolean = false)
 
 /** Observes enqueue persistence, not execution of the sync worker or network delivery. */
-internal class SyncOperationMonitor {
+internal class SyncOperationMonitor(
+    private val deadline: SyncSchedulingDeadline = SyncSchedulingDeadlines,
+) {
     private val lock = Any()
     private var latest: Any? = null
     private val active = mutableSetOf<Any>()
+    private val timeoutCancellations = mutableMapOf<Any, () -> Unit>()
     private val mutableState = MutableStateFlow(SyncSchedulingState())
     val state = mutableState.asStateFlow()
 
@@ -55,6 +58,7 @@ internal class SyncOperationMonitor {
                     finish(ticket, succeeded)
                 }
             }, directExecutor)
+            armDeadline(ticket)
         } catch (error: CancellationException) {
             finish(ticket, false)
             throw error
@@ -66,12 +70,29 @@ internal class SyncOperationMonitor {
         }
     }
 
-    private fun finish(ticket: Any, succeeded: Boolean) = synchronized(lock) {
-        if (!active.remove(ticket)) return@synchronized
-        val current = mutableState.value
-        mutableState.value = current.copy(
-            retryNeeded = if (latest === ticket) !succeeded else current.retryNeeded,
-            requesting = latest in active)
+    private fun armDeadline(ticket: Any) {
+        if (!synchronized(lock) { ticket in active }) return
+        // Only the observation expires. Never cancel the Operation or its persisted work.
+        val cancel = deadline.schedule { finish(ticket, false) }
+        val alreadyFinished = synchronized(lock) {
+            if (ticket !in active) true
+            else { timeoutCancellations[ticket] = cancel; false }
+        }
+        // Completion may race timer registration, including an immediately firing timer.
+        if (alreadyFinished) cancel()
+    }
+
+    private fun finish(ticket: Any, succeeded: Boolean) {
+        val cancel = synchronized(lock) {
+            if (!active.remove(ticket)) return
+            val current = mutableState.value
+            mutableState.value = current.copy(
+                retryNeeded = if (latest === ticket) !succeeded else current.retryNeeded,
+                requesting = latest in active)
+            timeoutCancellations.remove(ticket)
+        }
+        // Timer cleanup cannot run an external callback under the admission lock.
+        cancel?.invoke()
     }
 
     private companion object {

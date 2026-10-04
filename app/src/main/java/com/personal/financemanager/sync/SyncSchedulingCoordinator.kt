@@ -5,9 +5,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Independent enqueue outcomes: success in one channel cannot hide failure in the other. */
-internal class SyncSchedulingCoordinator {
-    private val immediate = SyncOperationMonitor()
-    private val periodic = SyncOperationMonitor()
+internal class SyncSchedulingCoordinator(deadline: SyncSchedulingDeadline = SyncSchedulingDeadlines) {
+    private val immediate = SyncOperationMonitor(deadline)
+    private val periodic = SyncOperationMonitor(deadline)
     private val retryLock = Any()
     private val retryAdmission = MutableStateFlow(false)
     val state = combine(immediate.state, periodic.state, retryAdmission) { now, later, admitted ->

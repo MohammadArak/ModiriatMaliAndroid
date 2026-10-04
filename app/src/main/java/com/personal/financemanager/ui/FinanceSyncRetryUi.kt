@@ -16,7 +16,7 @@ internal fun FinanceSyncRetryBanner(visible: Boolean, busy: Boolean, onRetry: ()
     Surface(modifier = Modifier.fillMaxWidth().testTag("sync-scheduling-retry-banner"),
         color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(12.dp)) {
-            Text("اطلاعات ذخیره شده‌اند؛ شروع همگام‌سازی انجام نشد.",
+            Text("اطلاعات ذخیره شده‌اند؛ شروع همگام‌سازی تأیید نشد.",
                 style = MaterialTheme.typography.bodyMedium)
             Text("اطلاعات در صف می‌مانند. تلاش دوباره فقط همگام‌سازی را درخواست می‌کند.",
                 style = MaterialTheme.typography.bodySmall)

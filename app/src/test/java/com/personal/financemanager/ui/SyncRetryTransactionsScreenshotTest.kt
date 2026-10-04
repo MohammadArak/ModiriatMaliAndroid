@@ -53,7 +53,7 @@ class SyncRetryTransactionsScreenshotTest {
     }
     @Test fun warningDistinguishesSavedInformationAndOnlyExplicitRetrySchedules() {
         screen(); assertEquals(0, calls)
-        compose.onNodeWithText("اطلاعات ذخیره شده‌اند؛ شروع همگام‌سازی انجام نشد.").assertIsDisplayed()
+        compose.onNodeWithText("اطلاعات ذخیره شده‌اند؛ شروع همگام‌سازی تأیید نشد.").assertIsDisplayed()
         compose.onNodeWithTag("sync-scheduling-retry").assertIsEnabled().assertHeightIsAtLeast(48.dp)
         capture("phase15-sync-retry-light")
         compose.onNodeWithTag("sync-scheduling-retry").performClick(); assertEquals(1, calls)
