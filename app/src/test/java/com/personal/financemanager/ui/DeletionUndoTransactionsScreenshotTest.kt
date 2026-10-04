@@ -68,8 +68,9 @@ class DeletionUndoTransactionsScreenshotTest {
         available.value = false; screen()
         compose.onNodeWithTag("transaction-deletion-undo").assertDoesNotExist(); assertEquals(0, calls)
     }
-    @Test fun narrowDarkLargeFontHasReadableUndoAndNoSensitiveReceiptContent() {
-        RuntimeEnvironment.setQualifiers("w320dp-h851dp-xxhdpi-night")
+    @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
+    fun narrowDarkLargeFontHasReadableUndoAndNoSensitiveReceiptContent() {
+        RuntimeEnvironment.setQualifiers("+night")
         screen(scale = 2f)
         compose.onNodeWithTag("transaction-deletion-undo").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("بازگردانی آخرین حذف").assertIsDisplayed()
