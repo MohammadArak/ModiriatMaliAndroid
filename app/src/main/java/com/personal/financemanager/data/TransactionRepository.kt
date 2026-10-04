@@ -51,7 +51,7 @@ class TransactionRepository internal constructor(
             ingestSmsDetailed(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
                 "SMS_REVIEW", false, row.receivedAt)
         }
-        if (result is SmsIngestResult.Inserted) requestSync()
+        if (result is SmsIngestResult.Inserted) syncDispatch.request()
         return result
     }
 
@@ -175,7 +175,7 @@ class TransactionRepository internal constructor(
         if (existing != null) return SmsIngestResult.Duplicate(existing, inspection)
         tryMatchTransaction(entity)
         suggestFromHistoryIfUnpaired(entity.id)
-        if (scheduleSync) requestSync()
+        if (scheduleSync) syncDispatch.request()
         return SmsIngestResult.Inserted(entity, inspection)
     }
 
@@ -238,7 +238,7 @@ class TransactionRepository internal constructor(
             attach(tx, current)
             true
         }
-        if (attached) requestSync()
+        if (attached) syncDispatch.request()
     }
 
     private suspend fun attach(tx: TransactionEntity, context: SmsContextEntity) {

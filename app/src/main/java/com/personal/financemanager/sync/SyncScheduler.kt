@@ -13,9 +13,15 @@ import java.util.concurrent.TimeUnit
 object SyncScheduler {
     private val networkConstraint = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
+    private val immediateMonitor = SyncOperationMonitor()
+    internal val schedulingState = immediateMonitor.state
+
     fun enqueueNow(context: Context) {
-        val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(networkConstraint).build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork("finance-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        immediateMonitor.enqueue {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(networkConstraint).build()
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork("finance-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request).result
+        }
     }
 
     fun schedulePeriodic(context: Context) {

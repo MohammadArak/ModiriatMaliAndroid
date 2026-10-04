@@ -49,11 +49,15 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         _displaySettings.value = next
     }
     private val transactionsRepo = TransactionRepository(application)
-    val syncSchedulingRetryNeeded = transactionsRepo.syncSchedulingRetryNeeded
+    val syncSchedulingRetryNeeded = combine(transactionsRepo.syncSchedulingRetryNeeded, SyncScheduler.schedulingState) {
+        localRetry, scheduling -> localRetry || scheduling.retryNeeded
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val _syncSchedulingBusy = MutableStateFlow(false)
-    val syncSchedulingBusy = _syncSchedulingBusy.asStateFlow()
+    val syncSchedulingBusy = combine(_syncSchedulingBusy, SyncScheduler.schedulingState) {
+        localBusy, scheduling -> localBusy || scheduling.requesting
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun retrySyncScheduling() {
-        if (_syncSchedulingBusy.value) return
+        if (_syncSchedulingBusy.value || SyncScheduler.schedulingState.value.requesting) return
         _syncSchedulingBusy.value = true
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { transactionsRepo.retrySyncScheduling() } }

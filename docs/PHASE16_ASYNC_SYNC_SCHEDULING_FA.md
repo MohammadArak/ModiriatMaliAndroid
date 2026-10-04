@@ -1,0 +1,7 @@
+# مرحله۱۶ — مشاهدهٔ نتیجهٔ غیرهم‌زمان ثبت درخواست
+
+مبنا phase15/head068f488936a3a359848bf9f517ab387a502e8d73 است. SyncScheduler.enqueueNow نتیجه Operation واقعی WorkManager را با listener سبک و بدون انتظار UI دنبال می‌کند؛ خطای synchronous و asynchronous به وضعیت retry می‌رسد. هشدار RAM اکنون برای درخواست فوری در کل process مشترک است. جدیدترین درخواست معتبر است؛ نتیجهٔ قدیمی نمی‌تواند هشدار/درخواست تازه را عوض کند. VM هشدار محلی قبلی و وضعیت global را ترکیب می‌کند و busy تا terminal نتیجهٔ درخواست تازه ادامه دارد. Retry همچنان فقط درخواست scheduler است، نه تکرار مالی.
+
+سه callback مستقیم TransactionRepository در ingestion/retryUnknown/context نیز از dispatcher امن می‌گذرند. callers واقعیِ فوری در VM،receiver،importer،conflict،restore و learning default از همان SyncScheduler استفاده می‌کنند. برنامه‌ریزی periodic هنگام startup هنوز مستقل و بررسی آن باقی است؛ injected callback سایر repositories همچنان محدودهٔ جدا دارد. موفقیت Operation ثبت درخواست است، نه worker/network sync. هشدار پس از مرگ process ماندگار نیست؛ PENDING مالی ماندگار است. gate/schema/privacy/decision-conflict تغییر نکرده‌اند؛ SMS واقعی در Git/CI نیست.
+
+۱۰ آزمون monitor با public AndroidX Future adapter،۶Roomhost/۶native و۴UI/۲PNG آماده‌اند؛ اجرا و APK این مرحله هنوز تأیید نشده‌اند. مستندات API: https://developer.android.com/reference/androidx/work/Operation و https://guava.dev/releases/33.4.8-jre/api/docs/com/google/common/util/concurrent/ListenableFuture.html .
