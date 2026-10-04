@@ -11,9 +11,11 @@ internal data class SyncSchedulingState(val retryNeeded: Boolean = false, val re
 /** Observes enqueue persistence, not execution of the sync worker or network delivery. */
 internal class SyncOperationMonitor(
     private val deadline: SyncSchedulingDeadline = SyncSchedulingDeadlines,
+    private val onCheckpoint: (SyncSchedulingCheckpoint) -> Unit = {},
 ) {
     private val lock = Any()
     private var latest: Any? = null
+    private var checkpointVersion = 0L
     private val active = mutableSetOf<Any>()
     private val timeoutCancellations = mutableMapOf<Any, () -> Unit>()
     private val mutableState = MutableStateFlow(SyncSchedulingState())
@@ -30,18 +32,26 @@ internal class SyncOperationMonitor(
         return true
     }
 
-    private fun admit(retryOnly: Boolean): Any? = synchronized(lock) {
+    private fun admit(retryOnly: Boolean): Pair<Any, SyncSchedulingCheckpoint>? = synchronized(lock) {
         val current = mutableState.value
         if (retryOnly && (!current.retryNeeded || current.requesting)) return@synchronized null
-        Any().also { ticket ->
-            latest = ticket; active.add(ticket)
-            mutableState.value = current.copy(requesting = true)
-        }
+        val ticket = Any()
+        latest = ticket; active.add(ticket)
+        mutableState.value = current.copy(requesting = true)
+        ticket to SyncSchedulingCheckpoint(++checkpointVersion, true)
     }
 
-    private fun submitOperation(ticket: Any, submit: () -> ListenableFuture<*>) {
+    /** Carry old uncertainty while a fresh request is pending, but never resurrect settled success. */
+    fun restoreRetryNeeded(uncertain: Boolean) = synchronized(lock) {
+        val current = mutableState.value
+        if (uncertain && (latest == null || current.requesting)) mutableState.value = current.copy(retryNeeded = true)
+    }
+
+    private fun submitOperation(admission: Pair<Any, SyncSchedulingCheckpoint>, submit: () -> ListenableFuture<*>) {
+        val (ticket, checkpoint) = admission
         // External submission and listeners never run inside the admission lock.
         try {
+            onCheckpoint(checkpoint)
             val future = submit()
             future.addListener(Runnable {
                 var succeeded = false
@@ -83,20 +93,21 @@ internal class SyncOperationMonitor(
     }
 
     private fun finish(ticket: Any, succeeded: Boolean) {
-        val cancel = synchronized(lock) {
+        val (cancel, checkpoint) = synchronized(lock) {
             if (!active.remove(ticket)) return
             val current = mutableState.value
             mutableState.value = current.copy(
                 retryNeeded = if (latest === ticket) !succeeded else current.retryNeeded,
                 requesting = latest in active)
-            timeoutCancellations.remove(ticket)
+            timeoutCancellations.remove(ticket) to SyncSchedulingCheckpoint(
+                ++checkpointVersion, mutableState.value.retryNeeded || mutableState.value.requesting)
         }
         // Timer cleanup cannot run an external callback under the admission lock.
-        cancel?.invoke()
+        try { onCheckpoint(checkpoint) } finally { cancel?.invoke() }
     }
 
     private companion object {
-        // Listener work is limited to a completed future read and an in-memory state update.
+        // Listener reads a completed future, updates RAM and queues a small checkpoint; it never writes disk.
         val directExecutor = Executor { it.run() }
     }
 }

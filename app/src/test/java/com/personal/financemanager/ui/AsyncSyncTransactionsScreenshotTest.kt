@@ -113,4 +113,25 @@ class AsyncSyncTransactionsScreenshotTest {
         assertEquals(1, calls); assertFalse(retry.isCancelled); assertFalse(retry.isDone)
         capture("phase19-enqueue-deadline-dark-320dp-font2")
     }
+    @Test fun restoredWarningIsIdleVisibleAndOnlyExplicitRetryRequestsScheduling() {
+        screen(initialFailure = false)
+        compose.runOnIdle { monitor.restoreRetryNeeded(true) }
+        compose.onNodeWithTag("sync-scheduling-retry-banner").assertIsDisplayed()
+        compose.onNodeWithTag("sync-scheduling-retry").assertIsEnabled(); assertEquals(0, calls)
+        capture("phase20-restored-scheduling-warning-light")
+        compose.onNodeWithTag("sync-scheduling-retry").performClick()
+        compose.onNodeWithTag("sync-scheduling-retry").assertIsNotEnabled(); assertEquals(1, calls)
+        compose.runOnIdle { retry.succeed() }
+        compose.onNodeWithTag("sync-scheduling-retry-banner").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "w320dp-h851dp-xxhdpi")
+    fun restoredWarningActionIsReachableAndLateRestoreCannotHideFreshSuccess() {
+        RuntimeEnvironment.setQualifiers("+night"); screen(2f, initialFailure = false)
+        compose.runOnIdle { monitor.restoreRetryNeeded(true) }
+        compose.onNodeWithTag("sync-scheduling-retry").performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        assertEquals(0, calls); capture("phase20-restored-scheduling-warning-dark-320dp-font2")
+        compose.onNodeWithTag("sync-scheduling-retry").performClick()
+        compose.runOnIdle { retry.succeed(); monitor.restoreRetryNeeded(true) }
+        compose.onNodeWithTag("sync-scheduling-retry-banner").assertDoesNotExist(); assertEquals(1, calls)
+    }
 }
