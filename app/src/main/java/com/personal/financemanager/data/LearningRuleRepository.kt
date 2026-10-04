@@ -22,7 +22,10 @@ class LearningRuleRepository internal constructor(
     private val syncDispatch = TransactionSyncDispatch(requestSync)
     val syncSchedulingRetryNeeded = syncDispatch.retryNeeded
     /** Request scheduling only; never repeat installment reconciliation or financial writes. */
-    fun retrySyncScheduling(): Boolean = syncDispatch.request()
+    fun retrySyncScheduling(): Boolean {
+        check(!database.inTransaction()) { "Retry scheduling outside the caller transaction" }
+        return syncDispatch.request()
+    }
 
     fun observeAll(): Flow<List<LearningRuleEntity>> = dao.observeAll()
     suspend fun getAll(): List<LearningRuleEntity> = dao.getAll()
@@ -42,6 +45,7 @@ class LearningRuleRepository internal constructor(
 
     /** Persist inferred membership before later amounts, edits, sync merges or history imports arrive. */
     internal suspend fun reconcileInstallments(): List<InstallmentSeries> {
+        database.requireStandaloneFinancialAction()
         val (series, changed) = SyncV2Coordinator.withStableProfile {
             database.withTransaction { reconcileInstallmentsLocked() }
         }
