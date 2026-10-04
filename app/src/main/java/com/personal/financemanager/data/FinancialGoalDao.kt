@@ -21,5 +21,5 @@ interface FinancialGoalDao {
     suspend fun upsert(item: FinancialGoalEntity)
 
     @Query("UPDATE financial_goals SET deletedAt = :now, updatedAt = :now WHERE id = :id")
-    suspend fun markDeleted(id: String, now: Long)
+    suspend fun markDeleted(id: String, now: Long): Int
 }

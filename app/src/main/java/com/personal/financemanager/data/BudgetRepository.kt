@@ -1,10 +1,12 @@
 package com.personal.financemanager.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
-class BudgetRepository(context: Context) {
-    private val dao = FinanceDatabase.get(context).budgetDao()
+class BudgetRepository internal constructor(private val db: FinanceDatabase) {
+    constructor(context: Context) : this(FinanceDatabase.get(context))
+    private val dao = db.budgetDao()
 
     fun observeAll(): Flow<List<BudgetEntity>> = dao.observeAll()
     fun observeAllIncludingDeleted(): Flow<List<BudgetEntity>> = dao.observeAllIncludingDeleted()
@@ -13,46 +15,52 @@ class BudgetRepository(context: Context) {
     suspend fun set(category: String, monthlyLimitToman: Long): BudgetEntity? {
         val normalizedCategory = category.trim()
         if (normalizedCategory.isBlank() || monthlyLimitToman <= 0L) return null
-        val now = System.currentTimeMillis()
-        val existing = dao.find(normalizedCategory)
-        val saved = BudgetEntity(
-            category = normalizedCategory,
-            monthlyLimitToman = monthlyLimitToman,
-            enabled = existing?.enabled ?: true,
-            createdAt = existing?.createdAt ?: now,
-            updatedAt = now,
-            deletedAt = null
-        )
-        dao.upsert(saved)
-        return saved
+        return db.withTransaction {
+            val now = System.currentTimeMillis()
+            val existing = dao.find(normalizedCategory)
+            val saved = BudgetEntity(
+                category = normalizedCategory,
+                monthlyLimitToman = monthlyLimitToman,
+                enabled = existing?.enabled ?: true,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+                deletedAt = null
+            )
+            dao.upsert(saved)
+            db.recordSyncDispatchIntent()
+            saved
+        }
     }
 
-    suspend fun setEnabled(category: String, enabled: Boolean): BudgetEntity? {
-        val existing = dao.find(category) ?: return null
-        if (existing.deletedAt != null) return null
+    suspend fun setEnabled(category: String, enabled: Boolean): BudgetEntity? = db.withTransaction {
+        val existing = dao.find(category) ?: return@withTransaction null
+        if (existing.deletedAt != null) return@withTransaction null
         val saved = existing.copy(
             enabled = enabled,
             updatedAt = System.currentTimeMillis()
         )
         dao.upsert(saved)
-        return saved
+        db.recordSyncDispatchIntent()
+        saved
     }
 
-    suspend fun delete(category: String): BudgetEntity? {
-        val existing = dao.find(category) ?: return null
-        if (existing.deletedAt != null) return null
+    suspend fun delete(category: String): BudgetEntity? = db.withTransaction {
+        val existing = dao.find(category) ?: return@withTransaction null
+        if (existing.deletedAt != null) return@withTransaction null
         val now = System.currentTimeMillis()
         dao.markDeleted(category, now, now)
-        return existing
+        db.recordSyncDispatchIntent()
+        existing
     }
 
-    suspend fun restore(snapshot: BudgetEntity): BudgetEntity {
+    suspend fun restore(snapshot: BudgetEntity): BudgetEntity = db.withTransaction {
         val restored = snapshot.copy(
             deletedAt = null,
             updatedAt = System.currentTimeMillis()
         )
         dao.upsert(restored)
-        return restored
+        db.recordSyncDispatchIntent()
+        restored
     }
 
     suspend fun upsertFromServer(budget: BudgetEntity) {

@@ -27,5 +27,5 @@ interface GoalMovementDao {
     suspend fun markDeleted(id: String, now: Long)
 
     @Query("UPDATE goal_movements SET deletedAt = :now, updatedAt = :now WHERE goalId = :goalId AND deletedAt IS NULL")
-    suspend fun markGoalMovementsDeleted(goalId: String, now: Long)
+    suspend fun markGoalMovementsDeleted(goalId: String, now: Long): Int
 }

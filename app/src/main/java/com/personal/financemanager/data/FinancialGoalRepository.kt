@@ -5,8 +5,8 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
-class FinancialGoalRepository(context: Context) {
-    private val db = FinanceDatabase.get(context)
+class FinancialGoalRepository internal constructor(private val db: FinanceDatabase) {
+    constructor(context: Context) : this(FinanceDatabase.get(context))
     private val goalDao = db.financialGoalDao()
     private val movementDao = db.goalMovementDao()
 
@@ -41,6 +41,7 @@ class FinancialGoalRepository(context: Context) {
                 deletedAt = null
             )
             goalDao.upsert(goal)
+            db.recordSyncDispatchIntent()
             goal
         }
     }
@@ -58,6 +59,7 @@ class FinancialGoalRepository(context: Context) {
             }
             val updated = existing.copy(status = safeStatus, updatedAt = System.currentTimeMillis())
             goalDao.upsert(updated)
+            db.recordSyncDispatchIntent()
             updated
         }
     }
@@ -73,13 +75,15 @@ class FinancialGoalRepository(context: Context) {
             deletedAt = null
         )
         goalDao.upsert(restored)
+        db.recordSyncDispatchIntent()
         restored
     }
 
     suspend fun deleteGoal(id: String) = db.withTransaction {
         val now = System.currentTimeMillis()
-        goalDao.markDeleted(id, now)
-        movementDao.markGoalMovementsDeleted(id, now)
+        val goals = goalDao.markDeleted(id, now)
+        val movements = movementDao.markGoalMovementsDeleted(id, now)
+        db.recordSyncDispatchIntent(goals > 0 || movements > 0)
     }
 
     suspend fun restoreDeletedGoal(
@@ -100,6 +104,7 @@ class FinancialGoalRepository(context: Context) {
             updatedAt = now
         )
         goalDao.upsert(restored)
+        db.recordSyncDispatchIntent()
         restored
     }
 
@@ -134,6 +139,7 @@ class FinancialGoalRepository(context: Context) {
             if (goal.status != nextStatus) {
                 goalDao.upsert(goal.copy(status = nextStatus, updatedAt = now))
             }
+            db.recordSyncDispatchIntent()
             movement
         }
     }
@@ -144,6 +150,7 @@ class FinancialGoalRepository(context: Context) {
         val now = System.currentTimeMillis()
         movementDao.markDeleted(id, now)
         refreshGoalStatus(movement.goalId, now)
+        db.recordSyncDispatchIntent()
         movement
     }
 
@@ -157,6 +164,7 @@ class FinancialGoalRepository(context: Context) {
         val restored = snapshot.copy(updatedAt = now, deletedAt = null)
         movementDao.upsert(restored)
         refreshGoalStatus(snapshot.goalId, now)
+        db.recordSyncDispatchIntent()
         restored
     }
 

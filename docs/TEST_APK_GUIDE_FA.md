@@ -1,3 +1,9 @@
+# مرحلهٔ۲۳ — ساخت تازه هنوز تأیید نشده
+
+نشان scheduling برای بودجه، دارایی/بدهی و هدف/حرکت هدف همراه تغییر مالی در همان Room transaction اضافه شده است؛ درخواست‌های موجود UI تغییر نکردند. شواهد پایین متعلق به مرحلهٔ۲۲ و تاریخی‌اند؛ نتیجهٔ تازه پس از self-hosted جایگزین خواهد شد. سورس fixes-phase23، خروجی phase23-2026-10-04؛ PHASE23_FINANCIAL_PRODUCER_INTENT_FA.md و WORK_IN_PROGRESS_HANDOFF_FA.md مرجع WIP هستند. هنوز APK یا native جدید پذیرفته نشده. privateSMS واردGit/CI/بسته نشود؛ main/PRdraft/release/deploy/runnerpermissions ثابت‌اند.
+
+---
+
 # APK آزمایشی مرحلهٔ۲۲ — 2026-10-04
 
 ساخت `ad85bf5946a61f3761a5a1cdee8ba165b76151b6`؛ فایل ModiriatMali-experimental.apk در experimental-apk-ad85bf59. شناسهٔ مستقل com.personal.financemanager.experimental، نسخهٔ2.6.0-test/code27 و امضای برابر مرحلهٔ۲۱؛ نصب و ارتقا روی گوشی هنوز آزموده نشده است. راهنمای CURRENT کنار APK از snapshot داخل artifact تازه‌تر است.

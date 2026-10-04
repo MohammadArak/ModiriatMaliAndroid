@@ -1,3 +1,9 @@
+# مرحلهٔ۲۳ — ساخت تازه هنوز تأیید نشده
+
+نشان scheduling برای بودجه، دارایی/بدهی و هدف/حرکت هدف همراه تغییر مالی در همان Room transaction اضافه شده است؛ درخواست‌های موجود UI تغییر نکردند. شواهد پایین متعلق به مرحلهٔ۲۲ و تاریخی‌اند؛ نتیجهٔ تازه پس از self-hosted جایگزین خواهد شد. سورس fixes-phase23، خروجی phase23-2026-10-04؛ PHASE23_FINANCIAL_PRODUCER_INTENT_FA.md و WORK_IN_PROGRESS_HANDOFF_FA.md مرجع WIP هستند. هنوز APK یا native جدید پذیرفته نشده. privateSMS واردGit/CI/بسته نشود؛ main/PRdraft/release/deploy/runnerpermissions ثابت‌اند.
+
+---
+
 # مرحلهٔ ۲۲ — درخواست پایدار برای ارسال تغییرات ثبت‌شده
 
 وضعیت فعلی: ساخت و آزمون‌های host موفق‌اند؛ native فقط کامپایل شده و به دلیل مجوز KVM اجرا نشده است. این نسخه آزمایشی و PR45 باز/draft است.

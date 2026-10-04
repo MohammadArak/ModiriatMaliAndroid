@@ -27,8 +27,8 @@ class NativeResultsTest(unittest.TestCase):
     def test_source_discovery_requires_every_current_native_test(self):
         root = Path(__file__).parents[2] / 'app/src/androidTest'
         required = gate.required_tests(root)
-        self.assertEqual(135, len(required))
-        self.assertEqual(15, len({name for name, _ in required}))
+        self.assertEqual(157, len(required))
+        self.assertEqual(16, len({name for name, _ in required}))
 
     def test_timeout_annotated_test_is_required_and_missing_execution_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
