@@ -13,11 +13,12 @@ import java.util.concurrent.TimeUnit
 object SyncScheduler {
     private val networkConstraint = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    private val immediateMonitor = SyncOperationMonitor()
-    internal val schedulingState = immediateMonitor.state
+    private val operations = SyncSchedulingCoordinator()
+    internal val schedulingState = operations.state
+    internal val schedulingRequesting get() = operations.requesting
 
     fun enqueueNow(context: Context) {
-        immediateMonitor.enqueue {
+        operations.enqueueImmediate {
             val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(networkConstraint).build()
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork("finance-sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, request).result
@@ -25,7 +26,16 @@ object SyncScheduler {
     }
 
     fun schedulePeriodic(context: Context) {
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(networkConstraint).build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork("finance-sync-periodic", ExistingPeriodicWorkPolicy.UPDATE, request)
+        operations.enqueuePeriodic { submitPeriodic(context) }
     }
+
+    internal fun retryPeriodicIfNeeded(context: Context) {
+        operations.retryPeriodicIfNeeded { submitPeriodic(context) }
+    }
+
+    private fun submitPeriodic(context: Context) =
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            "finance-sync-periodic", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(networkConstraint).build()
+        ).result
 }

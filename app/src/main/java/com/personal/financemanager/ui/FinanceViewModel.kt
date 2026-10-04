@@ -57,10 +57,13 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         localBusy, scheduling -> localBusy || scheduling.requesting
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun retrySyncScheduling() {
-        if (_syncSchedulingBusy.value || SyncScheduler.schedulingState.value.requesting) return
+        if (_syncSchedulingBusy.value || SyncScheduler.schedulingRequesting) return
         _syncSchedulingBusy.value = true
         viewModelScope.launch {
-            try { withContext(Dispatchers.IO) { transactionsRepo.retrySyncScheduling() } }
+            try { withContext(Dispatchers.IO) {
+                SyncScheduler.retryPeriodicIfNeeded(getApplication())
+                transactionsRepo.retrySyncScheduling()
+            } }
             finally { _syncSchedulingBusy.value = false }
         }
     }

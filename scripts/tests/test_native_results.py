@@ -27,8 +27,8 @@ class NativeResultsTest(unittest.TestCase):
     def test_source_discovery_requires_every_current_native_test(self):
         root = Path(__file__).parents[2] / 'app/src/androidTest'
         required = gate.required_tests(root)
-        self.assertEqual(70, len(required))
-        self.assertEqual(10, len({name for name, _ in required}))
+        self.assertEqual(78, len(required))
+        self.assertEqual(11, len({name for name, _ in required}))
 
 
 if __name__ == '__main__':

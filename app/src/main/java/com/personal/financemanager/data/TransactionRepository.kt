@@ -44,15 +44,15 @@ class TransactionRepository internal constructor(
 
     /** Re-inspect only on explicit user action, with the current enabled patterns. */
     suspend fun retryUnknownSms(key: String): SmsIngestResult? {
-        val result = database.withTransaction {
+        val committed = database.withTransaction {
             val row = reviews.findUnknown(key) ?: return@withTransaction null
             if (row.state != "OPEN" ||
                 com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(row.rawSms, row.receivedAt).isBlank()) return@withTransaction null
-            ingestSmsDetailed(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
-                "SMS_REVIEW", false, row.receivedAt)
+            ingestSmsLocked(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
+                "SMS_REVIEW", row.receivedAt, null)
         }
-        if (result is SmsIngestResult.Inserted) syncDispatch.request()
-        return result
+        if (committed?.needsSync == true) syncDispatch.request()
+        return committed?.result
     }
 
     private suspend fun closeUnknownForKeys(keys: List<String>) {
@@ -90,16 +90,31 @@ class TransactionRepository internal constructor(
         legacySmsTimestamp: Long? = null,
         patternsSnapshot: List<SmsPatternEntity>? = null
     ): SmsIngestResult {
+        // Only this owner dispatches, after the complete insertion/enrichment/queue commit.
+        val committed = database.withTransaction {
+            ingestSmsLocked(sender, body, smsTimestamp, receivedAt, source, legacySmsTimestamp, patternsSnapshot)
+        }
+        if (scheduleSync && committed.needsSync) syncDispatch.request()
+        return committed.result
+    }
+
+    private data class IngestionCommit(val result: SmsIngestResult, val needsSync: Boolean = false)
+
+    /** No scheduler calls here or in matching helpers, including nested Room transactions. */
+    private suspend fun ingestSmsLocked(
+        sender: String, body: String, smsTimestamp: Long, receivedAt: Long,
+        source: String, legacySmsTimestamp: Long?, patternsSnapshot: List<SmsPatternEntity>?
+    ): IngestionCommit {
         val inspection = SmsProcessingInspector.inspect(sender, body, patternsSnapshot ?: patternDao.getEnabled())
         when (inspection.outcome) {
             SmsProcessingOutcome.CONTEXT -> {
                 val parsed = requireNotNull(inspection.parsedContext)
-                val inserted = database.withTransaction {
+                val (inserted, attached) = database.withTransaction {
                     val saved = saveContextAndTryMatch(sender, body, smsTimestamp, parsed, legacySmsTimestamp)
                     closeUnknownForKeys(SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp))
                     saved
                 }
-                return SmsIngestResult.ContextHandled(inserted, inspection)
+                return IngestionCommit(SmsIngestResult.ContextHandled(inserted, inspection), attached)
             }
 
             SmsProcessingOutcome.UNRECOGNIZED -> {
@@ -113,12 +128,12 @@ class TransactionRepository internal constructor(
                             inspection.reason.name, "OPEN", System.currentTimeMillis()))
                     }
                 }
-                return SmsIngestResult.Skipped(inspection)
+                return IngestionCommit(SmsIngestResult.Skipped(inspection))
             }
             SmsProcessingOutcome.IGNORED,
             SmsProcessingOutcome.NOT_FINANCIAL -> {
                 database.withTransaction { closeUnknownForKeys(SmsIdentity.transactionKeys(sender, body, smsTimestamp, legacySmsTimestamp)) }
-                return SmsIngestResult.Skipped(inspection)
+                return IngestionCommit(SmsIngestResult.Skipped(inspection))
             }
 
             SmsProcessingOutcome.TRANSACTION -> Unit
@@ -172,11 +187,10 @@ class TransactionRepository internal constructor(
             else if (dao.insert(entity) != -1L) null
             else requireNotNull(dao.findByDedupeKey(dedupeKey))
         }
-        if (existing != null) return SmsIngestResult.Duplicate(existing, inspection)
+        if (existing != null) return IngestionCommit(SmsIngestResult.Duplicate(existing, inspection))
         tryMatchTransaction(entity)
         suggestFromHistoryIfUnpaired(entity.id)
-        if (scheduleSync) syncDispatch.request()
-        return SmsIngestResult.Inserted(entity, inspection)
+        return IngestionCommit(SmsIngestResult.Inserted(entity, inspection), entity.syncStatus == "PENDING")
     }
 
     private suspend fun saveContextAndTryMatch(
@@ -185,7 +199,7 @@ class TransactionRepository internal constructor(
         smsTimestamp: Long,
         parsed: com.personal.financemanager.parser.ParsedSmsContext,
         legacySmsTimestamp: Long? = null
-    ): Boolean {
+    ): Pair<Boolean, Boolean> {
         val keys = SmsIdentity.contextKeys(sender, body, smsTimestamp, legacySmsTimestamp)
         val key = keys.first()
         val context = SmsContextEntity(
@@ -207,8 +221,8 @@ class TransactionRepository internal constructor(
             if (keys.any { contextDao.findByDedupeKey(it) != null }) false
             else contextDao.insert(context) != -1L
         }
-        if (inserted) tryMatchContext(context)
-        return inserted
+        val attached = inserted && tryMatchContext(context)
+        return inserted to attached
     }
 
     private suspend fun tryMatchTransaction(transaction: TransactionEntity) {
@@ -224,8 +238,7 @@ class TransactionRepository internal constructor(
         contexts.forEach { tryMatchContext(it) }
     }
 
-    private suspend fun tryMatchContext(context: SmsContextEntity) {
-        val attached = database.withTransaction {
+    private suspend fun tryMatchContext(context: SmsContextEntity): Boolean = database.withTransaction {
             val current = contextDao.findById(context.id)?.takeIf { it.matchedTransactionId == null }
                 ?: return@withTransaction false
             val window = SmsContextMatching.windowMs(current.kind)
@@ -237,8 +250,6 @@ class TransactionRepository internal constructor(
             if (SmsContextMatching.uniqueContext(tx, contexts)?.id != current.id) return@withTransaction false
             attach(tx, current)
             true
-        }
-        if (attached) syncDispatch.request()
     }
 
     private suspend fun attach(tx: TransactionEntity, context: SmsContextEntity) {
