@@ -59,7 +59,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     private val duplicateReviews = com.personal.financemanager.data.DuplicateReviewStore(application)
     private val _duplicateBusy = MutableStateFlow(false)
     val duplicateBusy = _duplicateBusy.asStateFlow()
-    val lastDuplicateDeletion = transactionsRepo.observeDuplicateUndo()
+    val lastDeletion = transactionsRepo.observeLastDeletion()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _unknownLimit = MutableStateFlow(100)
     val unknownSms = _unknownLimit.flatMapLatest { transactionsRepo.observeUnknownSms(it) }
@@ -168,7 +168,11 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun undoLastDuplicateDeletion(done: (Boolean) -> Unit) {
-        val receipt = lastDuplicateDeletion.value ?: return
+        val receipt = lastDeletion.value ?: return
+        undoDeletion(receipt, done)
+    }
+
+    fun undoDeletion(receipt: com.personal.financemanager.data.DuplicateDeleteReceipt, done: (Boolean) -> Unit) {
         if (_duplicateBusy.value) return
         _duplicateBusy.value = true
         viewModelScope.launch {
@@ -299,10 +303,17 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         )
     }
 
-    fun deleteTransaction(transaction: TransactionEntity, onComplete: () -> Unit = {}) {
+    fun deleteTransaction(transaction: TransactionEntity,
+        onComplete: (com.personal.financemanager.data.TransactionDeleteResult?) -> Unit) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
         viewModelScope.launch {
-            transactionsRepo.deleteTransaction(transaction)
-            onComplete()
+            try {
+                val result = withContext(Dispatchers.IO) { transactionsRepo.deleteTransaction(transaction) }
+                onComplete(result)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { onComplete(null) }
+            finally { _duplicateBusy.value = false }
         }
     }
 

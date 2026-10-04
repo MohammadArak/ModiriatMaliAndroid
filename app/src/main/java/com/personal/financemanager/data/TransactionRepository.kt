@@ -26,7 +26,9 @@ class TransactionRepository internal constructor(
 
     fun observeUnknownSms(limit: Int = 100) = reviews.observeUnknown(limit.coerceIn(1, 20_000))
     fun observeUnknownSmsCount() = reviews.observeUnknownCount()
-    fun observeDuplicateUndo(): Flow<DuplicateDeleteReceipt?> = reviews.observeUndo().map { saved ->
+    // Compatibility for existing reviewed-duplicate tests; both paths share the latest slot.
+    fun observeDuplicateUndo() = observeLastDeletion()
+    fun observeLastDeletion(): Flow<DuplicateDeleteReceipt?> = reviews.observeUndo().map { saved ->
         saved?.takeIf { DuplicateUndoPolicy.canRestore(it.transaction, it.savedHash) }
             ?.let { DuplicateDeleteReceipt(it.transaction) }
     }
@@ -367,16 +369,25 @@ class TransactionRepository internal constructor(
         scheduleSyncIfNeeded(syncStatus)
     }
 
-    suspend fun deleteTransaction(transaction: TransactionEntity) {
-        val now = System.currentTimeMillis()
-        val syncStatus = nextSyncStatus(transaction)
-        dao.softDelete(
-            id = transaction.id,
-            deletedAt = now,
-            syncStatus = syncStatus,
-            updatedAt = now
-        )
-        scheduleSyncIfNeeded(syncStatus)
+    /** Confirmation and the durable undo journal are committed atomically. */
+    suspend fun deleteTransaction(transaction: TransactionEntity): TransactionDeleteResult {
+        val result = database.withTransaction {
+            val current = dao.findById(transaction.id)
+            if (!TransactionDeletionPolicy.canDelete(transaction, current)) {
+                return@withTransaction TransactionDeleteResult.Changed
+            }
+            requireNotNull(current)
+            val now = maxOf(System.currentTimeMillis(), current.updatedAt + 1)
+            val after = current.copy(deletedAt = now, updatedAt = now, syncStatus = nextSyncStatus(current))
+            dao.update(after)
+            // One shared slot for ordinary and reviewed-duplicate deletions. Latest wins;
+            // old snackbar receipts can never consume a newer deletion's undo.
+            reviews.saveUndo(DuplicateUndoEntity(transactionId = after.id,
+                snapshotHash = DuplicateUndoPolicy.fingerprint(after), createdAt = now))
+            TransactionDeleteResult.Deleted(DuplicateDeleteReceipt(after))
+        }
+        if (result is TransactionDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
+        return result
     }
 
     suspend fun restoreTransaction(snapshot: TransactionEntity) {

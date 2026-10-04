@@ -18,7 +18,7 @@ data class UnknownSmsReviewEntity(
     val createdAt: Long
 )
 
-/** Only the latest reviewed deletion is undoable. No second copy of raw SMS is saved. */
+/** Only the latest ordinary or reviewed-duplicate deletion is undoable. No second copy of raw SMS is saved. */
 @Entity(tableName = "duplicate_delete_undo")
 data class DuplicateUndoEntity(
     @PrimaryKey val slot: Int = 1,

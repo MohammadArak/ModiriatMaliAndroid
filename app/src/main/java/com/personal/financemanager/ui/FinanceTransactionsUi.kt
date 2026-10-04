@@ -102,7 +102,10 @@ internal fun FinanceTransactionListScreen(
     duplicateCandidateCount: Int = 0,
     onOpenDuplicateReview: (() -> Unit)? = null,
     compact: Boolean = false,
-    onCompactChange: (Boolean) -> Unit = {}
+    onCompactChange: (Boolean) -> Unit = {},
+    deletionUndoAvailable: Boolean = false,
+    deletionBusy: Boolean = false,
+    onUndoDeletion: () -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(requestedQuery) {
@@ -189,6 +192,10 @@ internal fun FinanceTransactionListScreen(
                     actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
                     onAction = { onAmountsVisibilityChange(!amountsVisible) }
                 )
+
+                if (deletionUndoAvailable) {
+                    TransactionDeletionUndoBanner(deletionBusy, onUndoDeletion)
+                }
 
                 TransactionSearchBar(
                     query = query,

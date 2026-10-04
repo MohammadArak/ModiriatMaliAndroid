@@ -73,7 +73,7 @@ private fun FinanceManagerContent(
     val pending by vm.pending.collectAsStateWithLifecycle()
     val duplicateReport by vm.duplicateReport.collectAsStateWithLifecycle()
     val duplicateBusy by vm.duplicateBusy.collectAsStateWithLifecycle()
-    val lastDuplicateDeletion by vm.lastDuplicateDeletion.collectAsStateWithLifecycle()
+    val lastDeletion by vm.lastDeletion.collectAsStateWithLifecycle()
     var showDuplicateReview by rememberSaveable { mutableStateOf(false) }
     val installments by vm.installments.collectAsStateWithLifecycle()
     val legacyInstallmentTotals by vm.legacyInstallmentTotals.collectAsStateWithLifecycle()
@@ -124,11 +124,15 @@ private fun FinanceManagerContent(
         )
     }
 
-    fun showDeleteUndo(transaction: TransactionEntity) {
+    fun showDeleteUndo(receipt: com.personal.financemanager.data.DuplicateDeleteReceipt) {
         scope.launch {
-            val result = showSingleSnackbar("تراکنش حذف شد")
+            val result = showSingleSnackbar("تراکنش حذف شد؛ بازگردانی در صفحهٔ تراکنش‌ها هم در دسترس است")
             if (result == SnackbarResult.ActionPerformed) {
-                vm.restoreTransaction(transaction)
+                vm.undoDeletion(receipt) { restored ->
+                    if (!restored) scope.launch {
+                        snackbarHostState.showSnackbar("بازگردانی انجام نشد؛ رکورد تغییر کرده یا حذف تازه‌ای انجام شده است")
+                    }
+                }
             }
         }
     }
@@ -156,9 +160,20 @@ private fun FinanceManagerContent(
     }
 
     fun deleteWithUndo(transaction: TransactionEntity, afterDelete: () -> Unit = {}) {
-        vm.deleteTransaction(transaction) {
-            afterDelete()
-            showDeleteUndo(transaction)
+        vm.deleteTransaction(transaction) { result ->
+            when (result) {
+                is com.personal.financemanager.data.TransactionDeleteResult.Deleted -> {
+                    afterDelete()
+                    showDeleteUndo(result.receipt)
+                }
+                else -> {
+                    if (result != null && selected?.id == transaction.id) selected = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(if (result == null) "حذف انجام نشد؛ دوباره تلاش کن"
+                            else "تراکنش تغییر کرده یا حذف شده است؛ جزئیات را دوباره باز کن و اطلاعات تازه را تأیید کن")
+                    }
+                }
+            }
         }
     }
 
@@ -330,7 +345,13 @@ private fun FinanceManagerContent(
                     duplicateCandidateCount = duplicateReport.candidates.size,
                     onOpenDuplicateReview = { showDuplicateReview = true },
                     compact = displaySettings.compactTransactions,
-                    onCompactChange = vm::setCompactTransactions
+                    onCompactChange = vm::setCompactTransactions,
+                    deletionUndoAvailable = lastDeletion != null,
+                    deletionBusy = duplicateBusy,
+                    onUndoDeletion = { vm.undoLastDuplicateDeletion { restored -> scope.launch {
+                        snackbarHostState.showSnackbar(if (restored) "تراکنش بازگردانده شد"
+                            else "بازگردانی انجام نشد؛ اطلاعات تازه را بررسی کن")
+                    } } }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
@@ -398,7 +419,7 @@ private fun FinanceManagerContent(
             snackbarHostState.showSnackbar(message)
         } }
         FinanceDuplicateReviewSheet(duplicateReport, amountsVisible, duplicateBusy,
-            canUndo = lastDuplicateDeletion != null,
+            canUndo = lastDeletion != null,
             onUndo = { vm.undoLastDuplicateDeletion { restored ->
                 duplicateMessage(if (restored) "تراکنش بازگردانده شد" else "رکورد تغییر کرده است؛ بازگردانی خودکار انجام نشد")
             } },
