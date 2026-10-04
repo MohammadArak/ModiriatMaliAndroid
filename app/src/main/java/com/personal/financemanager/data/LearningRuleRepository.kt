@@ -47,7 +47,11 @@ class LearningRuleRepository internal constructor(
     internal suspend fun reconcileInstallments(): List<InstallmentSeries> {
         database.requireStandaloneFinancialAction()
         val (series, changed) = SyncV2Coordinator.withStableProfile {
-            database.withTransaction { reconcileInstallmentsLocked() }
+            database.withTransaction {
+                val reconciled = reconcileInstallmentsLocked()
+                database.recordSyncDispatchIntent(reconciled.second)
+                reconciled
+            }
         }
         if (changed) syncDispatch.request()
         return series

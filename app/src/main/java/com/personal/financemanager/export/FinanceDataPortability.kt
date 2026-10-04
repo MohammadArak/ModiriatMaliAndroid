@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.personal.financemanager.data.FinanceDatabase
 import com.personal.financemanager.sync.ServerPreferences
+import com.personal.financemanager.data.recordSyncDispatchIntent
 import com.personal.financemanager.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,6 +96,7 @@ internal object FinanceDataPortability {
                 // Invalidate inside the restore transaction: an in-flight sync
                 // response must never overwrite the newly restored financial data.
                 com.personal.financemanager.sync.SyncStateStore.invalidate(db.openHelper.writableDatabase)
+                db.recordSyncDispatchIntent()
                 if (serverPreferences.snapshot().configured) serverPreferences.resetCursor()
                 count
             }

@@ -1,6 +1,13 @@
 package com.personal.financemanager.sync
 
 import android.content.Context
+import androidx.room.withTransaction
+import com.personal.financemanager.data.FinanceDatabase
+import com.personal.financemanager.data.SyncDispatchJournal
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -14,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 
 object SyncScheduler {
+    private val recoveryScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    @Volatile private var recovery: SyncDispatchRecovery? = null
     private val networkConstraint = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     private val checkpointFailure = MutableStateFlow(false)
@@ -39,6 +48,33 @@ object SyncScheduler {
     fun schedulePeriodic(context: Context) {
         ensureCheckpoint(context)
         operations.enqueuePeriodic { submitPeriodic(context) }
+    }
+
+    /** One background recovery check per process; no financial replay or profile lock. */
+    fun recoverCommittedRequests(context: Context) {
+        ensureCheckpoint(context)
+        val appContext = context.applicationContext
+        val actor = synchronized(this) {
+            recovery ?: SyncDispatchRecovery(
+                readEligibleIntent = {
+                    val prefs = ServerPreferences(appContext)
+                    val config = prefs.snapshot()
+                    // Do not open/create the encrypted DB for an unconfigured server.
+                    if (!config.configured || !config.baseUrl.startsWith("https://", ignoreCase = true)) false
+                    else {
+                        val session = prefs.syncSession(config)
+                        val database = FinanceDatabase.get(appContext)
+                        database.withTransaction {
+                            prefs.syncSession() == session &&
+                                SyncDispatchJournal(database.openHelper.writableDatabase).pendingGeneration() != null
+                        }
+                    }
+                },
+                requestSync = { enqueueNow(appContext) },
+                onFailure = { operations.restoreWarnings(SyncSchedulingFlags(immediate = true)) },
+            ).also { recovery = it }
+        }
+        recoveryScope.launch { actor.recover() }
     }
 
     internal fun retryScheduling(context: Context, requestImmediate: () -> Unit): Boolean {

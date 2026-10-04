@@ -50,10 +50,11 @@ class TransactionRepository internal constructor(
             val row = reviews.findUnknown(key) ?: return@withFinancialTransaction null
             if (row.state != "OPEN" ||
                 com.personal.financemanager.security.PrivacyRuntime.rawSmsForLocalStorage(row.rawSms, row.receivedAt).isBlank()) return@withFinancialTransaction null
-            ingestSmsLocked(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
+            val inspected = ingestSmsLocked(row.sender, row.rawSms, row.smsTimestamp, row.receivedAt,
                 "SMS_REVIEW", row.receivedAt, null)
+            if (inspected.needsSync) syncDispatch.afterCommit(database)
+            inspected
         }
-        if (committed?.needsSync == true) syncDispatch.afterCommit(database)
         return committed?.result
     }
 
@@ -94,9 +95,10 @@ class TransactionRepository internal constructor(
     ): SmsIngestResult {
         // Only this owner dispatches, after the complete insertion/enrichment/queue commit.
         val committed = database.withFinancialTransaction {
-            ingestSmsLocked(sender, body, smsTimestamp, receivedAt, source, legacySmsTimestamp, patternsSnapshot)
+            val inspected = ingestSmsLocked(sender, body, smsTimestamp, receivedAt, source, legacySmsTimestamp, patternsSnapshot)
+            if (scheduleSync && inspected.needsSync) syncDispatch.afterCommit(database)
+            inspected
         }
-        if (scheduleSync && committed.needsSync) syncDispatch.afterCommit(database)
         return committed.result
     }
 
@@ -376,9 +378,9 @@ class TransactionRepository internal constructor(
                 status = "CONFIRMED", tags = tags, splits = safeSplits,
                 syncStatus = nextSyncStatus(current), updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
             dao.update(after)
+            scheduleSyncIfNeeded(after.syncStatus)
             TransactionEditResult.Saved(TransactionEditReceipt(current, after))
         }
-        if (result is TransactionEditResult.Saved) scheduleSyncIfNeeded(result.receipt.after.syncStatus)
         return result
     }
 
@@ -398,6 +400,7 @@ class TransactionRepository internal constructor(
                     tags = before.tags, splits = before.splits, syncStatus = nextSyncStatus(current),
                     updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
                 dao.update(restored)
+                database.recordSyncDispatchIntent(restored.syncStatus == "PENDING")
                 restored
             } ?: return@withLock false
             receipt.consumed = true
@@ -421,9 +424,9 @@ class TransactionRepository internal constructor(
             // old snackbar receipts can never consume a newer deletion's undo.
             reviews.saveUndo(DuplicateUndoEntity(transactionId = after.id,
                 snapshotHash = DuplicateUndoPolicy.fingerprint(after), createdAt = now))
+            scheduleSyncIfNeeded(after.syncStatus)
             TransactionDeleteResult.Deleted(DuplicateDeleteReceipt(after))
         }
-        if (result is TransactionDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
         return result
     }
 
@@ -448,9 +451,9 @@ class TransactionRepository internal constructor(
             dao.update(after)
             reviews.saveUndo(DuplicateUndoEntity(transactionId = after.id,
                 snapshotHash = DuplicateUndoPolicy.fingerprint(after), createdAt = now))
+            scheduleSyncIfNeeded(after.syncStatus)
             DuplicateDeleteResult.Deleted(DuplicateDeleteReceipt(after))
         }
-        if (result is DuplicateDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
         return result
     }
 
@@ -470,9 +473,9 @@ class TransactionRepository internal constructor(
             val restored = row.copy(deletedAt = null, updatedAt = now, syncStatus = nextSyncStatus(row))
             dao.update(restored)
             reviews.clearUndo()
+            scheduleSyncIfNeeded(restored.syncStatus)
             restored
         } ?: return false
-        scheduleSyncIfNeeded(restored.syncStatus)
         return true
     }
 
@@ -510,6 +513,7 @@ class TransactionRepository internal constructor(
                         reason = after.note, differedFromSuggestion = before.suggestedCategory != null &&
                             before.suggestedCategory != category)
                 }
+                database.recordSyncDispatchIntent(receipt.after.syncStatus == "PENDING")
                 true
             }
             if (accepted) {

@@ -12,7 +12,7 @@ import kotlin.coroutines.CoroutineContext
  * Use this at every nesting level; a raw Room transaction is not an after-commit owner.
  * Each producer request is retained independently and dispatched only after this owner commits.
  * An exception/cancellation discards requests. A caught failure in a nested owner still aborts
- * the whole transaction. This is an in-process hook, not a durable financial outbox.
+ * the whole transaction. Dispatch runs in-process; required mutations also retain a durable scheduling intent.
  */
 suspend fun <T> FinanceDatabase.withFinancialTransaction(block: suspend () -> T): T {
     val parent = currentCoroutineContext()[FinancialTransactionBoundary]
@@ -93,7 +93,11 @@ private suspend fun FinanceDatabase.requireNoCallerTransaction() {
 internal suspend fun TransactionSyncDispatch.afterCommit(database: FinanceDatabase, required: Boolean = true) {
     if (!required) return
     val owner = currentCoroutineContext()[FinancialTransactionBoundary]
-    if (owner != null) owner.defer(database, this)
+    if (owner != null) {
+        owner.requireOpen(database)
+        database.recordSyncDispatchIntent()
+        owner.defer(database, this)
+    }
     else {
         check(!database.inTransaction()) { "Scheduling requires the outer financial transaction owner" }
         request()

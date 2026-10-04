@@ -11,6 +11,7 @@ class FinanceManagerApp : Application() {
         NotificationHelper.createChannel(this)
         InstallmentReminderWorker.createChannel(this)
         SyncScheduler.schedulePeriodic(this)
+        SyncScheduler.recoverCommittedRequests(this)
         InstallmentReminderWorker.schedule(this)
     }
 }
