@@ -318,6 +318,8 @@ jobs:
           test -f app/build/screenshots/phase12-delete-hidden-dark-320dp-font2.png
           test -f app/build/screenshots/phase13-durable-undo-light.png
           test -f app/build/screenshots/phase13-durable-undo-dark-320dp-font2.png
+          test -f app/build/screenshots/phase14-review-busy-light.png
+          test -f app/build/screenshots/phase14-review-busy-dark-320dp-font2.png
           printf '%s\n' "commit=${GITHUB_SHA}" 'synthetic_data=true; component_render_only; device_acceptance=not_verified' > app/build/screenshots/BUILD_ID.txt
           (cd app/build/screenshots && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/visual-checksums.txt"
           mv "$RUNNER_TEMP/visual-checksums.txt" app/build/screenshots/SHA256SUMS.txt

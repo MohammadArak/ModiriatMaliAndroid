@@ -25,9 +25,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 // Also guard stale PendingIntents created before a privacy change.
                 val privacy = PrivacyPreferences.get(context)
                 if (!FinancialNotificationPolicy.showDetails(privacy.appLockEnabled, privacy.hideAmounts)) return@launch
-                TransactionRepository(context).confirmSuggestion(transactionId)
-                NotificationManagerCompat.from(context).cancel(NotificationHelper.notificationId(transactionId))
-                FinanceWidgetProvider.refresh(context)
+                if (TransactionRepository(context).confirmSuggestion(transactionId)) {
+                    NotificationManagerCompat.from(context).cancel(NotificationHelper.notificationId(transactionId))
+                    FinanceWidgetProvider.refresh(context)
+                }
             } catch (_: DatabaseAccessException) {
                 // Leave the transaction pending until database access is recovered.
             } finally {

@@ -137,25 +137,34 @@ private fun FinanceManagerContent(
         }
     }
 
-    fun showEditUndo(
-        transaction: TransactionEntity,
-        type: String,
-        category: String,
-        reason: String?,
-        message: String
-    ) {
+    fun showEditUndo(receipt: com.personal.financemanager.data.TransactionEditReceipt, message: String) {
         scope.launch {
             val result = showSingleSnackbar(message)
             if (result == SnackbarResult.ActionPerformed) {
-                vm.restoreTransaction(transaction)
-            } else {
-                val shouldLearn = transaction.status == "PENDING" ||
-                    transaction.type != type ||
-                    transaction.category != category
-                if (shouldLearn) {
-                    vm.learnFromTransactionEdit(transaction, type, category, reason)
+                vm.undoTransactionEdit(receipt) { restored ->
+                    if (!restored) scope.launch {
+                        snackbarHostState.showSnackbar("بازگردانی ویرایش انجام نشد؛ رکورد تغییر کرده یا حذف شده است")
+                    }
                 }
+            } else if (receipt.shouldLearn) {
+                vm.learnFromTransactionEdit(receipt)
             }
+        }
+    }
+
+    fun handleEditResult(transaction: TransactionEntity,
+        result: com.personal.financemanager.data.TransactionEditResult?, message: String,
+        afterSave: () -> Unit = {}) {
+        if (result is com.personal.financemanager.data.TransactionEditResult.Saved) {
+            afterSave()
+            showEditUndo(result.receipt, message)
+        } else {
+            if (result == com.personal.financemanager.data.TransactionEditResult.Changed && selected?.id == transaction.id) selected = null
+            scope.launch { snackbarHostState.showSnackbar(when (result) {
+                com.personal.financemanager.data.TransactionEditResult.Changed -> "تراکنش تغییر کرده یا حذف شده است؛ جزئیات را دوباره باز کن و اطلاعات تازه را بررسی کن"
+                com.personal.financemanager.data.TransactionEditResult.Invalid -> "ذخیره انجام نشد؛ دسته‌بندی و اطلاعات ورودی را بررسی کن"
+                else -> "ذخیره انجام نشد؛ دوباره تلاش کن"
+            }) }
         }
     }
 
@@ -182,15 +191,7 @@ private fun FinanceManagerContent(
         vm.acceptSuggestion(
             transaction = transaction,
             amountUnit = transaction.amountUnit,
-            onComplete = {
-                showEditUndo(
-                    transaction = transaction,
-                    type = transaction.type,
-                    category = category,
-                    reason = transaction.suggestedReason,
-                    message = "تراکنش تأیید شد"
-                )
-            }
+            onComplete = { result -> handleEditResult(transaction, result, "تراکنش تأیید شد") }
         )
     }
 
@@ -449,6 +450,7 @@ private fun FinanceManagerContent(
             alternatives = alternatives,
             onCreateRule = { merchant, category -> ruleDraft = merchant to category },
             knownTags = knownTags,
+            busy = duplicateBusy,
             amountsVisible = amountsVisible,
             snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },
@@ -458,16 +460,9 @@ private fun FinanceManagerContent(
                     vm.acceptSuggestion(
                         transaction = tx,
                         amountUnit = amountUnit,
-                        onComplete = {
-                            selected = if (reviewOnly && tx.status == "PENDING") next else null
-                            showEditUndo(
-                                transaction = tx,
-                                type = tx.type,
-                                category = category,
-                                reason = tx.suggestedReason,
-                                message = "تراکنش تأیید شد"
-                            )
-                        }
+                        onComplete = { result -> handleEditResult(tx, result, "تراکنش تأیید شد") {
+                            if (selected?.id == tx.id) selected = if (reviewOnly && tx.status == "PENDING") next else null
+                        } }
                     )
                 }
             },
@@ -481,16 +476,10 @@ private fun FinanceManagerContent(
                     amountUnit = amountUnit,
                     tags = extras.tags,
                     splits = extras.splits,
-                    onComplete = {
-                        selected = if (reviewOnly && tx.status == "PENDING") next else null
-                        showEditUndo(
-                            transaction = tx,
-                            type = type,
-                            category = category,
-                            reason = reason,
-                            message = if (tx.status == "PENDING") "تراکنش تأیید شد" else "تغییرات ذخیره شد"
-                        )
-                    }
+                    onComplete = { result -> handleEditResult(tx, result,
+                        if (tx.status == "PENDING") "تراکنش تأیید شد" else "تغییرات ذخیره شد") {
+                        if (selected?.id == tx.id) selected = if (reviewOnly && tx.status == "PENDING") next else null
+                    } }
                 )
             },
             onDelete = {

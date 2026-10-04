@@ -4,6 +4,7 @@ import android.content.Context
 import com.personal.financemanager.parser.SmsProcessingInspector
 import com.personal.financemanager.parser.SmsProcessingOutcome
 import androidx.room.withTransaction
+import kotlinx.coroutines.sync.withLock
 import com.personal.financemanager.parser.SmartTransactionClassifier
 import com.personal.financemanager.parser.SmartTransactionSuggestion
 import com.personal.financemanager.sync.SyncScheduler
@@ -340,33 +341,49 @@ class TransactionRepository internal constructor(
         correctedAmountUnit: String? = null,
         tags: String? = transaction.tags,
         splits: String? = transaction.splits
-    ) {
-        val cleanType = type.takeIf { it == "INCOME" || it == "EXPENSE" || it == "TRANSFER" }
-            ?: transaction.type
-        val safeType = if (TransferCategories.isTransferSource(transaction)) {
-            transaction.type
-        } else {
-            cleanType
+    ): TransactionEditResult {
+        val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return TransactionEditResult.Invalid
+        val result = database.withTransaction {
+            val current = dao.findById(transaction.id)
+            if (!TransactionEditPolicy.matches(transaction, current)) return@withTransaction TransactionEditResult.Changed
+            requireNotNull(current)
+            if (current.updatedAt == Long.MAX_VALUE) return@withTransaction TransactionEditResult.Invalid
+            val cleanType = type.takeIf { it in setOf("INCOME", "EXPENSE", "TRANSFER") } ?: current.type
+            val safeType = if (TransferCategories.isTransferSource(current)) current.type else cleanType
+            val cleanUnit = correctedAmountUnit?.takeIf { it in setOf("RIAL", "TOMAN") }
+            val safeSplits = if (safeType == "EXPENSE" && !TransferCategories.isOwnAccount(cleanCategory)) splits else null
+            val after = current.copy(type = safeType, category = cleanCategory,
+                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                amountUnit = cleanUnit ?: current.amountUnit,
+                balanceUnit = if (current.balanceUnit == "UNKNOWN" && cleanUnit != null) cleanUnit else current.balanceUnit,
+                status = "CONFIRMED", tags = tags, splits = safeSplits,
+                syncStatus = nextSyncStatus(current), updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
+            dao.update(after)
+            TransactionEditResult.Saved(TransactionEditReceipt(current, after))
         }
-        val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
-        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
-        val cleanUnit = correctedAmountUnit?.takeIf { it == "RIAL" || it == "TOMAN" }
-        val syncStatus = nextSyncStatus(transaction)
-        dao.updateReview(
-            id = transaction.id,
-            type = safeType,
-            category = cleanCategory,
-            note = cleanNote,
-            amountUnit = cleanUnit,
-            syncStatus = syncStatus,
-            updatedAt = System.currentTimeMillis()
-        )
-        // A move between the user's own accounts never splits: the whole amount just moved.
-        val safeSplits = if (safeType == "EXPENSE" && !TransferCategories.isOwnAccount(cleanCategory)) splits else null
-        if (tags != transaction.tags || safeSplits != transaction.splits) {
-            dao.updateTagsAndSplits(transaction.id, tags, safeSplits, syncStatus, System.currentTimeMillis())
-        }
-        scheduleSyncIfNeeded(syncStatus)
+        if (result is TransactionEditResult.Saved) scheduleSyncIfNeeded(result.receipt.after.syncStatus)
+        return result
+    }
+
+    /** Undo the exact saved review only, retaining every current non-review field. */
+    suspend fun undoTransactionEdit(receipt: TransactionEditReceipt): Boolean = receipt.dispositionMutex.withLock {
+        if (receipt.consumed || !TransactionEditPolicy.valid(receipt)) return@withLock false
+        val restored = database.withTransaction {
+            val current = dao.findById(receipt.after.id)
+            if (!TransactionEditPolicy.matches(receipt.after, current)) return@withTransaction null
+            requireNotNull(current)
+            if (current.updatedAt == Long.MAX_VALUE) return@withTransaction null
+            val before = receipt.before
+            val restored = current.copy(type = before.type, category = before.category, note = before.note,
+                amountUnit = before.amountUnit, balanceUnit = before.balanceUnit, status = before.status,
+                tags = before.tags, splits = before.splits, syncStatus = nextSyncStatus(current),
+                updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
+            dao.update(restored)
+            restored
+        } ?: return@withLock false
+        receipt.consumed = true
+        scheduleSyncIfNeeded(restored.syncStatus)
+        true
     }
 
     /** Confirmation and the durable undo journal are committed atomically. */
@@ -388,19 +405,6 @@ class TransactionRepository internal constructor(
         }
         if (result is TransactionDeleteResult.Deleted) scheduleSyncIfNeeded(result.receipt.removedAfter.syncStatus)
         return result
-    }
-
-    suspend fun restoreTransaction(snapshot: TransactionEntity) {
-        val now = System.currentTimeMillis()
-        val syncStatus = nextSyncStatus(snapshot)
-        dao.update(
-            snapshot.copy(
-                syncStatus = syncStatus,
-                updatedAt = now,
-                deletedAt = null
-            )
-        )
-        scheduleSyncIfNeeded(syncStatus)
     }
 
     /** Recheck both exact snapshots and relationships under the same Room transaction. */
@@ -461,33 +465,33 @@ class TransactionRepository internal constructor(
         val transaction = dao.findById(transactionId) ?: return false
         val category = transaction.suggestedCategory ?: return false
         if (transaction.status != "PENDING" || transaction.deletedAt != null) return false
-        updateTransaction(transaction, transaction.type, category, transaction.suggestedReason)
-        learnFromConfirmedEdit(transaction, transaction.type, category, transaction.suggestedReason)
+        val result = updateTransaction(transaction, transaction.type, category, transaction.suggestedReason)
+        if (result !is TransactionEditResult.Saved) return false
+        learnFromConfirmedEdit(result.receipt)
         return true
     }
 
-    suspend fun learnFromConfirmedEdit(
-        transaction: TransactionEntity,
-        type: String,
-        category: String,
-        note: String?
-    ) {
-        // Every confirmation is new evidence for the personal model.
-        refreshPendingSuggestions()
-        if (type != "EXPENSE") return
-        val cleanCategory = category.trim().takeIf { it.isNotEmpty() } ?: return
-        // The old catch-all says nothing about the destination; there is nothing to learn.
-        if (cleanCategory == TransferCategories.LEGACY) return
-        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
-        val differed = transaction.suggestedCategory != null &&
-            transaction.suggestedCategory != cleanCategory
-        learningRepo.learnFrom(
-            transaction = transaction.copy(type = type),
-            category = cleanCategory,
-            reason = cleanNote,
-            differedFromSuggestion = differed
-        )
-        requestSync()
+    /** Delayed learning must still refer to the saved revision and cannot consume it twice. */
+    suspend fun learnFromConfirmedEdit(receipt: TransactionEditReceipt): Boolean = receipt.dispositionMutex.withLock {
+        if (receipt.consumed || !receipt.shouldLearn || !TransactionEditPolicy.valid(receipt)) return@withLock false
+        val accepted = database.withTransaction {
+            val current = dao.findById(receipt.after.id)
+            if (!TransactionEditPolicy.matches(receipt.after, current)) return@withTransaction false
+            val before = receipt.before; val after = receipt.after
+            refreshPendingSuggestions()
+            val category = requireNotNull(after.category)
+            if (after.type == "EXPENSE" && category != TransferCategories.LEGACY) {
+                learningRepo.learnFrom(transaction = before.copy(type = after.type), category = category,
+                    reason = after.note, differedFromSuggestion = before.suggestedCategory != null &&
+                        before.suggestedCategory != category)
+            }
+            true
+        }
+        if (accepted) {
+            receipt.consumed = true
+            scheduleSyncIfNeeded(receipt.after.syncStatus)
+        }
+        accepted
     }
 
     private fun nextSyncStatus(transaction: TransactionEntity): String =

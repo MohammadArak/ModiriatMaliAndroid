@@ -279,18 +279,26 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         amountUnit: String? = null,
         tags: String? = transaction.tags,
         splits: String? = transaction.splits,
-        onComplete: () -> Unit = {}
+        onComplete: (com.personal.financemanager.data.TransactionEditResult?) -> Unit
     ) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
         viewModelScope.launch {
-            transactionsRepo.updateTransaction(transaction, type, category, reason, amountUnit, tags, splits)
-            onComplete()
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    transactionsRepo.updateTransaction(transaction, type, category, reason, amountUnit, tags, splits)
+                }
+                onComplete(result)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { onComplete(null) }
+            finally { _duplicateBusy.value = false }
         }
     }
 
     fun acceptSuggestion(
         transaction: TransactionEntity,
         amountUnit: String? = null,
-        onComplete: () -> Unit = {}
+        onComplete: (com.personal.financemanager.data.TransactionEditResult?) -> Unit
     ) {
         val category = transaction.suggestedCategory ?: return
         updateTransaction(
@@ -317,18 +325,22 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
-    fun restoreTransaction(transaction: TransactionEntity) {
-        viewModelScope.launch { transactionsRepo.restoreTransaction(transaction) }
+    fun undoTransactionEdit(receipt: com.personal.financemanager.data.TransactionEditReceipt, done: (Boolean) -> Unit) {
+        if (_duplicateBusy.value) return
+        _duplicateBusy.value = true
+        viewModelScope.launch {
+            try { done(withContext(Dispatchers.IO) { transactionsRepo.undoTransactionEdit(receipt) }) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { done(false) }
+            finally { _duplicateBusy.value = false }
+        }
     }
 
-    fun learnFromTransactionEdit(
-        transaction: TransactionEntity,
-        type: String,
-        category: String,
-        reason: String?
-    ) {
+    fun learnFromTransactionEdit(receipt: com.personal.financemanager.data.TransactionEditReceipt) {
         viewModelScope.launch {
-            transactionsRepo.learnFromConfirmedEdit(transaction, type, category, reason)
+            try { withContext(Dispatchers.IO) { transactionsRepo.learnFromConfirmedEdit(receipt) } }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { /* A learning failure must not falsely report that the financial save failed. */ }
         }
     }
 
