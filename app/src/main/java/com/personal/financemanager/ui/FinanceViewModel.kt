@@ -49,6 +49,17 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         _displaySettings.value = next
     }
     private val transactionsRepo = TransactionRepository(application)
+    val syncSchedulingRetryNeeded = transactionsRepo.syncSchedulingRetryNeeded
+    private val _syncSchedulingBusy = MutableStateFlow(false)
+    val syncSchedulingBusy = _syncSchedulingBusy.asStateFlow()
+    fun retrySyncScheduling() {
+        if (_syncSchedulingBusy.value) return
+        _syncSchedulingBusy.value = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { transactionsRepo.retrySyncScheduling() } }
+            finally { _syncSchedulingBusy.value = false }
+        }
+    }
     private val patternRepo = SmsPatternRepository(application)
     private val learningRepo = LearningRuleRepository(application)
     private val budgetRepo = BudgetRepository(application)
@@ -641,7 +652,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
-    fun syncNow() = SyncScheduler.enqueueNow(getApplication())
+    fun syncNow() = retrySyncScheduling()
 
     fun testServer(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {

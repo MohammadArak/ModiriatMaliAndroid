@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -99,6 +100,8 @@ private fun FinanceManagerContent(
     val goalMovements by vm.goalMovements.collectAsStateWithLifecycle()
     val serverState by vm.serverState.collectAsStateWithLifecycle()
     val pendingSync by vm.pendingSync.collectAsStateWithLifecycle()
+    val syncSchedulingRetryNeeded by vm.syncSchedulingRetryNeeded.collectAsStateWithLifecycle()
+    val syncSchedulingBusy by vm.syncSchedulingBusy.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
@@ -223,11 +226,9 @@ private fun FinanceManagerContent(
             )
         }
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            FinanceSyncRetryBanner(syncSchedulingRetryNeeded, syncSchedulingBusy, vm::retrySyncScheduling)
+            Box(Modifier.weight(1f).fillMaxSize()) {
             when (tab) {
                 AppTab.HOME -> FinanceHomeScreen(
                     snapshot = reportSnapshot,
@@ -396,6 +397,7 @@ private fun FinanceManagerContent(
                     importRequested = importSmsRequested,
                     onImportRequestHandled = { importSmsRequested = false }
                 )
+            }
             }
         }
     }

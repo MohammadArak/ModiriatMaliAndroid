@@ -19,6 +19,10 @@ class TransactionRepository internal constructor(
     private val requestSync: () -> Unit
 ) {
     constructor(context: Context) : this(FinanceDatabase.get(context), { SyncScheduler.enqueueNow(context.applicationContext) })
+    private val syncDispatch = TransactionSyncDispatch(requestSync)
+    val syncSchedulingRetryNeeded = syncDispatch.retryNeeded
+    /** Retry scheduling only; never repeat a financial mutation or learning operation. */
+    fun retrySyncScheduling(): Boolean = syncDispatch.request()
     private val dao = database.transactionDao()
     private val patternDao = database.smsPatternDao()
     private val contextDao = database.smsContextDao()
@@ -467,7 +471,9 @@ class TransactionRepository internal constructor(
         if (transaction.status != "PENDING" || transaction.deletedAt != null) return false
         val result = updateTransaction(transaction, transaction.type, category, transaction.suggestedReason)
         if (result !is TransactionEditResult.Saved) return false
-        learnFromConfirmedEdit(result.receipt)
+        try { learnFromConfirmedEdit(result.receipt) }
+        catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (error: Exception) { /* Financial confirmation already committed; learning can fail separately. */ }
         return true
     }
 
@@ -502,7 +508,7 @@ class TransactionRepository internal constructor(
         }
 
     private fun scheduleSyncIfNeeded(syncStatus: String) {
-        if (syncStatus == "PENDING") requestSync()
+        syncDispatch.request(required = syncStatus == "PENDING")
     }
 
     private suspend fun confirmedHistory(): List<TransactionEntity> =
