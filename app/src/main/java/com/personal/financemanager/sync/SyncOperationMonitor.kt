@@ -17,11 +17,27 @@ internal class SyncOperationMonitor {
     val state = mutableState.asStateFlow()
 
     fun enqueue(submit: () -> ListenableFuture<*>) {
-        val ticket = Any()
-        synchronized(lock) {
+        submitOperation(requireNotNull(admit(retryOnly = false)), submit)
+    }
+
+    /** Check failure/idle and reserve the request in one critical section. */
+    fun retryIfNeeded(submit: () -> ListenableFuture<*>): Boolean {
+        val ticket = admit(retryOnly = true) ?: return false
+        submitOperation(ticket, submit)
+        return true
+    }
+
+    private fun admit(retryOnly: Boolean): Any? = synchronized(lock) {
+        val current = mutableState.value
+        if (retryOnly && (!current.retryNeeded || current.requesting)) return@synchronized null
+        Any().also { ticket ->
             latest = ticket; active.add(ticket)
-            mutableState.value = mutableState.value.copy(requesting = true)
+            mutableState.value = current.copy(requesting = true)
         }
+    }
+
+    private fun submitOperation(ticket: Any, submit: () -> ListenableFuture<*>) {
+        // External submission and listeners never run inside the admission lock.
         try {
             val future = submit()
             future.addListener(Runnable {

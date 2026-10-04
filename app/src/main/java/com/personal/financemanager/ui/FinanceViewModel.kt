@@ -61,8 +61,9 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         _syncSchedulingBusy.value = true
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) {
-                SyncScheduler.retryPeriodicIfNeeded(getApplication())
-                transactionsRepo.retrySyncScheduling()
+                SyncScheduler.retryScheduling(getApplication()) {
+                    transactionsRepo.retrySyncScheduling()
+                }
             } }
             finally { _syncSchedulingBusy.value = false }
         }

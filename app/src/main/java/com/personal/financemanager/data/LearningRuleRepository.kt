@@ -19,6 +19,10 @@ class LearningRuleRepository internal constructor(
 ) {
     constructor(context: Context) : this(FinanceDatabase.get(context), { SyncScheduler.enqueueNow(context.applicationContext) })
     private val dao = database.learningRuleDao()
+    private val syncDispatch = TransactionSyncDispatch(requestSync)
+    val syncSchedulingRetryNeeded = syncDispatch.retryNeeded
+    /** Request scheduling only; never repeat installment reconciliation or financial writes. */
+    fun retrySyncScheduling(): Boolean = syncDispatch.request()
 
     fun observeAll(): Flow<List<LearningRuleEntity>> = dao.observeAll()
     suspend fun getAll(): List<LearningRuleEntity> = dao.getAll()
@@ -41,7 +45,7 @@ class LearningRuleRepository internal constructor(
         val (series, changed) = SyncV2Coordinator.withStableProfile {
             database.withTransaction { reconcileInstallmentsLocked() }
         }
-        if (changed) requestSync()
+        if (changed) syncDispatch.request()
         return series
     }
 

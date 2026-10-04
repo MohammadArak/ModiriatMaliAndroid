@@ -12,7 +12,7 @@ def required_tests(source_root: Path):
         package = re.search(r'^package\s+(\S+)', text, re.MULTILINE)
         if package is None:
             raise ValueError(f'Missing package: {source}')
-        for method in re.findall(r'@Test\s+fun\s+(\w+)\s*\(', text):
+        for method in re.findall(r'@Test(?:\s*\([^)]*\))?\s+fun\s+(\w+)\s*\(', text):
             required.add((f'{package[1]}.{source.stem}', method))
     if not required:
         raise ValueError('No required native tests found in source')

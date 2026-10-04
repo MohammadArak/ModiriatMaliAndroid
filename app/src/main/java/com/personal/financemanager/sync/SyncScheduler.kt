@@ -29,9 +29,8 @@ object SyncScheduler {
         operations.enqueuePeriodic { submitPeriodic(context) }
     }
 
-    internal fun retryPeriodicIfNeeded(context: Context) {
-        operations.retryPeriodicIfNeeded { submitPeriodic(context) }
-    }
+    internal fun retryScheduling(context: Context, requestImmediate: () -> Unit): Boolean =
+        operations.requestRetry({ submitPeriodic(context) }, requestImmediate)
 
     private fun submitPeriodic(context: Context) =
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
