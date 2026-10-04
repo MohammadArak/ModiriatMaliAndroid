@@ -373,11 +373,11 @@ private fun FinanceManagerContent(
                         reviewOnly = transaction.status == "PENDING"
                         selected = transaction
                     },
-                    onSetBudget = { category, limit, done ->
-                        vm.setBudget(category, limit, done)
+                    onSetBudget = { category, limit, expected, done ->
+                        vm.setBudget(category, limit, expected, done)
                     },
-                    onToggleBudget = { category, enabled, done ->
-                        vm.toggleBudget(category, enabled, done)
+                    onToggleBudget = { budget, enabled, done ->
+                        vm.toggleBudget(budget, enabled, done)
                     },
                     onDeleteBudget = { budget, done ->
                         vm.deleteBudget(budget, done)

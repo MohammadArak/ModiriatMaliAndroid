@@ -83,7 +83,7 @@ class HomeAndReportsTransactionsScreenshotTest {
             var selection by remember { mutableStateOf(FinanceReportScope.ALL_RECORDED) }
             val snapshot = remember(selection) { FinanceAnalytics.build(rows, nowMillis = now, reportScope = selection) }
             FinanceAnalyticsScreen(snapshot, rows.filter(selection::includes), emptyList(), visible, {},
-                remember { SnackbarHostState() }, {}, { _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {},
+                remember { SnackbarHostState() }, {}, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, { _, _ -> },
                 onReportScopeChange = { selection = it })
         }
     }

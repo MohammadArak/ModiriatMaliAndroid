@@ -44,8 +44,8 @@ class FinancialProducerIntentDatabaseTest {
     @Test(timeout = 10000) fun budgetToggleDeleteAndRestoreEachAdvanceTheIntent() = runBlocking {
         val saved = requireNotNull(budgets.set("خوراک", 500_000)); val first = pending()
         val disabled = requireNotNull(budgets.setEnabled(saved.category, false)); val second = pending(); assertNotEquals(first, second)
-        assertEquals(disabled, budgets.delete(saved.category)); val third = pending(); assertNotEquals(second, third)
-        val restored = budgets.restore(disabled); val fourth = pending(); assertNotEquals(third, fourth); reopen()
+        val receipt = requireNotNull(budgets.deleteWithUndo(disabled)); assertEquals(disabled, receipt.before); val third = pending(); assertNotEquals(second, third)
+        val restored = requireNotNull(budgets.undo(receipt)); val fourth = pending(); assertNotEquals(third, fourth); reopen()
         assertEquals(restored, budgets.getAll().single()); assertFalse(restored.enabled); assertEquals(fourth, pending())
     }
     @Test(timeout = 10000) fun invalidOrMissingBudgetOperationsCreateNoIntent() = runBlocking {

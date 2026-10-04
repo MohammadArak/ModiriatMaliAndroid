@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.financemanager.data.BudgetEntity
 import com.personal.financemanager.data.BudgetRepository
+import com.personal.financemanager.data.BudgetUndoReceipt
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.LearningRuleRepository
 import com.personal.financemanager.data.FinancialGoalEntity
@@ -491,42 +492,44 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     fun setBudget(
         category: String,
         monthlyLimitToman: Long,
-        onComplete: (BudgetEntity?) -> Unit = {}
+        expected: BudgetEntity?,
+        onComplete: (BudgetUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val saved = budgetRepo.set(category, monthlyLimitToman)
-            if (saved != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(saved)
+            val receipt = budgetRepo.setWithUndo(category, monthlyLimitToman, expected)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
     fun toggleBudget(
-        category: String,
+        budget: BudgetEntity,
         enabled: Boolean,
-        onComplete: (BudgetEntity?) -> Unit = {}
+        onComplete: (BudgetUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val saved = budgetRepo.setEnabled(category, enabled)
-            if (saved != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(saved)
+            val receipt = budgetRepo.setEnabledWithUndo(budget, enabled)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
     fun deleteBudget(
         budget: BudgetEntity,
-        onComplete: () -> Unit = {}
+        onComplete: (BudgetUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val deleted = budgetRepo.delete(budget.category)
-            if (deleted != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete()
+            val receipt = budgetRepo.deleteWithUndo(budget)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun restoreBudget(snapshot: BudgetEntity) {
+    fun restoreBudget(receipt: BudgetUndoReceipt, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
-            budgetRepo.restore(snapshot)
-            SyncScheduler.enqueueNow(getApplication())
+            val restored = budgetRepo.undo(receipt)
+            if (restored != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(restored != null)
         }
     }
 
