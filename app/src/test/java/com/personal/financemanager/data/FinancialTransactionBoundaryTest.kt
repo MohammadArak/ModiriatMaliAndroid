@@ -65,8 +65,9 @@ class FinancialTransactionBoundaryTest {
         assertTrue(db.transactionDao().getAllForSync().isEmpty()); assertEquals(0, requests)
     }
     @Test(timeout = 10000) fun outerFatalErrorRollsBackAndPropagates() = runBlocking {
-        val error = AssertionError("synthetic fatal")
-        try { db.withFinancialTransaction { ingest(); throw error } } catch (actual: AssertionError) { assertSame(error, actual) }
+        // A unique field prevents coroutine stack recovery from copying this fatal error.
+        val error = object : Error("synthetic fatal") { val marker = Any() }
+        try { db.withFinancialTransaction { ingest(); throw error } } catch (actual: Error) { assertSame(error, actual) }
         assertTrue(db.transactionDao().getAllForSync().isEmpty()); assertEquals(0, requests)
     }
     @Test(timeout = 10000) fun nestedOwnersDispatchOnlyAfterOutermostCommit() = runBlocking {
