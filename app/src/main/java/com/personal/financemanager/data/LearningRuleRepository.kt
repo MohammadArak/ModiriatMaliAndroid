@@ -334,19 +334,19 @@ class LearningRuleRepository internal constructor(
                 category = category,
                 reason = cleanReason,
                 confirmations = 1,
-                corrections = existing.corrections + if (differedFromSuggestion) 1 else 0,
+                corrections = boundedCounter(existing.corrections, differedFromSuggestion),
                 confidence = if (differedFromSuggestion) 0.80 else 0.82,
                 updatedAt = now,
                 deletedAt = null
             )
 
             existing.category == category -> {
-                val confirmations = existing.confirmations + 1
+                val confirmations = boundedCounter(existing.confirmations, increment = true)
                 existing.copy(
                     displayValue = display,
                     reason = cleanReason ?: existing.reason,
                     confirmations = confirmations,
-                    corrections = existing.corrections + if (differedFromSuggestion) 1 else 0,
+                    corrections = boundedCounter(existing.corrections, differedFromSuggestion),
                     confidence = confidenceFor(confirmations),
                     updatedAt = now,
                     deletedAt = null
@@ -358,7 +358,7 @@ class LearningRuleRepository internal constructor(
                 category = category,
                 reason = cleanReason,
                 confirmations = 1,
-                corrections = existing.corrections + 1,
+                corrections = boundedCounter(existing.corrections, increment = true),
                 confidence = 0.78,
                 updatedAt = now,
                 deletedAt = null
@@ -394,6 +394,12 @@ class LearningRuleRepository internal constructor(
     private fun displayValue(transaction: TransactionEntity, matchType: String): String =
         if (matchType == "MERCHANT") transaction.merchantName.orEmpty().trim()
         else transaction.counterpartyHint.orEmpty().trim()
+
+    /** Saturate rather than wrap; repair legacy negative counts only when this rule is learned again. */
+    private fun boundedCounter(previous: Int, increment: Boolean): Int {
+        val current = previous.coerceAtLeast(0)
+        return if (increment && current < Int.MAX_VALUE) current + 1 else current
+    }
 
     private fun confidenceFor(confirmations: Int): Double =
         min(0.98, 0.78 + confirmations.coerceAtMost(5) * 0.04)
