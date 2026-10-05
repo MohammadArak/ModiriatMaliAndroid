@@ -1,5 +1,9 @@
-# APK آزمایشی مرحله۲۷
+# APK آزمایشی مرحله۲۷ — 2026-10-05
 
-ساخت تازه هنوز در انتظار self-hosted Linux/x64 است. نتایج مرحله۲۶ را برای پذیرش تغییر قوانین/اقساط استفاده نکنید. package آزمایشی com.personal.financemanager.experimental و نسخه2.6.0-test/code27 است؛ نصب/ارتقا واقعی تأیید نشده. پس از کنترل artifact، guide جاری و CURRENT کنار APK به‌روز می‌شوند.
+ساخت 00578e1ccdbdf90323d950ea2a0ccd668a21190a؛ ModiriatMali-experimental.apk در experimental-apk-00578e1c. package مستقل com.personal.financemanager.experimental؛2.6.0-test/code27 و امضا برابر مرحله۲۶. نصب/ارتقا واقعی هنوز تأیید نشده؛ نسخه قبلی را برای آزمون upgrade حذف نکنید.
 
-این مرحله data+intent قواعد/اقساط و replacement اتمی را اصلاح می‌کند؛ چیدمان تغییر ندارد. undo قانون قدیمی snapshot است و حفاظت نسخه‌ای آن باقی است. private SMS در بسته نیست. KVM gate الزامی حفظ می‌شود؛ compile به معنی native execution نیست.
+قوانین دسته‌بندی و یادگیری و اقساط، داده و درخواست پایدار همگام‌سازی را با هم ذخیره می‌کنند. ویرایش شرط قانون، نسخه جدید و بازنشسته‌کردن نسخه قبلی را در یک تراکنش انجام می‌دهد. undo قانون هنوز snapshot قدیمی است و حفاظت در برابر تغییر نسخه کار بعدی است. callback فوری scheduling UI تغییر نکرده؛ ثبت intent تأیید server یا per-row ACK نیست. تغییر بصری production نداریم.
+
+۵۶۲برنامه،۴۸سرور،۹CI و۸۴رابط موفق؛۲۷۵native فقط کامپایل/صفر اجرا به دلیل KVMerrno13. SQLCipher دستگاه، install/upgrade، kill/WorkManager/notification، TalkBack/navigation و staging دوکلاینت باقی‌اند. APK آزمایشی و PR45draft؛ پذیرش release انجام نشده.
+
+SHA256 APK a126818ff842752a2b2f105a454d241df424641b4b5e9a250c0ed757fc3b4ffc. فایل AI_CONTINUATION_HANDOFF_CURRENT_FA.md کنار APK/ریشه خروجی، مراحل انجام‌شده، باقی‌مانده و خطاها را دارد؛ اسناد جاری از snapshot داخل artifact تازه‌ترند. private SMS در بسته نیست.
