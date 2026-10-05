@@ -3,7 +3,7 @@ package com.personal.financemanager.sync
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Timeout of enqueue acknowledgement; this does not impose a worker/network deadline. */
+/** Observation budget for enqueue acknowledgement or checkpoint IO, not worker/network work. */
 internal fun interface SyncSchedulingDeadline {
     fun schedule(onTimeout: () -> Unit): () -> Unit
 }
