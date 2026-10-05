@@ -105,7 +105,7 @@ class LearningUndoTransactionsScreenshotTest {
         compose.onNodeWithText("بازگردانی").performClick(); compose.waitForIdle()
         compose.runOnIdle { requireNotNull(pendingUndo)(false) }; compose.waitForIdle()
         compose.onNodeWithText("قانون تغییر کرده؛ بازگردانی انجام نشد.").assertIsDisplayed()
-        val output = File("build/outputs/visual-review/phase28-rule-undo-changed.png"); output.parentFile.mkdirs()
+        val output = File(System.getProperty("screenshotDir", "build/screenshots"), "phase28-rule-undo-changed.png"); output.parentFile.mkdirs()
         compose.onRoot().captureRoboImage(output.absolutePath)
     }
 }
