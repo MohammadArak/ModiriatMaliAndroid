@@ -29,7 +29,7 @@ object PersonalCategoryModel {
     private const val MIN_SHARE = 0.55
     private const val SINGLE_EXAMPLE_CAP = 0.78
 
-    private data class Vote(val category: String, val weight: Double, val closeAmount: Boolean, val recurring: Boolean)
+    private data class Vote(val transaction: TransactionEntity, val category: String, val weight: Double)
 
     private fun votes(
         target: TransactionEntity,
@@ -68,7 +68,7 @@ object PersonalCategoryModel {
                     (AMOUNT_FLOOR + (1 - AMOUNT_FLOOR) * amount) *
                     (if (recurring) 1.5 else 1.0) *
                     recency
-                Vote(past.category!!, weight, close, recurring)
+                Vote(past, past.category!!, weight)
             }
             .toList()
     }
@@ -103,22 +103,18 @@ object PersonalCategoryModel {
         // A single example suggests but never reaches one-tap confirmation.
         val cap = if (supporting.size < 2) SINGLE_EXAMPLE_CAP else 0.97
         val confidence = min(cap, 0.55 + 0.43 * share * min(1.0, bestWeight / 2.0))
-        return SmartTransactionSuggestion(best, reason(target, supporting, share < 0.8), confidence)
+        return SmartTransactionSuggestion(best, previousDescription(target, supporting), confidence)
     }
 
-    private fun reason(target: TransactionEntity, votes: List<Vote>, mixed: Boolean): String {
-        val name = target.merchantName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: target.counterpartyHint?.trim()?.takeIf { it.isNotEmpty() }
-        val count = votes.size
-        val base = if (name != null) "مثل $count تراکنش تأییدشده قبلی به $name" else "مثل $count تراکنش تأییدشده قبلی از همین حساب"
-        val detail = when {
-            votes.any { it.recurring } -> "با همین مبلغ، ماهانه"
-            votes.any { it.closeAmount } -> "با مبلغ مشابه"
-            else -> null
-        }
-        val suffix = if (mixed) " (این پذیرنده دسته‌های دیگری هم داشته)" else ""
-        return listOfNotNull(base, detail).joinToString("، ") + suffix
-    }
+    /** Copy the actual prior note; confidence remains metadata, never appended to the description. */
+    private fun previousDescription(target: TransactionEntity, votes: List<Vote>): String =
+        votes.asSequence()
+            .filter { it.transaction.transactionAt <= target.transactionAt && !it.transaction.note.isNullOrBlank() }
+            .sortedWith(compareByDescending<Vote> { it.weight }
+                .thenByDescending { it.transaction.transactionAt }
+                .thenByDescending { it.transaction.updatedAt }
+                .thenBy { it.transaction.id })
+            .firstOrNull()?.transaction?.note.orEmpty()
 
     /** 1.0 for equal amounts, about 0.64 at ±10%, about 0.17 at ±20%, near 0 beyond. */
     private fun amountSimilarity(a: Long, b: Long): Double {

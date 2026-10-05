@@ -372,7 +372,9 @@ class TransactionRepository internal constructor(
             val cleanUnit = correctedAmountUnit?.takeIf { it in setOf("RIAL", "TOMAN") }
             val safeSplits = if (safeType == "EXPENSE" && !TransferCategories.isOwnAccount(cleanCategory)) splits else null
             val after = current.copy(type = safeType, category = cleanCategory,
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
+                // Preserve an unchanged or copied description byte-for-byte; clean only newly typed text.
+                note = if (note == current.note || note == current.suggestedReason) note
+                    else note?.trim()?.takeIf { it.isNotEmpty() },
                 amountUnit = cleanUnit ?: current.amountUnit,
                 balanceUnit = if (current.balanceUnit == "UNKNOWN" && cleanUnit != null) cleanUnit else current.balanceUnit,
                 status = "CONFIRMED", tags = tags, splits = safeSplits,
@@ -489,7 +491,7 @@ class TransactionRepository internal constructor(
         val transaction = dao.findById(transactionId) ?: return false
         val category = transaction.suggestedCategory ?: return false
         if (transaction.status != "PENDING" || transaction.deletedAt != null) return false
-        val result = updateTransaction(transaction, transaction.type, category, transaction.suggestedReason)
+        val result = updateTransaction(transaction, transaction.type, category, transaction.note ?: transaction.suggestedReason)
         if (result !is TransactionEditResult.Saved) return false
         try { learnFromConfirmedEdit(result.receipt) }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }

@@ -146,4 +146,26 @@ class TransactionEditDatabaseTest {
         db.transactionDao().update(transfer); val receipt = edit(transfer, TransferCategories.OWN_OUT)
         assertEquals("TRANSFER", receipt.after.type); assertNull(receipt.after.splits); assertEquals("TOMAN", receipt.after.balanceUnit)
     }
+    @Test fun notificationConfirmationKeepsExistingManualDescription() = runBlocking {
+        val row = original.copy(note = "  نوشتهٔ خودم\nخط دوم  ")
+        db.transactionDao().insert(row); assertTrue(repo.confirmSuggestion(row.id))
+        assertEquals(row.note, db.transactionDao().findById(row.id)?.note)
+    }
+    @Test fun notificationConfirmationCopiesExactSuggestedDescriptionWhenNoteIsAbsent() = runBlocking {
+        val row = original.copy(note = null, suggestedReason = "  قسط ماشین\nشمارهٔ ۲  ")
+        db.transactionDao().insert(row); assertTrue(repo.confirmSuggestion(row.id))
+        assertEquals(row.suggestedReason, db.transactionDao().findById(row.id)?.note)
+    }
+    @Test fun savingUnchangedSuggestedDescriptionKeepsItsFormatting() = runBlocking {
+        val row = original.copy(note = null, suggestedReason = "  خرید\nخانه  ")
+        db.transactionDao().insert(row)
+        val result = repo.updateTransaction(row, row.type, "خوراک", row.suggestedReason)
+        assertTrue(result is TransactionEditResult.Saved)
+        assertEquals(row.suggestedReason, db.transactionDao().findById(row.id)?.note)
+    }
+    @Test fun notificationConfirmationPreservesIntentionallyEmptyExistingNote() = runBlocking {
+        val row = original.copy(note = "", suggestedReason = "پیشنهاد")
+        db.transactionDao().insert(row); assertTrue(repo.confirmSuggestion(row.id))
+        assertEquals("", db.transactionDao().findById(row.id)?.note)
+    }
 }
