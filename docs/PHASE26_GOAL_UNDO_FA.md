@@ -1,6 +1,6 @@
 # مرحلهٔ۲۶ — بازگردانی امن هدف و گردش‌های وابسته
 
-وضعیت: در حال آزمون روی self-hosted؛ نتیجه این ساخت هنوز تأیید نشده است.
+وضعیت: host، رابط و ساخت موفق؛ native کامپایل/صفر اجرا به دلیل مجوز KVM. APK آزمایشی و PR45 باز/draft.
 
 مبنا مرحله۲۵/head2c556d10147aaa81b8638222487e67f49d8125d0/tree dcc86d607253d1b307bb648c5850c87b516a766d/۴۱۴blob و mode از GitHub زنده تأیید شد. شاخه codex/financial-integrity-2026-09-30 و PR45 باز/draft؛ main ثابت است.
 
@@ -21,3 +21,13 @@ revision parent در همه حرکت‌های محلی افزایش می‌یا�
 
 اجرای 37278756381 هنگام کامپایل با named argument قدیمی id در اتصال FinanceManagerAppUi به saveGoal شکست خورد. نام به expected اصلاح شد؛ آزمون‌ها تغییر نکردند. نتیجه اجرای تازه مرجع پذیرش است.
 
+
+## شواهد نهایی
+
+ساخت 0913ff2beaf68a99abcbbd308eee2cb3f3f9df10/tree c8ff20e2684a19c3c1619b65127cda37af733cdf، [self-hosted Linux/x64](https://github.com/MohammadArak/ModiriatMaliAndroid/actions/runs/37279395680) و job 111663671045. ۵۲۸ host/۷۰کلاس،۴۸سرور،۹CI و۸۴رابط/۱۳کلاس با failure/error/skip صفر موفق‌اند. ۳۶ روش Room/file واقعی و body native معادل دقیق تطبیق یافت؛۸ component با callback مصنوعی روی صفحه واقعی‌اند. Kotlin debug/release، Room/KSP/schema10 بدون تغییر، lintRelease و APK/instrumentation موفق. package مستقل com.personal.financemanager.experimental، version2.6.0-test/code27، min26/target36/compile37 و امضا برابر مرحله۲۵؛ نصب/ارتقا واقعی تأیید نشده.
+
+APK 30255906بایت/SHA256 122dd3f16f2e287bf79f2c0605a2b12a914211fae64ab5cd37c1c2089f8b5505؛ instrumentation 694326بایت/SHA256 99c3e29c1a4167b19b6d29b14240592529fe8c05fc0bd6471c24b8d273f8697a. GitHub digest/CRC، تمام checksums، BUILD_ID، امضا/package و DEX actual تأیید شدند؛ invoke marker در۶coroutine saveGoal/setStatus/deleteGoal/addMovement/deleteMovement/undo واقعی وجود دارد. marker per-row ACK نیست.
+
+workflow فقط gate اجباری KVM(permission_denied/errno13) شکست دارد؛۲۴۱native/۱۹کلاس DEX تأیید/صفر اجرا. gate/runneradmin تغییر نکرد؛ APK آزمایشی طبق سیاست موجود قبل از پذیرش دستگاه ساخته شد. شش benchmark مصنوعی۲۰هزاررکورد فقط host.۵۳PNG: 49 برابر مرحله۲۵ و4 متفاوت/تازه مستقیم دیده شدند؛ screenshot جای TalkBack/navigation/device نیست.
+
+بعد از build فقط۳سند PHASE26_GOAL_UNDO_FA.md، AI_CONTINUATION_HANDOFF_FA.md و TEST_APK_GUIDE_FA.md تغییر می‌کنند؛۴۱۶فایل دیگر از۴۱۹ با source ساخت برابرند. head/ref/tree نهایی در git-push-verification.json و CURRENT کنار APK؛ raw byte/mode همه419 source، patch روی مبنای مرحله۲۵، sourceZIP/delivery CRC/checksums پس از push بازخوانی می‌شوند. private SMS در Git/CI/بسته نیست؛ main/merge/release/deploy ثابت و PR45 draft.

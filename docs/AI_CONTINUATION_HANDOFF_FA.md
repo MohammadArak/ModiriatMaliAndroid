@@ -1,6 +1,6 @@
 # مرحلهٔ۲۶ — بازگردانی امن هدف و گردش‌های وابسته
 
-وضعیت: در حال آزمون روی self-hosted؛ نتیجه این ساخت هنوز تأیید نشده است.
+وضعیت: host، رابط و ساخت موفق؛ native کامپایل/صفر اجرا به دلیل مجوز KVM. APK آزمایشی و PR45 باز/draft.
 
 مبنا مرحله۲۵/head2c556d10147aaa81b8638222487e67f49d8125d0/tree dcc86d607253d1b307bb648c5850c87b516a766d/۴۱۴blob و mode از GitHub زنده تأیید شد. شاخه codex/financial-integrity-2026-09-30 و PR45 باز/draft؛ main ثابت است.
 
@@ -17,10 +17,32 @@ revision parent در همه حرکت‌های محلی افزایش می‌یا�
 ۳۶ آزمون جدید host واقعی file-backed Room و ۳۶ body native معادل SQLCipher، به‌علاوه۸ آزمون component صفحه واقعی تعریف شده‌اند. callback در component مصنوعی است؛ full navigation/device پذیرش نشده. gate اجباری native انتظار۲۴۱روش/۱۹کلاس دارد. شمارش نهایی فقط از XML این ساخت و APK واقعی؛ native compile را اجرای موفق ندانید. private SMS خارج Git/CI/test fixture/بسته است.
 
 باقی: native SQLCipher/دستگاه، نصب/ارتقا، kill/WorkManager/notification، profile change/recovery و lock-order، TalkBack/navigation، undo بودجه/دارایی/هدف بعد از restart، staging دوکلاینت با حفظ هر دو conflict و انتخاب کاربر، release acceptance. پوشش marker دیگر producerها LearningRule/rule replacement/اقساط دستی/synced suggestions و legacy PENDING؛ scheduling blocking submit/listener/checkpoint قبل از IO. همچنین تثبیت ساعت بعضی screenshot fixtureهای قبلی برای جلوگیری از تغییر نسبی امروز/دیروز باقی است. Android build فقط self-hosted Linux/x64؛ main/merge/release/deploy/runner admin تغییر نکند.
+# خطای اجرای اولیه و اصلاح
+
+اجرای 37278756381 هنگام کامپایل با named argument قدیمی id در اتصال FinanceManagerAppUi به saveGoal شکست خورد. نام به expected اصلاح شد؛ آزمون‌ها تغییر نکردند. نتیجه اجرای تازه مرجع پذیرش است.
 
 
----
-## تاریخچه مرحله۲۵ — مرجع تاریخی
+## شواهد نهایی
+
+ساخت 0913ff2beaf68a99abcbbd308eee2cb3f3f9df10/tree c8ff20e2684a19c3c1619b65127cda37af733cdf، [self-hosted Linux/x64](https://github.com/MohammadArak/ModiriatMaliAndroid/actions/runs/37279395680) و job 111663671045. ۵۲۸ host/۷۰کلاس،۴۸سرور،۹CI و۸۴رابط/۱۳کلاس با failure/error/skip صفر موفق‌اند. ۳۶ روش Room/file واقعی و body native معادل دقیق تطبیق یافت؛۸ component با callback مصنوعی روی صفحه واقعی‌اند. Kotlin debug/release، Room/KSP/schema10 بدون تغییر، lintRelease و APK/instrumentation موفق. package مستقل com.personal.financemanager.experimental، version2.6.0-test/code27، min26/target36/compile37 و امضا برابر مرحله۲۵؛ نصب/ارتقا واقعی تأیید نشده.
+
+APK 30255906بایت/SHA256 122dd3f16f2e287bf79f2c0605a2b12a914211fae64ab5cd37c1c2089f8b5505؛ instrumentation 694326بایت/SHA256 99c3e29c1a4167b19b6d29b14240592529fe8c05fc0bd6471c24b8d273f8697a. GitHub digest/CRC، تمام checksums، BUILD_ID، امضا/package و DEX actual تأیید شدند؛ invoke marker در۶coroutine saveGoal/setStatus/deleteGoal/addMovement/deleteMovement/undo واقعی وجود دارد. marker per-row ACK نیست.
+
+workflow فقط gate اجباری KVM(permission_denied/errno13) شکست دارد؛۲۴۱native/۱۹کلاس DEX تأیید/صفر اجرا. gate/runneradmin تغییر نکرد؛ APK آزمایشی طبق سیاست موجود قبل از پذیرش دستگاه ساخته شد. شش benchmark مصنوعی۲۰هزاررکورد فقط host.۵۳PNG: 49 برابر مرحله۲۵ و4 متفاوت/تازه مستقیم دیده شدند؛ screenshot جای TalkBack/navigation/device نیست.
+
+بعد از build فقط۳سند PHASE26_GOAL_UNDO_FA.md، AI_CONTINUATION_HANDOFF_FA.md و TEST_APK_GUIDE_FA.md تغییر می‌کنند؛۴۱۶فایل دیگر از۴۱۹ با source ساخت برابرند. head/ref/tree نهایی در git-push-verification.json و CURRENT کنار APK؛ raw byte/mode همه419 source، patch روی مبنای مرحله۲۵، sourceZIP/delivery CRC/checksums پس از push بازخوانی می‌شوند. private SMS در Git/CI/بسته نیست؛ main/merge/release/deploy ثابت و PR45 draft.
+
+## ادامه با AI دیگر — مرجع جاری مرحله۲۶
+
+سورس D:\AI\Chatgpt\Farkha\ModiriatMaliAndroid-fixes-phase26؛ خروجی D:\AI\Chatgpt\Farkha\ModiriatMaliAndroid-phase26-2026-10-05. مبنا مرحله۲۵/head2c556d10147aaa81b8638222487e67f49d8125d0. مرحله۲۶: رسید کامل هدف و همه گردش‌ها، تطبیق عضویت/fields، رد stale/مصرف پس از commit، revision افزایشی parent در هر child mutation، child تغییرکرده، مانده معتبر/overflow guard، UI callback truthful/inline/scroll،۳۶host/۳۶native/۸component جدید. ۴۱۹ source/۱۷ مسیر تغییر؛ buildmanifest و validation-status نتایج واقعی؛ CURRENT و رسید Git head نهایی دارند.
+
+GoalUndoReceipt.database/before/after/beforeMovements/afterMovements با کپی unmodifiable و Mutex/consumed؛ APIها saveGoalWithUndo/setStatusWithUndo/deleteGoalWithUndo/addMovementWithUndo/deleteMovementWithUndo/undo. query getForGoal شامل فعال و tombstone با ترتیب id. undo نه hard-delete می‌کند نه child قدیمی حذف‌شده را فعال می‌کند؛ owned fields برگشت، id/createdAt/goalId محفوظ و status از balance نهایی محاسبه می‌شود. receipt RAM فقط همین DB instance؛ بعد از restart/reopen معتبر نیست. server echo کامل مجاز، server child membership یا fields حتی revision یکسان رد می‌شود. API plain composition باقی، ولی outside expected UI؛ parent ناموجود/حذف‌شده save نمی‌شود. مجموع BigInteger بدون overflow میانی و Math.addExact واریز/برداشت؛ حذف واریز مصرف‌شده رد می‌شود.
+
+ادامه اولویت: پوشش marker LearningRule/rule replacement، اقساط دستی و synced suggestions و legacy PENDING با transaction owner؛ سپس scheduling blocking submit/listener و checkpoint پیش از IO، profile/lock order و ترکیب RAM receipt. پذیرش SQLCipher native، install/upgrade، kill/WorkManager/notification، TalkBack/navigation، persistent undo بودجه/دارایی/هدف، دو کلاینت staging با conflict حفظ هر دو نسخه/انتخاب کاربر، release acceptance باز است. ساعت fixture بعضی screenshotهای قدیمی نسبی است؛ clock ثابت کردن و آزمون امروز/دیروز جداگانه بهبود بعدی است.
+
+خطاها و ابزارها: snapshot .git ندارد؛ GitHub plugin parent زنده/nonforce/refreadback/allblobmode. UTF8/CRLF و schema بدون newline حفظ شود. Android build فقط self-hosted Linux/x64؛ KVM errno13 را native pass ندانید و runneradmin تغییر ندهید. native gate۲۴۱/۱۹ الزامی حفظ شود. اسکریپت‌های setup/connect-ui/migrate-tests/prepare-native/prepare-docs را از ابتدا روی modified source اجرا نکنید. FetchArtifact download exit0، سپس digest/CRC/checksum؛ signed URL در گزارش نیست. prior-attempt و workflow summary هر اصلاح واقعی ساخت را ثبت می‌کنند. Python review venv، Java17/APKtools phase4. corpusSMS فقط محلی، هیچ accuracy ادعا بدون label. main/merge/release/deploy ثابت. Budget/Wealth production data source byte-identical مرحله۲۵؛ UI signature wealth test فقط migration callback هدف دارد.
+
+## تاریخچه تا مرحله۲۵ — تاریخی؛ وضعیت بالا مقدم است
 
 # مرحلهٔ۲۵ — بازگردانی امن دارایی، بدهی و طلب
 
