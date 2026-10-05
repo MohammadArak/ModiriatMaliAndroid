@@ -295,7 +295,7 @@ private fun FinanceManagerContent(
                     onRestoreItem = vm::restoreWealthItem,
                     onSaveGoal = { id, title, category, target, targetDate, priority, done ->
                         vm.saveGoal(
-                            id = id,
+                            expected = id,
                             title = title,
                             category = category,
                             targetAmountToman = target,

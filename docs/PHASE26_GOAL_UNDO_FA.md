@@ -17,3 +17,7 @@ revision parent در همه حرکت‌های محلی افزایش می‌یا�
 ۳۶ آزمون جدید host واقعی file-backed Room و ۳۶ body native معادل SQLCipher، به‌علاوه۸ آزمون component صفحه واقعی تعریف شده‌اند. callback در component مصنوعی است؛ full navigation/device پذیرش نشده. gate اجباری native انتظار۲۴۱روش/۱۹کلاس دارد. شمارش نهایی فقط از XML این ساخت و APK واقعی؛ native compile را اجرای موفق ندانید. private SMS خارج Git/CI/test fixture/بسته است.
 
 باقی: native SQLCipher/دستگاه، نصب/ارتقا، kill/WorkManager/notification، profile change/recovery و lock-order، TalkBack/navigation، undo بودجه/دارایی/هدف بعد از restart، staging دوکلاینت با حفظ هر دو conflict و انتخاب کاربر، release acceptance. پوشش marker دیگر producerها LearningRule/rule replacement/اقساط دستی/synced suggestions و legacy PENDING؛ scheduling blocking submit/listener/checkpoint قبل از IO. همچنین تثبیت ساعت بعضی screenshot fixtureهای قبلی برای جلوگیری از تغییر نسبی امروز/دیروز باقی است. Android build فقط self-hosted Linux/x64؛ main/merge/release/deploy/runner admin تغییر نکند.
+# خطای اجرای اولیه و اصلاح
+
+اجرای 37278756381 هنگام کامپایل با named argument قدیمی id در اتصال FinanceManagerAppUi به saveGoal شکست خورد. نام به expected اصلاح شد؛ آزمون‌ها تغییر نکردند. نتیجه اجرای تازه مرجع پذیرش است.
+
