@@ -11,3 +11,7 @@ FinanceViewModel/FinanceManagerAppUi/FinanceWealthUi رسید واقعی و call
 ۲۴ آزمون host واقعی Room و ۲۴ معادل encrypted native، و۴ آزمون component صفحهٔ واقعی دارایی تعریف شده‌اند. شمارش و نتیجهٔ نهایی از XML و APK واقعی پس از workflow ثبت می‌شود؛ native کامپایل‌شده را pass اجرا ندانید.
 
 مرحله بعد حفاظت هدف/حرکت هدف با روابط child و derived status است. device SQLCipher/kill/WorkManager/notification، install/upgrade، navigation/TalkBack و staging دوکلاینت باقی‌اند. Android build فقط self-hosted Linux/x64؛ corpus پیامک خصوصی خارج Git/CI/fixture/بسته؛ main/PRdraft/merge/release/deploy/runneradmin بدون تغییر.
+# اصلاح پس از اولین اجرای runner
+
+اجرای 37273345985 در ساخت APK موفق شد؛ ۲ آزمون ویرایش فرم با خطای Scroll SemanticsAction شکست خوردند. ستون فرم مورد مالی امکان پیمایش نداشت. پیمایش عمودی به همین فرم افزوده شد تا دکمه ذخیره و پیام خطا در فضای محدود قابل دسترسی باشند؛ آزمون‌ها حذف یا ضعیف نشدند. اجرای جدید ملاک تحویل است.
+
