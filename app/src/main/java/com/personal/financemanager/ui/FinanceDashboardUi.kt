@@ -72,22 +72,6 @@ import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import kotlin.math.max
 
-internal val FinanceCategories = listOf(
-    "خوراک",
-    "خرید",
-    "حمل‌ونقل",
-    "خانه",
-    "قبوض و ارتباطات",
-    "درمان",
-    "آموزش",
-    "سرمایه‌گذاری",
-    "کسب‌وکار",
-    "تفریح",
-    "اقساط و بدهی",
-    "انتقال",
-    "سایر"
-)
-
 @Composable
 internal fun FinanceHeader(
     title: String,

@@ -1,0 +1,26 @@
+# مرحلهٔ۱۷ — commit کامل پیامک و scheduling دوره‌ای
+
+مبنا مرحله۱۶/head0d352b3a042213f886dd3915435522b48bb3a56d و treeb5df8dc38954733aefcf44c25e81120cba23e20a است؛ تمام373blob/mode پیش از کپی از GitHub تأیید شدند. ساخت و آزمون‌های میزبان این مرحله طبق شواهد زیر تأیید شدند؛ پذیرش native/گوشی همچنان باز است.
+
+ingestSmsDetailed یک transaction مالک برای درج هویت، اتصال context، پیشنهاد محلی و بستن صف unknown دارد. helperها بدون scheduler هستند؛ فقط پس از بازگشت transaction و با scheduleSync=true یک درخواست ارسال می‌شود. retryUnknownSms همان helper بدون dispatch را داخل transaction خودش استفاده و پس از commit تغییرات مالی/context درخواست می‌دهد. شکست اتصال تمام تغییرات همان ورود را rollback می‌کند و درخواست نمی‌فرستد. duplicate و context بدون اتصال درخواست اضافه ندارند. scheduleSync=false واردکننده برای هر دو ترتیب ورود context/financial رعایت می‌شود. این ضمانت در transactionهای متعلق به repository است؛ caller خارجی که این API عمومی را داخل transaction خودش قرار دهد نیازمند قرارداد after-commit مستقل است. callers تولیدی فعلی چنین wrapperی ندارند.
+
+SyncSchedulingCoordinator دو monitor مستقل فوری/دوره‌ای دارد. موفقیت یکی failure دیگری را پاک نمی‌کند. aggregate retry/busy در VM دیده می‌شود. برنامه‌ریزی startup دوره‌ای اکنون synchronous و asynchronous نتیجه Operation را مشاهده می‌کند. retry دستی اگر دوره‌ای failed و idle باشد دوباره آن را ثبت می‌کند، سپس درخواست فوری از dispatcher قبلی می‌فرستد. healthy periodic با retry دستی به‌روز نمی‌شود. policyها، نام کارها، محدودیت اینترنت و interval6ساعت تغییری نکرده‌اند. retryPeriodicIfNeeded در مسیر ورودی VM با guard/busy سری می‌شود؛ contract برای callerهای هم‌زمان مستقل طراحی نشده است. state در RAM/process است؛ success ثبت درخواست، worker/network success نیست. Operation بدون terminal/recovery پایدار هنوز محدودهٔ جداست.
+
+۸ آزمون coordinator با public AndroidX Future،۸Room/host SQLite و۸معادل encryptednative اضافه شده‌اند. ۱۶آزمون جدید میزبان موفق‌اند و زیرمجموعهٔ۳۰۹unit هستند. UI presentation تغییر ندارد؛۶۴آزمون/۴۶PNG قبلی دوباره بررسی شدند. nativegate اکنون۷۸آزمون/۱۱کلاس می‌خواهد؛ compile اجرا محسوب نمی‌شود. schema10،backup/sync/journal/conflict user-choice بدون تغییرند. SQL trigger شکست مصنوعی contextclaim را تزریق می‌کند؛ corpus واقعی واردGit/CI/fixture/بسته نیست.
+
+API بررسی‌شده: [WorkManager](https://developer.android.com/reference/androidx/work/WorkManager) و [Room withTransaction](https://developer.android.com/reference/androidx/room/RoomDatabaseKt). KVM/گوشی/TalkBack/notification/WorkManager واقعی/syncدو‌دستگاه هنوز باز؛PR45draft وmain/release/deploy/runner-admin بدون تغییر.
+
+
+## شواهد نهایی مرحله۱۷
+
+ساخت `ff7a8e8ac66547ce1aa41f8f23b55d6d8f30d73e`، tree `229a6a069fdaa2682a8aa6035f76aa9ca3bdff44` و [اجرای self-hosted](https://github.com/MohammadArak/ModiriatMaliAndroid/actions/runs/37194873324) روی linux/x64:۳۰۹unit در۵۸کلاس،۴۸server،۸ابزارCI و۶۴UI در۱۰کلاس همگی failure/error/skip صفر دارند.۸Roomhost بررسی می‌کنند درخواست پس از commit است، هر دو ترتیب ورود financial/context یک درخواست دارند، scheduleSync=false درخواست‌های داخلی را مهار می‌کند، reimport تکرار نمی‌کند، unknown پس از closure درخواست می‌دهد، شکست SQLtrigger درج/اتصال را rollback می‌کند و scheduling failure نتیجهٔ committed را حفظ می‌کند.۸coordinator، استقلال failure فوری/دوره‌ای، pending retry، عدم update دوره‌ای سالم، failure/cancel و نتیجهٔ قدیمی را می‌سنجند. Source/methodname با XML واقعی تطبیق شد؛ Futureها public AndroidX CallbackToFutureAdapter و مصنوعی‌اند، نه اجرای WorkManager واقعی.
+
+Debug/release Kotlin،Room/KSP،lintRelease،schema10 و هر دوAPK موفق‌اند. schema و امضای debug با phase16 یکسان‌اند. digest GitHub،CRC،checksum تمام اعضایartifact،BUILD_ID،package و امضا کنترل شدند. APK مستقل com.personal.financemanager.experimental،2.6.0-test/code27,min26/target36/compile37 است؛ upgrade روی گوشی هنوز اجرا نشده. SHA256APK `c0029c53aeebc9739f56bbb9e0374894012657a31b946474316734e41ccd31d8`؛instrumentation `04f9caadd33457616a1614056f421190a1ef9aaab0029ba6203cc113322b0457`.
+
+۴۶PNG: 43 با phase16 عیناً برابر و3 تغییرکرده مشاهده شد. این‌ها component/semantics هستند؛TalkBack/navigation/گوشی واقعی نیستند.۶benchmark۲۰هزار رکورد مصنوعی الگوریتم میزبان را می‌سنجند؛ performanceSQLCipher/import/گوشی را اثبات نمی‌کنند.
+
+workflow کلی فقط gate اجباری KVM را شکست داده:permission_denied/errno13.۷۸native در۱۱کلاس کامپایل و class/methodها در instrumentationDEX حاضرند؛صفر اجرا وdeviceAcceptance=False. gate ضعیف و مجوز میزبان تغییر نکرده است. PR45 باز/draft؛main/merge/release/deploy بدون تغییر.
+
+پس از ساخت فقط۳سند جاری تکمیل شدند؛ سایر۳۷۵از۳۷۸فایل با buildsource برابرند. head/tree نهایی در git-push-verification.json و CURRENT کنارAPK ثبت می‌شود. اسناد artifact snapshot زمانbuild هستند. package با patch واقعی روی کپیphase16 و تطبیق تمام۳۷۸فایل و mode ساخته می‌شود. corpusSMS/XML خصوصی درGit/CI/fixture/بسته نیست.
+
+باقی‌مانده: audit callbackهای تزریقی سایرrepositories، قرارداد caller عمومی داخل transaction خارجی، هشدار پایدار و Operation بدونterminal، native encryption/migration/concurrency execution، نصب/upgrade،notification/WorkManager واقعی،undo پس ازprocessdeath،TalkBack/navigation،دو دستگاه با انتخاب تعارض و پذیرش استقرار هماهنگ. editundo همان‌نشست است؛ deletionundo آخرین حذف درjournal ماندگار. پذیرش واقعی عملکرد و ادعایtrain/accuracy باlabels انسانی جداست.

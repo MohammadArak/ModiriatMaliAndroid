@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -68,13 +69,16 @@ private fun FinanceManagerContent(
     requestedTransactionId: String?,
     onTransactionRequestHandled: () -> Unit
 ) {
+    val displaySettings by vm.displaySettings.collectAsStateWithLifecycle()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
-    val installmentTotals by vm.installmentTotals.collectAsStateWithLifecycle()
+    val duplicateReport by vm.duplicateReport.collectAsStateWithLifecycle()
+    val duplicateBusy by vm.duplicateBusy.collectAsStateWithLifecycle()
+    val lastDeletion by vm.lastDeletion.collectAsStateWithLifecycle()
+    var showDuplicateReview by rememberSaveable { mutableStateOf(false) }
+    val installments by vm.installments.collectAsStateWithLifecycle()
+    val legacyInstallmentTotals by vm.legacyInstallmentTotals.collectAsStateWithLifecycle()
     val installmentReminders by vm.installmentReminders.collectAsStateWithLifecycle()
-    val installments = remember(transactions, installmentTotals) {
-        InstallmentTracker.build(transactions, installmentTotals)
-    }
     var wealthSectionRequest by remember { mutableStateOf<WealthScreenSection?>(null) }
     var ruleDraft by remember { mutableStateOf<Pair<String, String>?>(null) }
     var transactionQueryRequest by remember { mutableStateOf<String?>(null) }
@@ -87,6 +91,7 @@ private fun FinanceManagerContent(
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
     }
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val reportSnapshot by vm.reportSnapshot.collectAsStateWithLifecycle()
     val patterns by vm.patterns.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val learningRules by vm.learningRules.collectAsStateWithLifecycle()
@@ -95,6 +100,8 @@ private fun FinanceManagerContent(
     val goalMovements by vm.goalMovements.collectAsStateWithLifecycle()
     val serverState by vm.serverState.collectAsStateWithLifecycle()
     val pendingSync by vm.pendingSync.collectAsStateWithLifecycle()
+    val syncSchedulingRetryNeeded by vm.syncSchedulingRetryNeeded.collectAsStateWithLifecycle()
+    val syncSchedulingBusy by vm.syncSchedulingBusy.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var reviewOnly by rememberSaveable { mutableStateOf(false) }
@@ -120,41 +127,65 @@ private fun FinanceManagerContent(
         )
     }
 
-    fun showDeleteUndo(transaction: TransactionEntity) {
+    fun showDeleteUndo(receipt: com.personal.financemanager.data.DuplicateDeleteReceipt) {
         scope.launch {
-            val result = showSingleSnackbar("تراکنش حذف شد")
+            val result = showSingleSnackbar("تراکنش حذف شد؛ بازگردانی در صفحهٔ تراکنش‌ها هم در دسترس است")
             if (result == SnackbarResult.ActionPerformed) {
-                vm.restoreTransaction(transaction)
-            }
-        }
-    }
-
-    fun showEditUndo(
-        transaction: TransactionEntity,
-        type: String,
-        category: String,
-        reason: String?,
-        message: String
-    ) {
-        scope.launch {
-            val result = showSingleSnackbar(message)
-            if (result == SnackbarResult.ActionPerformed) {
-                vm.restoreTransaction(transaction)
-            } else {
-                val shouldLearn = transaction.status == "PENDING" ||
-                    transaction.type != type ||
-                    transaction.category != category
-                if (shouldLearn) {
-                    vm.learnFromTransactionEdit(transaction, type, category, reason)
+                vm.undoDeletion(receipt) { restored ->
+                    if (!restored) scope.launch {
+                        snackbarHostState.showSnackbar("بازگردانی انجام نشد؛ رکورد تغییر کرده یا حذف تازه‌ای انجام شده است")
+                    }
                 }
             }
         }
     }
 
+    fun showEditUndo(receipt: com.personal.financemanager.data.TransactionEditReceipt, message: String) {
+        scope.launch {
+            val result = showSingleSnackbar(message)
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.undoTransactionEdit(receipt) { restored ->
+                    if (!restored) scope.launch {
+                        snackbarHostState.showSnackbar("بازگردانی ویرایش انجام نشد؛ رکورد تغییر کرده یا حذف شده است")
+                    }
+                }
+            } else if (receipt.shouldLearn) {
+                vm.learnFromTransactionEdit(receipt)
+            }
+        }
+    }
+
+    fun handleEditResult(transaction: TransactionEntity,
+        result: com.personal.financemanager.data.TransactionEditResult?, message: String,
+        afterSave: () -> Unit = {}) {
+        if (result is com.personal.financemanager.data.TransactionEditResult.Saved) {
+            afterSave()
+            showEditUndo(result.receipt, message)
+        } else {
+            if (result == com.personal.financemanager.data.TransactionEditResult.Changed && selected?.id == transaction.id) selected = null
+            scope.launch { snackbarHostState.showSnackbar(when (result) {
+                com.personal.financemanager.data.TransactionEditResult.Changed -> "تراکنش تغییر کرده یا حذف شده است؛ جزئیات را دوباره باز کن و اطلاعات تازه را بررسی کن"
+                com.personal.financemanager.data.TransactionEditResult.Invalid -> "ذخیره انجام نشد؛ دسته‌بندی و اطلاعات ورودی را بررسی کن"
+                else -> "ذخیره انجام نشد؛ دوباره تلاش کن"
+            }) }
+        }
+    }
+
     fun deleteWithUndo(transaction: TransactionEntity, afterDelete: () -> Unit = {}) {
-        vm.deleteTransaction(transaction) {
-            afterDelete()
-            showDeleteUndo(transaction)
+        vm.deleteTransaction(transaction) { result ->
+            when (result) {
+                is com.personal.financemanager.data.TransactionDeleteResult.Deleted -> {
+                    afterDelete()
+                    showDeleteUndo(result.receipt)
+                }
+                else -> {
+                    if (result != null && selected?.id == transaction.id) selected = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(if (result == null) "حذف انجام نشد؛ دوباره تلاش کن"
+                            else "تراکنش تغییر کرده یا حذف شده است؛ جزئیات را دوباره باز کن و اطلاعات تازه را تأیید کن")
+                    }
+                }
+            }
         }
     }
 
@@ -163,15 +194,7 @@ private fun FinanceManagerContent(
         vm.acceptSuggestion(
             transaction = transaction,
             amountUnit = transaction.amountUnit,
-            onComplete = {
-                showEditUndo(
-                    transaction = transaction,
-                    type = transaction.type,
-                    category = category,
-                    reason = transaction.suggestedReason,
-                    message = "تراکنش تأیید شد"
-                )
-            }
+            onComplete = { result -> handleEditResult(transaction, result, "تراکنش تأیید شد") }
         )
     }
 
@@ -203,14 +226,15 @@ private fun FinanceManagerContent(
             )
         }
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            FinanceSyncRetryBanner(syncSchedulingRetryNeeded, syncSchedulingBusy, vm::retrySyncScheduling)
+            Box(Modifier.weight(1f).fillMaxSize()) {
             when (tab) {
                 AppTab.HOME -> FinanceHomeScreen(
-                    snapshot = snapshot,
+                    snapshot = reportSnapshot,
+                    onReportScopeChange = vm::setReportScope,
+                    displaySettings = displaySettings,
+                    onToggleSection = vm::toggleHomeSection,
                     transactions = transactions,
                     pendingCount = pending.size,
                     onReview = {
@@ -255,9 +279,9 @@ private fun FinanceManagerContent(
                     amountsVisible = amountsVisible,
                     onAmountsVisibilityChange = { amountsVisible = it },
                     snackbarHostState = snackbarHostState,
-                    onSaveItem = { id, kind, title, category, amount, note, include, done ->
+                    onSaveItem = { expected, kind, title, category, amount, note, include, done ->
                         vm.saveWealthItem(
-                            id = id,
+                            expected = expected,
                             kind = kind,
                             title = title,
                             category = category,
@@ -271,7 +295,7 @@ private fun FinanceManagerContent(
                     onRestoreItem = vm::restoreWealthItem,
                     onSaveGoal = { id, title, category, target, targetDate, priority, done ->
                         vm.saveGoal(
-                            id = id,
+                            expected = id,
                             title = title,
                             category = category,
                             targetAmountToman = target,
@@ -281,8 +305,7 @@ private fun FinanceManagerContent(
                         )
                     },
                     onDeleteGoal = { goal, done -> vm.deleteGoal(goal, done) },
-                    onRestoreDeletedGoal = vm::restoreDeletedGoal,
-                    onRestoreGoalSnapshot = vm::restoreGoalSnapshot,
+                    onRestoreGoal = vm::restoreGoal,
                     onSetGoalStatus = { goal, status, done ->
                         vm.setGoalStatus(goal, status, done)
                     },
@@ -292,10 +315,13 @@ private fun FinanceManagerContent(
                     onDeleteGoalMovement = { movement, done ->
                         vm.deleteGoalMovement(movement, done)
                     },
-                    onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
-                    onSetInstallmentTotal = { id, total ->
-                        vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty())
+                    installmentPayments = transactions,
+                    legacyInstallmentTotals = legacyInstallmentTotals,
+                    onAssignLegacyInstallmentTotal = vm::assignLegacyInstallmentTotal,
+                    onMoveInstallmentPayments = vm::moveInstallmentPayments,
+                    onSetInstallmentTotal = { id, total, done ->
+                        vm.setInstallmentTotal(id, total, installments.firstOrNull { it.id == id }?.title.orEmpty(), done)
                     },
                     installmentRemindersEnabled = installmentReminders,
                     onInstallmentRemindersChange = vm::setInstallmentReminders,
@@ -315,12 +341,23 @@ private fun FinanceManagerContent(
                     requestedQuery = transactionQueryRequest,
                     onQueryRequestHandled = { transactionQueryRequest = null },
                     duplicateNotice = duplicateNotice,
-                    onDismissDuplicateNotice = { importStats.dismiss() }
+                    onDismissDuplicateNotice = { importStats.dismiss() },
+                    duplicateCandidateCount = duplicateReport.candidates.size,
+                    onOpenDuplicateReview = { showDuplicateReview = true },
+                    compact = displaySettings.compactTransactions,
+                    onCompactChange = vm::setCompactTransactions,
+                    deletionUndoAvailable = lastDeletion != null,
+                    deletionBusy = duplicateBusy,
+                    onUndoDeletion = { vm.undoLastDuplicateDeletion { restored -> scope.launch {
+                        snackbarHostState.showSnackbar(if (restored) "تراکنش بازگردانده شد"
+                            else "بازگردانی انجام نشد؛ اطلاعات تازه را بررسی کن")
+                    } } }
                 )
 
                 AppTab.ANALYTICS -> FinanceAnalyticsScreen(
-                    snapshot = snapshot,
-                    transactions = transactions,
+                    snapshot = reportSnapshot,
+                    onReportScopeChange = vm::setReportScope,
+                    transactions = transactions.filter(reportSnapshot.reportScope::includes),
                     budgets = budgets,
                     onOpenTag = { tag ->
                         reviewOnly = false
@@ -334,11 +371,11 @@ private fun FinanceManagerContent(
                         reviewOnly = transaction.status == "PENDING"
                         selected = transaction
                     },
-                    onSetBudget = { category, limit, done ->
-                        vm.setBudget(category, limit, done)
+                    onSetBudget = { category, limit, expected, done ->
+                        vm.setBudget(category, limit, expected, done)
                     },
-                    onToggleBudget = { category, enabled, done ->
-                        vm.toggleBudget(category, enabled, done)
+                    onToggleBudget = { budget, enabled, done ->
+                        vm.toggleBudget(budget, enabled, done)
                     },
                     onDeleteBudget = { budget, done ->
                         vm.deleteBudget(budget, done)
@@ -359,21 +396,51 @@ private fun FinanceManagerContent(
                     onImportRequestHandled = { importSmsRequested = false }
                 )
             }
+            }
         }
     }
 
     ruleDraft?.let { (merchant, category) ->
-        UserRuleDialog(
+        LearningRuleEditorDialog(
+            expected = null,
             onDismiss = { ruleDraft = null },
-            onSave = { name, min, max, chosen ->
+            onSave = { expected, name, min, max, chosen, done ->
+                vm.saveUserRule(name, min, max, chosen, expected = expected, onComplete = done)
+            },
+            onSaved = { receipt ->
                 ruleDraft = null
-                vm.saveUserRule(name, min, max, chosen) { saved ->
-                    if (saved) scope.launch { snackbarHostState.showSnackbar("قانون ذخیره شد؛ از این به بعد خودکار اعمال می‌شود") }
-                }
+                scope.showLearningRuleUndo(snackbarHostState, "قانون ذخیره شد", receipt, vm::restoreLearningRule)
             },
             initialMerchant = merchant,
             initialCategory = category
         )
+    }
+
+    if (showDuplicateReview) {
+        fun duplicateMessage(message: String) { scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        } }
+        FinanceDuplicateReviewSheet(duplicateReport, amountsVisible, duplicateBusy,
+            canUndo = lastDeletion != null,
+            onUndo = { vm.undoLastDuplicateDeletion { restored ->
+                duplicateMessage(if (restored) "تراکنش بازگردانده شد" else "رکورد تغییر کرده است؛ بازگردانی خودکار انجام نشد")
+            } },
+            onDismiss = { showDuplicateReview = false },
+            onKeepBoth = { candidate -> vm.keepBothDuplicates(candidate) { saved ->
+                duplicateMessage(if (saved) "هر دو نسخه حفظ شدند" else "ثبت انتخاب انجام نشد؛ دوباره تلاش کن")
+            } },
+            onRemove = { candidate, id -> vm.removeReviewedDuplicate(candidate, id) { result ->
+                duplicateMessage(when (result) {
+                    is com.personal.financemanager.data.DuplicateDeleteResult.Deleted -> "نسخهٔ انتخاب‌شده حذف شد؛ بازگردانی در صفحهٔ بررسی در دسترس است"
+                    com.personal.financemanager.data.DuplicateDeleteResult.Changed -> "یکی از رکوردها تغییر کرده است؛ نسخه‌های تازه را بررسی کن"
+                    com.personal.financemanager.data.DuplicateDeleteResult.Linked -> "این رکورد به اقساط یا پیام تکمیلی متصل است؛ از جزئیات آن بررسی کن"
+                    null -> "حذف انجام نشد؛ دوباره تلاش کن"
+                })
+            } },
+            onOpen = { row -> showDuplicateReview = false; selected = row },
+            onReset = { vm.resetDuplicateReviews { saved -> if (!saved) duplicateMessage("بازکردن بررسی‌ها انجام نشد") } },
+            snackbarHostState = snackbarHostState)
     }
 
     selected?.let { tx ->
@@ -385,6 +452,7 @@ private fun FinanceManagerContent(
             alternatives = alternatives,
             onCreateRule = { merchant, category -> ruleDraft = merchant to category },
             knownTags = knownTags,
+            busy = duplicateBusy,
             amountsVisible = amountsVisible,
             snackbarHostState = snackbarHostState,
             onDismiss = { selected = null },
@@ -394,16 +462,9 @@ private fun FinanceManagerContent(
                     vm.acceptSuggestion(
                         transaction = tx,
                         amountUnit = amountUnit,
-                        onComplete = {
-                            selected = if (reviewOnly && tx.status == "PENDING") next else null
-                            showEditUndo(
-                                transaction = tx,
-                                type = tx.type,
-                                category = category,
-                                reason = tx.suggestedReason,
-                                message = "تراکنش تأیید شد"
-                            )
-                        }
+                        onComplete = { result -> handleEditResult(tx, result, "تراکنش تأیید شد") {
+                            if (selected?.id == tx.id) selected = if (reviewOnly && tx.status == "PENDING") next else null
+                        } }
                     )
                 }
             },
@@ -417,16 +478,10 @@ private fun FinanceManagerContent(
                     amountUnit = amountUnit,
                     tags = extras.tags,
                     splits = extras.splits,
-                    onComplete = {
-                        selected = if (reviewOnly && tx.status == "PENDING") next else null
-                        showEditUndo(
-                            transaction = tx,
-                            type = type,
-                            category = category,
-                            reason = reason,
-                            message = if (tx.status == "PENDING") "تراکنش تأیید شد" else "تغییرات ذخیره شد"
-                        )
-                    }
+                    onComplete = { result -> handleEditResult(tx, result,
+                        if (tx.status == "PENDING") "تراکنش تأیید شد" else "تغییرات ذخیره شد") {
+                        if (selected?.id == tx.id) selected = if (reviewOnly && tx.status == "PENDING") next else null
+                    } }
                 )
             },
             onDelete = {

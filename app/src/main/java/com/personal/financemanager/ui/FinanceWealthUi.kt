@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.FinancialGoalEntity
 import com.personal.financemanager.data.GoalMovementEntity
+import com.personal.financemanager.data.GoalUndoReceipt
 import com.personal.financemanager.data.WealthItemEntity
+import com.personal.financemanager.data.WealthUndoReceipt
 import com.personal.financemanager.ui.theme.FinanceSizes
 import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
@@ -104,30 +107,26 @@ internal fun FinanceWealthScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit,
     snackbarHostState: SnackbarHostState,
     onSaveItem: (
-        String?, String, String, String, Long, String?, Boolean,
-        (WealthItemEntity?) -> Unit
+        WealthItemEntity?, String, String, String, Long, String?, Boolean,
+        (WealthUndoReceipt?) -> Unit
     ) -> Unit,
-    onDeleteItem: (WealthItemEntity, () -> Unit) -> Unit,
-    onRestoreItem: (WealthItemEntity) -> Unit,
+    onDeleteItem: (WealthItemEntity, (WealthUndoReceipt?) -> Unit) -> Unit,
+    onRestoreItem: (WealthUndoReceipt, (Boolean) -> Unit) -> Unit,
     onSaveGoal: (
-        String?, String, String, Long, Long?, String,
-        (FinancialGoalEntity?) -> Unit
+        FinancialGoalEntity?, String, String, Long, Long?, String,
+        (GoalUndoReceipt?) -> Unit
     ) -> Unit,
-    onDeleteGoal: (FinancialGoalEntity, () -> Unit) -> Unit,
-    onRestoreDeletedGoal: (FinancialGoalEntity, List<GoalMovementEntity>) -> Unit,
-    onRestoreGoalSnapshot: (FinancialGoalEntity) -> Unit,
-    onSetGoalStatus: (
-        FinancialGoalEntity, String,
-        (FinancialGoalEntity?) -> Unit
-    ) -> Unit,
-    onGoalMovement: (
-        String, Long, String?,
-        (GoalMovementEntity?) -> Unit
-    ) -> Unit,
-    onDeleteGoalMovement: (GoalMovementEntity, () -> Unit) -> Unit,
-    onRestoreGoalMovement: (GoalMovementEntity) -> Unit,
+    onDeleteGoal: (FinancialGoalEntity, (GoalUndoReceipt?) -> Unit) -> Unit,
+    onRestoreGoal: (GoalUndoReceipt, (Boolean) -> Unit) -> Unit,
+    onSetGoalStatus: (FinancialGoalEntity, String, (GoalUndoReceipt?) -> Unit) -> Unit,
+    onGoalMovement: (FinancialGoalEntity, Long, String?, (GoalUndoReceipt?) -> Unit) -> Unit,
+    onDeleteGoalMovement: (GoalMovementEntity, (GoalUndoReceipt?) -> Unit) -> Unit,
     installments: List<InstallmentSeries> = emptyList(),
-    onSetInstallmentTotal: (String, Int?) -> Unit = { _, _ -> },
+    installmentPayments: List<com.personal.financemanager.data.TransactionEntity> = emptyList(),
+    legacyInstallmentTotals: Map<String, Int> = emptyMap(),
+    onAssignLegacyInstallmentTotal: (String, String, Int?, String, (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onMoveInstallmentPayments: (String, Set<String>, String?, Int?, (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onSetInstallmentTotal: (String, Int?, (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     installmentRemindersEnabled: Boolean = true,
     onInstallmentRemindersChange: (Boolean) -> Unit = {},
     requestedSection: WealthScreenSection? = null,
@@ -147,10 +146,13 @@ internal fun FinanceWealthScreen(
     var itemEditorOpen by rememberSaveable { mutableStateOf(false) }
     var itemEditorKind by rememberSaveable { mutableStateOf("ASSET") }
     var editingItem by remember { mutableStateOf<WealthItemEntity?>(null) }
+    var itemSaveError by remember { mutableStateOf<String?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<WealthItemEntity?>(null) }
 
     var goalEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<FinancialGoalEntity?>(null) }
+    var goalSaveError by remember { mutableStateOf<String?>(null) }
+    var movementSaveError by remember { mutableStateOf<String?>(null) }
     var movementGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var withdrawing by rememberSaveable { mutableStateOf(false) }
     var selectedGoalId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -171,19 +173,38 @@ internal fun FinanceWealthScreen(
         }
     }
 
+    fun restoreItem(receipt: WealthUndoReceipt) {
+        onRestoreItem(receipt) { restored ->
+            if (!restored) scope.launch {
+                snackbarHostState.showSnackbar("مورد مالی تغییر کرده؛ بازگردانی انجام نشد.")
+            }
+        }
+    }
+
     fun openNewItem(kind: String) {
+        itemSaveError = null
         itemEditorKind = kind
         editingItem = null
         itemEditorOpen = true
     }
 
+    fun restoreGoal(receipt: GoalUndoReceipt) {
+        onRestoreGoal(receipt) { restored ->
+            if (!restored) scope.launch {
+                snackbarHostState.showSnackbar("هدف یا گردش‌های آن تغییر کرده؛ بازگردانی انجام نشد.")
+            }
+        }
+    }
+
     fun openGoalEditor(goal: FinancialGoalEntity? = null) {
+        goalSaveError = null
         selectedGoalId = null
         editingGoal = goal
         goalEditorOpen = true
     }
 
     fun openMovement(goalId: String, isWithdrawal: Boolean) {
+        movementSaveError = null
         selectedGoalId = null
         movementGoalId = goalId
         withdrawing = isWithdrawal
@@ -192,17 +213,21 @@ internal fun FinanceWealthScreen(
     installments.firstOrNull { it.id == totalDialogSeriesId }?.let { series ->
         InstallmentTotalDialog(
             series = series,
+            payments = installmentPayments.filter { it.id in series.transactionIds }.sortedBy { it.transactionAt },
+            destinations = installments.filter { it.id != series.id },
+            legacyTotals = legacyInstallmentTotals,
+            onLegacySave = { old, total, done -> onAssignLegacyInstallmentTotal(series.id, old, total, series.title, done) },
+            onMove = { ids, destination, total, done -> onMoveInstallmentPayments(series.id, ids, destination, total, done) },
             onDismiss = { totalDialogSeriesId = null },
-            onSave = { total ->
-                onSetInstallmentTotal(series.id, total)
-                totalDialogSeriesId = null
+            onSave = { total, done ->
+                onSetInstallmentTotal(series.id, total, done)
             }
         )
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("wealth-list"),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
             item {
@@ -362,6 +387,7 @@ internal fun FinanceWealthScreen(
                                 item = item,
                                 amountsVisible = amountsVisible,
                                 onEdit = {
+                                    itemSaveError = null
                                     editingItem = item
                                     itemEditorKind = item.kind
                                     itemEditorOpen = true
@@ -391,6 +417,11 @@ internal fun FinanceWealthScreen(
                                 onRemindersChange = onInstallmentRemindersChange
                             )
                             Spacer(Modifier.height(FinanceSpacing.lg))
+                            if (legacyInstallmentTotals.isNotEmpty()) {
+                                Text("تعداد اقساط برخی برنامه‌های قبلی نیازمند بررسی است؛ روی برنامه مربوط بزنید و تعداد قبلی را انتخاب کنید.",
+                                    modifier = Modifier.padding(horizontal = FinanceSpacing.pageHorizontal),
+                                    color = MaterialTheme.colorScheme.error)
+                            }
                             FinanceSection("برنامه‌های قسطی", "روی هر مورد بزنید تا تعداد کل اقساط را وارد کنید")
                         }
                         items(installments, key = { it.id }) { series ->
@@ -489,25 +520,23 @@ internal fun FinanceWealthScreen(
         WealthEditorSheet(
             initialKind = itemEditorKind,
             existing = editingItem,
+            errorMessage = itemSaveError,
             onDismiss = {
                 itemEditorOpen = false
                 editingItem = null
             },
-            onSave = { id, kind, title, category, amount, note, include ->
+            onSave = { _, kind, title, category, amount, note, include ->
                 val previous = editingItem
-                onSaveItem(id, kind, title, category, amount, note, include) { saved ->
-                    if (saved != null) {
+                itemSaveError = null
+                onSaveItem(previous, kind, title, category, amount, note, include) { receipt ->
+                    if (receipt != null) {
                         itemEditorOpen = false
                         editingItem = null
-                        showUndo(
-                            message = if (previous == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد"
-                        ) {
-                            if (previous != null) {
-                                onRestoreItem(previous)
-                            } else {
-                                onDeleteItem(saved) {}
-                            }
+                        showUndo(if (receipt.before == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد") {
+                            restoreItem(receipt)
                         }
+                    } else {
+                        itemSaveError = "ذخیره انجام نشد؛ اطلاعات یا آخرین تغییر این مورد را بررسی کن."
                     }
                 }
             }
@@ -525,8 +554,12 @@ internal fun FinanceWealthScreen(
                 TextButton(
                     onClick = {
                         pendingDeleteItem = null
-                        onDeleteItem(item) {
-                            showUndo("مورد مالی حذف شد") { onRestoreItem(item) }
+                        onDeleteItem(item) { receipt ->
+                            if (receipt != null) {
+                                showUndo("مورد مالی حذف شد") { restoreItem(receipt) }
+                            } else scope.launch {
+                                snackbarHostState.showSnackbar("مورد مالی تغییر کرده؛ حذف انجام نشد.")
+                            }
                         }
                     }
                 ) {
@@ -540,32 +573,20 @@ internal fun FinanceWealthScreen(
     }
 
     if (goalEditorOpen) {
-        val existingProgress = editingGoal?.id?.let { id ->
-            goalPortfolio.goals.firstOrNull { it.goal.id == id }
-        }
+        val existingProgress = editingGoal?.id?.let { id -> goalPortfolio.goals.firstOrNull { it.goal.id == id } }
         GoalEditorSheet(
             existing = editingGoal,
             savedToman = existingProgress?.savedToman ?: 0L,
-            onDismiss = {
-                goalEditorOpen = false
-                editingGoal = null
-            },
-            onSave = { id, title, category, target, targetDate, priority ->
-                val previous = editingGoal
-                onSaveGoal(id, title, category, target, targetDate, priority) { saved ->
-                    if (saved != null) {
+            errorMessage = goalSaveError,
+            onDismiss = { goalEditorOpen = false; editingGoal = null },
+            onSave = { _, title, category, target, targetDate, priority ->
+                goalSaveError = null
+                onSaveGoal(editingGoal, title, category, target, targetDate, priority) { receipt ->
+                    if (receipt != null) {
                         goalEditorOpen = false
                         editingGoal = null
-                        showUndo(
-                            message = if (previous == null) "هدف ساخته شد" else "هدف به‌روزرسانی شد"
-                        ) {
-                            if (previous != null) {
-                                onRestoreGoalSnapshot(previous)
-                            } else {
-                                onDeleteGoal(saved) {}
-                            }
-                        }
-                    }
+                        showUndo(if (receipt.before == null) "هدف ساخته شد" else "هدف به‌روزرسانی شد") { restoreGoal(receipt) }
+                    } else goalSaveError = "ذخیره انجام نشد؛ اطلاعات یا آخرین تغییر هدف را بررسی کن."
                 }
             }
         )
@@ -574,19 +595,15 @@ internal fun FinanceWealthScreen(
     movementGoalId?.let { goalId ->
         goalPortfolio.goals.firstOrNull { it.goal.id == goalId }?.let { progress ->
             GoalMovementSheet(
-                goal = progress,
-                withdrawing = withdrawing,
+                goal = progress, withdrawing = withdrawing, errorMessage = movementSaveError,
                 onDismiss = { movementGoalId = null },
                 onSave = { amount, note ->
-                    onGoalMovement(goalId, amount, note) { movement ->
-                        if (movement != null) {
+                    movementSaveError = null
+                    onGoalMovement(progress.goal, amount, note) { receipt ->
+                        if (receipt != null) {
                             movementGoalId = null
-                            showUndo(
-                                if (movement.amountToman > 0L) "واریز ثبت شد" else "برداشت ثبت شد"
-                            ) {
-                                onDeleteGoalMovement(movement) {}
-                            }
-                        }
+                            showUndo(if (amount > 0L) "واریز ثبت شد" else "برداشت ثبت شد") { restoreGoal(receipt) }
+                        } else movementSaveError = "ثبت انجام نشد؛ مانده یا آخرین تغییر هدف را بررسی کن."
                     }
                 }
             )
@@ -596,42 +613,36 @@ internal fun FinanceWealthScreen(
     selectedGoal?.let { progress ->
         val movements = goalMovements.filter { it.goalId == progress.goal.id && it.deletedAt == null }
         GoalDetailsSheet(
-            progress = progress,
-            movements = movements,
-            amountsVisible = amountsVisible,
-            snackbarHostState = snackbarHostState,
-            onDismiss = { selectedGoalId = null },
+            progress = progress, movements = movements, amountsVisible = amountsVisible,
+            snackbarHostState = snackbarHostState, onDismiss = { selectedGoalId = null },
             onAddMoney = { openMovement(progress.goal.id, false) },
             onWithdrawMoney = { openMovement(progress.goal.id, true) },
             onEdit = { openGoalEditor(progress.goal) },
             onTogglePause = {
-                val previous = progress.goal
-                val nextStatus = if (previous.status == "PAUSED") "ACTIVE" else "PAUSED"
-                onSetGoalStatus(previous, nextStatus) { updated ->
-                    if (updated != null) {
-                        showUndo(
-                            if (nextStatus == "PAUSED") "هدف متوقف شد" else "هدف دوباره فعال شد"
-                        ) {
-                            onRestoreGoalSnapshot(previous)
+                val nextStatus = if (progress.goal.status == "PAUSED") "ACTIVE" else "PAUSED"
+                onSetGoalStatus(progress.goal, nextStatus) { receipt ->
+                    if (receipt != null) showUndo(
+                        when (receipt.after.status) {
+                            "PAUSED" -> "هدف متوقف شد"
+                            "COMPLETED" -> "هدف تکمیل شده است"
+                            else -> "هدف دوباره فعال شد"
                         }
-                    }
+                    ) { restoreGoal(receipt) }
+                    else scope.launch { snackbarHostState.showSnackbar("هدف تغییر کرده؛ تغییر وضعیت انجام نشد.") }
                 }
             },
             onDeleteGoal = {
-                val goalSnapshot = progress.goal
-                val movementSnapshots = movements
-                selectedGoalId = null
-                onDeleteGoal(goalSnapshot) {
-                    showUndo("هدف و گردش‌های آن حذف شد") {
-                        onRestoreDeletedGoal(goalSnapshot, movementSnapshots)
-                    }
+                onDeleteGoal(progress.goal) { receipt ->
+                    if (receipt != null) {
+                        selectedGoalId = null
+                        showUndo("هدف و گردش‌های آن حذف شد") { restoreGoal(receipt) }
+                    } else scope.launch { snackbarHostState.showSnackbar("هدف تغییر کرده؛ حذف انجام نشد.") }
                 }
             },
             onDeleteMovement = { movement ->
-                onDeleteGoalMovement(movement) {
-                    showUndo("گردش هدف حذف شد") {
-                        onRestoreGoalMovement(movement)
-                    }
+                onDeleteGoalMovement(movement) { receipt ->
+                    if (receipt != null) showUndo("گردش هدف حذف شد") { restoreGoal(receipt) }
+                    else scope.launch { snackbarHostState.showSnackbar("حذف گردش انجام نشد؛ مانده یا آخرین تغییر را بررسی کن.") }
                 }
             }
         )

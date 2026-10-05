@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.personal.financemanager.data.TransactionRepository
+import com.personal.financemanager.data.DatabaseAccessException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,9 @@ class SmsReceiver : BroadcastReceiver() {
                     NotificationHelper.showReviewNotification(context, transaction)
                     FinanceWidgetProvider.refresh(context)
                 }
+            } catch (_: DatabaseAccessException) {
+                // Do not reset the database or crash the process. The original message
+                // remains in the system SMS inbox and can be imported after recovery.
             } finally {
                 pendingResult.finish()
             }

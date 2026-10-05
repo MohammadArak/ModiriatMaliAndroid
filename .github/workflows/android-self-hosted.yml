@@ -1,6 +1,9 @@
 name: Android Build & Release (server)
 
 on:
+  push:
+    branches: ['codex/financial-integrity-2026-09-30']
+    paths-ignore: ['docs/**', 'README.md', 'RELEASE_NOTES.md']
   workflow_dispatch:
     inputs:
       build_mode:
@@ -10,7 +13,7 @@ on:
         type: choice
         options: [debug, release]
       run_migration_test:
-        description: "Run Room migration and database encryption tests on the local emulator"
+        description: "Run all native database tests (mandatory for release)"
         required: true
         default: false
         type: boolean
@@ -28,14 +31,18 @@ on:
 permissions:
   contents: write  # publishing the GitHub Release in release mode
 
+env:
+  BUILD_MODE: ${{ inputs.build_mode || 'debug' }}
+  RUN_MIGRATION_TEST: ${{ github.event_name == 'push' || inputs.run_migration_test || inputs.build_mode == 'release' }}
+
 concurrency:
   group: android-self-hosted-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: ${{ inputs.build_mode }} on Ubuntu self-hosted
-    runs-on: [self-hosted, linux, x64]
+    name: ${{ inputs.build_mode || 'debug' }} on Ubuntu self-hosted
+    runs-on: [self-hosted, linux, x64, server]
     timeout-minutes: 90
 
     steps:
@@ -56,13 +63,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Record read-only KVM availability diagnostic
+        shell: bash
+        run: python3 scripts/ci-kvm-diagnostics.py --output "$RUNNER_TEMP/kvm-diagnostics.json"
+
       # Google blocks dl.google.com / maven.google.com from some regions. The proxy
       # (input 'proxy', else repository variable CI_HTTPS_PROXY) is probed for HTTP
       # CONNECT or SOCKS5 and handed to Python, sdkmanager and every JVM (Gradle).
       - name: Configure outbound proxy
         shell: bash
         env:
-          PROXY_INPUT: ${{ inputs.proxy || vars.CI_HTTPS_PROXY }}
+          PROXY_INPUT: ${{ inputs.proxy || vars.CI_HTTPS_PROXY || (github.event_name == 'push' && '127.0.0.1:40000') }}
         run: |
           target="${PROXY_INPUT#*://}"
           target="${target%%/*}"
@@ -147,22 +158,11 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
           echo "$tools/bin" >> "$GITHUB_PATH"
 
-      - name: Install emulator packages
-        if: inputs.run_migration_test
-        shell: bash
-        run: |
-          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-            yes | sdkmanager ${SDKMANAGER_PROXY_ARGS:-} --licenses > /dev/null || true
-            sdkmanager ${SDKMANAGER_PROXY_ARGS:-} "emulator" "system-images;android-35;google_apis;x86_64"
-            # Set here rather than in job env so a missing /dev/kvm can turn it off.
-            echo "RUN_MIGRATION_TEST=true" >> "$GITHUB_ENV"
-          else
-            echo "::warning::/dev/kvm is not usable by the runner user; the emulator tests are skipped. Add the runner user to the kvm group to enable them."
-            echo "RUN_MIGRATION_TEST=false" >> "$GITHUB_ENV"
-          fi
-
       - name: Check runner and toolchain
         shell: bash
+        env:
+          # Native prerequisites are checked separately after the experimental APK.
+          RUN_MIGRATION_TEST: 'false'
         run: |
           chmod +x ./gradlew scripts/ci-self-hosted-preflight.sh
           scripts/ci-self-hosted-preflight.sh
@@ -179,7 +179,8 @@ jobs:
             --disable-pip-version-check \
             --requirement server/requirements-dev.txt
           "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" server/smoke_test.py
-          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m pytest -q server/tests
+          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m pytest -q server/tests --junitxml="$RUNNER_TEMP/server-test-results.xml"
+          "$RUNNER_TEMP/modiriatmali-server-venv/bin/python" -m unittest discover -s scripts/tests -v
 
       - name: Read app version
         id: app_version
@@ -190,17 +191,18 @@ jobs:
           echo "version=$app_version" >> "$GITHUB_OUTPUT"
 
       - name: Build debug APK
-        if: inputs.build_mode == 'debug'
+        if: env.BUILD_MODE == 'debug'
         shell: bash
         run: |
           ./gradlew --no-daemon --stacktrace \
             clean \
             :app:testDebugUnitTest \
             :app:lintRelease \
-            :app:assembleDebug
+            :app:assembleDebug \
+            :app:assembleDebugAndroidTest
 
       - name: Validate signing secrets
-        if: inputs.build_mode == 'release'
+        if: env.BUILD_MODE == 'release'
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -218,7 +220,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/release.keystore"
 
       - name: Build signed release APK and AAB
-        if: inputs.build_mode == 'release'
+        if: env.BUILD_MODE == 'release'
         shell: bash
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
@@ -240,10 +242,117 @@ jobs:
       - name: Verify committed Room schema is current
         shell: bash
         run: |
-          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
-          git diff --exit-code -- app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
+          test -f app/schemas/com.personal.financemanager.data.FinanceDatabase/10.json
+          git diff --exit-code -- app/schemas
+          test -z "$(git ls-files --others --exclude-standard app/schemas)"
 
-      - name: Run migration and encryption tests on emulator
+      - name: Prepare experimental APK before device acceptance
+        if: env.BUILD_MODE == 'debug'
+        shell: bash
+        run: |
+          output_dir="$RUNNER_TEMP/modiriatmali-experimental"
+          mkdir -p "$output_dir/test-results"
+          install -m 0644 app/build/outputs/apk/debug/app-debug.apk "$output_dir/ModiriatMali-experimental.apk"
+          install -m 0644 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$output_dir/ModiriatMali-instrumentation.apk"
+          install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
+          cp -R app/build/test-results "$output_dir/test-results/unit"
+          install -m 0644 app/build/reports/large-history/testDebugUnitTest.json "$output_dir/large-history-benchmark.json"
+          install -m 0644 "$RUNNER_TEMP/kvm-diagnostics.json" "$output_dir/"
+          install -m 0644 "$RUNNER_TEMP/server-test-results.xml" "$output_dir/test-results/"
+          printf '%s\n' "commit=${GITHUB_SHA}" "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" 'native_acceptance=not_verified; read workflow device-test result' > "$output_dir/BUILD_ID.txt"
+          (cd "$output_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/experimental-checksums.txt"
+          mv "$RUNNER_TEMP/experimental-checksums.txt" "$output_dir/SHA256SUMS.txt"
+
+      - name: Upload experimental APK
+        if: env.BUILD_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModiriatMali-experimental-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: ${{ runner.temp }}/modiriatmali-experimental/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Render transaction list for visual review
+        if: env.BUILD_MODE == 'debug'
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest \
+            -Pscreenshots=true --tests '*TransactionsScreenshotTest'
+          test -f app/build/screenshots/phase5-transactions-light.png
+          test -f app/build/screenshots/phase5-transactions-dark.png
+          test -f app/build/screenshots/phase5-transactions-320dp-large-text.png
+          test -f app/build/screenshots/phase5-transactions-hidden.png
+          test -f app/build/screenshots/phase7-import-preview-light.png
+          test -f app/build/screenshots/phase7-import-preview-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase7-duplicate-review-light.png
+          test -f app/build/screenshots/phase7-duplicate-review-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase7-duplicate-review-hidden.png
+          test -f app/build/screenshots/phase7-duplicate-delete-confirmation.png
+          test -f app/build/screenshots/phase8-home-light.png
+          test -f app/build/screenshots/phase8-home-dark.png
+          test -f app/build/screenshots/phase8-home-320dp-large-text.png
+          test -f app/build/screenshots/phase8-home-320dp-font2.png
+          test -f app/build/screenshots/phase8-home-hidden.png
+          test -f app/build/screenshots/phase8-accounts-320dp-font2.png
+          test -f app/build/screenshots/phase8-home-confirmed.png
+          test -f app/build/screenshots/phase8-home-no-income.png
+          test -f app/build/screenshots/phase8-reports-light.png
+          test -f app/build/screenshots/phase8-reports-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase8-reports-hidden.png
+          test -f app/build/screenshots/phase8-reports-confirmed.png
+          test -f app/build/screenshots/phase10-saved-unknown-light.png
+          test -f app/build/screenshots/phase10-saved-unknown-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase10-saved-unknown-purged.png
+          test -f app/build/screenshots/phase10-saved-unknown-busy.png
+          test -f app/build/screenshots/phase11-compact-light.png
+          test -f app/build/screenshots/phase11-density-choice.png
+          test -f app/build/screenshots/phase11-compact-hidden.png
+          test -f app/build/screenshots/phase11-compact-dark-320dp-large-text.png
+          test -f app/build/screenshots/phase11-compact-320dp-font2-long-amount.png
+          test -f app/build/screenshots/phase11-home-accounts-collapsed.png
+          test -f app/build/screenshots/phase11-home-sections-collapsed.png
+          test -f app/build/screenshots/phase11-home-collapsed-dark-320dp-font2.png
+          test -f app/build/screenshots/phase12-actions-detailed-light.png
+          test -f app/build/screenshots/phase12-delete-confirmation.png
+          test -f app/build/screenshots/phase12-actions-dark-320dp-font2.png
+          test -f app/build/screenshots/phase12-delete-hidden-dark-320dp-font2.png
+          test -f app/build/screenshots/phase13-durable-undo-light.png
+          test -f app/build/screenshots/phase13-durable-undo-dark-320dp-font2.png
+          test -f app/build/screenshots/phase14-review-busy-light.png
+          test -f app/build/screenshots/phase14-review-busy-dark-320dp-font2.png
+          test -f app/build/screenshots/phase15-sync-retry-light.png
+          test -f app/build/screenshots/phase15-sync-retry-dark-320dp-font2.png
+          test -f app/build/screenshots/phase16-async-sync-waiting-light.png
+          test -f app/build/screenshots/phase16-async-sync-waiting-dark-320dp-font2.png
+          test -f app/build/screenshots/phase28-rule-undo-changed.png
+          test -f app/build/screenshots/phase32-pattern-undo-changed.png
+          printf '%s\n' "commit=${GITHUB_SHA}" 'synthetic_data=true; component_render_only; device_acceptance=not_verified' > app/build/screenshots/BUILD_ID.txt
+          (cd app/build/screenshots && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/visual-checksums.txt"
+          mv "$RUNNER_TEMP/visual-checksums.txt" app/build/screenshots/SHA256SUMS.txt
+
+      - name: Upload visual review evidence
+        if: env.BUILD_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModiriatMali-visual-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: app/build/screenshots/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install emulator packages (required native gate)
+        if: env.RUN_MIGRATION_TEST == 'true'
+        shell: bash
+        run: |
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::Required native tests cannot run: /dev/kvm is not usable. The experimental APK has not passed device acceptance."
+            exit 1
+          fi
+          python3 scripts/ci-kvm-diagnostics.py --output "$RUNNER_TEMP/kvm-diagnostics.json" --require
+          yes | sdkmanager ${SDKMANAGER_PROXY_ARGS:-} --licenses > /dev/null || true
+          sdkmanager ${SDKMANAGER_PROXY_ARGS:-} "emulator" "system-images;android-35;google_apis;x86_64"
+          scripts/ci-self-hosted-preflight.sh
+
+      - name: Run all native database tests on emulator
         if: env.RUN_MIGRATION_TEST == 'true'
         shell: bash
         run: |
@@ -262,16 +371,15 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/emulator.pid"
           timeout 180 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == "1" ]]; do sleep 5; done'
-          ./gradlew --no-daemon --stacktrace \
-            :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.personal.financemanager.data.FinanceDatabaseMigrationTest,com.personal.financemanager.data.DatabaseEncryptionTest
+          ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          python3 scripts/ci-check-native-results.py app/build/outputs/androidTest-results/connected
 
       - name: Prepare build outputs
         if: success()
         shell: bash
         env:
           APP_VERSION: ${{ steps.app_version.outputs.version }}
-          BUILD_MODE: ${{ inputs.build_mode }}
+          BUILD_MODE: ${{ env.BUILD_MODE }}
         run: |
           output_dir="$RUNNER_TEMP/modiriatmali-output"
           mkdir -p "$output_dir"
@@ -286,20 +394,30 @@ jobs:
             install -m 0644 app/build/outputs/mapping/release/mapping.txt \
               "$output_dir/mapping.txt"
           fi
-          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json \
-            "$output_dir/room-schema-v9.json"
+          install -m 0644 app/schemas/com.personal.financemanager.data.FinanceDatabase/10.json \
+            "$output_dir/room-schema-v10.json"
+          install -m 0644 docs/TEST_APK_GUIDE_FA.md docs/AI_CONTINUATION_HANDOFF_FA.md "$output_dir/"
+          mkdir -p "$output_dir/test-results"
+          cp -R app/build/test-results "$output_dir/test-results/unit"
+          install -m 0644 app/build/reports/large-history/testDebugUnitTest.json "$output_dir/large-history-benchmark.json"
+          install -m 0644 "$RUNNER_TEMP/kvm-diagnostics.json" "$output_dir/"
+          if [[ "$RUN_MIGRATION_TEST" == 'true' ]]; then
+            cp -R app/build/outputs/androidTest-results "$output_dir/test-results/native"
+          fi
+          install -m 0644 "$RUNNER_TEMP/server-test-results.xml" "$output_dir/test-results/"
+          printf '%s\n' "commit=${GITHUB_SHA}" "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > "$output_dir/BUILD_ID.txt"
           checksum_file="$RUNNER_TEMP/modiriatmali-checksums.txt"
-          (cd "$output_dir" && sha256sum -- *) > "$checksum_file"
+          (cd "$output_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$checksum_file"
           mv "$checksum_file" "$output_dir/SHA256SUMS.txt"
 
       # Artifacts use the account's Actions storage quota, which may be exhausted.
       # Releases are stored separately, so a failed upload must not block publishing.
       - name: Upload build outputs
         if: success()
-        continue-on-error: true
+        continue-on-error: ${{ env.BUILD_MODE == 'release' && inputs.publish_release }}
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ inputs.build_mode }}-self-hosted
+          name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ env.BUILD_MODE }}-self-hosted-attempt${{ github.run_attempt }}
           path: ${{ runner.temp }}/modiriatmali-output/
           if-no-files-found: error
           retention-days: 30
@@ -330,11 +448,14 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}
+          name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}-attempt${{ github.run_attempt }}
           path: |
+            app/schemas/
             app/build/reports/
             app/build/test-results/
+            app/build/screenshots/
             ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/kvm-diagnostics.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -357,4 +478,5 @@ jobs:
             "$RUNNER_TEMP/modiriatmali-server-venv" \
             "$RUNNER_TEMP/android-avd" \
             "$RUNNER_TEMP/modiriatmali-output" \
+            "$RUNNER_TEMP/modiriatmali-experimental" \
             "$RUNNER_TEMP/modiriatmali-release"

@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TransactionDao {
+    @Query("SELECT * FROM transactions ORDER BY id")
+    suspend fun getAllForSync(): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(transaction: TransactionEntity): Long
 
@@ -96,8 +99,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE dedupeKey = :key LIMIT 1")
     suspend fun findByDedupeKey(key: String): TransactionEntity?
 
-    @Query("SELECT dedupeKey FROM transactions WHERE transactionAt >= :since")
-    suspend fun getDedupeKeysSince(since: Long): List<String>
+    // Inbox selection uses DATE (received), while transactionAt uses DATE_SENT.
+    // Include older sent messages and tombstones so a later import cannot resurrect them.
+    @Query("SELECT dedupeKey FROM transactions")
+    suspend fun getDedupeKeys(): List<String>
 
     @Query(
         """
@@ -105,6 +110,9 @@ interface TransactionDao {
         WHERE deletedAt IS NULL
           AND type = :type
           AND bankName = :bankName
+          AND contextKind IS NULL AND contextAmount IS NULL AND contextAmountUnit IS NULL
+          AND feeAmount IS NULL AND merchantName IS NULL AND counterpartyHint IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sms_contexts WHERE matchedTransactionId = transactions.id)
           AND transactionAt BETWEEN :from AND :to
         ORDER BY ABS(transactionAt - :targetTime) ASC
         """
@@ -126,6 +134,10 @@ interface TransactionDao {
             syncStatus = 'PENDING',
             updatedAt = :updatedAt
         WHERE id = :transactionId
+          AND deletedAt IS NULL AND updatedAt = :expectedUpdatedAt
+          AND contextKind IS NULL AND contextAmount IS NULL AND contextAmountUnit IS NULL
+          AND feeAmount IS NULL AND merchantName IS NULL AND counterpartyHint IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sms_contexts WHERE matchedTransactionId = transactions.id)
         """
     )
     suspend fun attachContext(
@@ -139,8 +151,9 @@ interface TransactionDao {
         suggestedCategory: String?,
         suggestedReason: String?,
         suggestionConfidence: Double?,
-        updatedAt: Long
-    )
+        updatedAt: Long,
+        expectedUpdatedAt: Long
+    ): Int
 
     @Query(
         """
@@ -158,11 +171,12 @@ interface TransactionDao {
         """
         UPDATE transactions
         SET suggestedCategory = :category, suggestedReason = :reason, suggestionConfidence = :confidence,
-            updatedAt = :updatedAt
-        WHERE id = :id AND status = 'PENDING'
+            syncStatus = :syncStatus, updatedAt = :updatedAt
+        WHERE id = :id AND status = 'PENDING' AND deletedAt IS NULL AND updatedAt = :expectedUpdatedAt
         """
     )
-    suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?, updatedAt: Long)
+    suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?,
+        syncStatus: String, updatedAt: Long, expectedUpdatedAt: Long): Int
 
     @Query("UPDATE transactions SET tags = :tags, splits = :splits, syncStatus = :syncStatus, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateTagsAndSplits(id: String, tags: String?, splits: String?, syncStatus: String, updatedAt: Long)

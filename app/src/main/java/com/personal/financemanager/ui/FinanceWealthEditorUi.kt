@@ -1,5 +1,8 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -107,6 +110,7 @@ internal val receivableCategories = listOf("طلب شخصی", "طلب کاری",
 internal fun WealthEditorSheet(
     initialKind: String,
     existing: WealthItemEntity?,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSave: (String?, String, String, String, Long, String?, Boolean) -> Unit
 ) {
@@ -136,7 +140,8 @@ internal fun WealthEditorSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = FinanceSpacing.sectionHorizontal),
+                .padding(horizontal = FinanceSpacing.sectionHorizontal)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
         ) {
             Text(
@@ -256,6 +261,7 @@ internal fun WealthEditorSheet(
                 }
             }
 
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = title.isNotBlank() && parsedAmount != null,
                 onClick = {

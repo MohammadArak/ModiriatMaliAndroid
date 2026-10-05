@@ -16,9 +16,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BudgetEntity::class,
         WealthItemEntity::class,
         FinancialGoalEntity::class,
-        GoalMovementEntity::class
+        GoalMovementEntity::class,
+        UnknownSmsReviewEntity::class,
+        DuplicateUndoEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -30,6 +32,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun wealthItemDao(): WealthItemDao
     abstract fun financialGoalDao(): FinancialGoalDao
     abstract fun goalMovementDao(): GoalMovementDao
+    abstract fun localReviewDao(): LocalReviewDao
 
     companion object {
         @Volatile private var INSTANCE: FinanceDatabase? = null
@@ -246,9 +249,18 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS unknown_sms_reviews (dedupeKey TEXT NOT NULL PRIMARY KEY, legacyKey TEXT, receivedAt INTEGER NOT NULL, smsTimestamp INTEGER NOT NULL, sender TEXT NOT NULL, rawSms TEXT NOT NULL, reason TEXT NOT NULL, state TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_unknown_sms_reviews_state_receivedAt ON unknown_sms_reviews(state, receivedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_unknown_sms_reviews_legacyKey ON unknown_sms_reviews(legacyKey)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS duplicate_delete_undo (slot INTEGER NOT NULL PRIMARY KEY, transactionId TEXT NOT NULL, snapshotHash TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
+            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
         )
 
         const val DATABASE_NAME = "finance_manager.db"
@@ -258,8 +270,21 @@ abstract class FinanceDatabase : RoomDatabase() {
                 val app = context.applicationContext
                 val builder = Room.databaseBuilder(app, FinanceDatabase::class.java, DATABASE_NAME)
                     .addMigrations(*ALL_MIGRATIONS)
-                DatabaseEncryption.openHelperFactory(app, DATABASE_NAME)?.let(builder::openHelperFactory)
-                builder.build()
+                val database = builder
+                    .openHelperFactory(DatabaseEncryption.openHelperFactory(app, DATABASE_NAME))
+                    .build()
+                try {
+                    // Validate the actual key/schema before publishing this instance.
+                    // MainActivity prepares it on IO before creating its ViewModel.
+                    database.openHelper.writableDatabase
+                } catch (error: LinkageError) {
+                    runCatching { database.close() }
+                    throw DatabaseAccessException(DatabaseAccessException.Reason.ENGINE_UNAVAILABLE, error)
+                } catch (error: Exception) {
+                    runCatching { database.close() }
+                    throw DatabaseAccessException(DatabaseAccessException.Reason.OPEN_FAILED, error)
+                }
+                database
             }.also { INSTANCE = it }
         }
     }

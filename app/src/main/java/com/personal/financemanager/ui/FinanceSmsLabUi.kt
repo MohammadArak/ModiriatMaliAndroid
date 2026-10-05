@@ -65,6 +65,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class SmsLabTab(val label: String) {
     REPORT("گزارش"),
+    SAVED("ذخیره‌شده‌ها"),
     PATTERNS("الگوها"),
     LEARNING("یادگیری")
 }
@@ -106,7 +108,8 @@ internal data class PatternEditorRequest(
     val draft: SmsPatternDraft,
     val sampleSender: String = "",
     val sampleBody: String = "",
-    val suggestionNotes: List<String> = emptyList()
+    val suggestionNotes: List<String> = emptyList(),
+    val expected: SmsPatternEntity? = null
 )
 
 @Composable
@@ -116,20 +119,27 @@ internal fun FinanceSmsLabScreen(
     learningRules: List<LearningRuleEntity>,
     hasReadSmsPermission: Boolean,
     onRequestReadPermission: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    daysBack: Int = 30,
+    initialReport: SmsInboxReport? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val savedUnknowns by vm.unknownSms.collectAsState()
+    val savedUnknownCount by vm.unknownSmsCount.collectAsState()
+    var reviewBusy by remember { mutableStateOf(false) }
+    var unknownToDismiss by remember { mutableStateOf<com.personal.financemanager.data.UnknownSmsReviewEntity?>(null) }
     var selectedTabName by rememberSaveable { mutableStateOf(SmsLabTab.REPORT.name) }
     val selectedTab = SmsLabTab.valueOf(selectedTabName)
-    var report by remember { mutableStateOf<SmsInboxReport?>(null) }
+    var report by remember { mutableStateOf(initialReport) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var scanAfterPermission by rememberSaveable { mutableStateOf(false) }
     var scanError by rememberSaveable { mutableStateOf<String?>(null) }
     var sampleFilterName by rememberSaveable { mutableStateOf(SmsLabSampleFilter.UNRECOGNIZED.name) }
     val sampleFilter = SmsLabSampleFilter.valueOf(sampleFilterName)
     var editorRequest by remember { mutableStateOf<PatternEditorRequest?>(null) }
+    var patternBusyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var patternToDelete by remember { mutableStateOf<SmsPatternEntity?>(null) }
     var ruleToForget by remember { mutableStateOf<LearningRuleEntity?>(null) }
     var userRuleDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -147,7 +157,7 @@ internal fun FinanceSmsLabScreen(
             scanError = null
             try {
                 report = withContext(Dispatchers.IO) {
-                    SmsInboxAnalyzer.analyze(context, patterns)
+                    SmsInboxAnalyzer.analyze(context, patterns, daysBack)
                 }
                 val currentReport = report
                 sampleFilterName = if ((currentReport?.unrecognizedMessages ?: 0) > 0) {
@@ -252,7 +262,7 @@ internal fun FinanceSmsLabScreen(
                         } else {
                             items(
                                 items = visibleSamples,
-                                key = { "${it.timestamp}|${it.sender}|${it.body.hashCode()}" }
+                                key = { "${it.inboxId}|${it.timestamp}|${it.sender}|${it.body.hashCode()}" }
                             ) { sample ->
                                 SmsInboxSampleCard(
                                     sample = sample,
@@ -263,6 +273,53 @@ internal fun FinanceSmsLabScreen(
                     }
                 }
 
+                SmsLabTab.SAVED -> {
+                    item {
+                        FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("پیامک‌های مالی نیازمند بررسی: ${MoneyFormatter.toPersianDigits(savedUnknownCount.toString())}",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("پیامک‌های ناشناختهٔ دریافت‌شده یا واردشده پس از بستن برنامه هم اینجا می‌مانند. گزارش و پیش‌نمایش، پیام تازه‌ای در این صف ذخیره نمی‌کنند.",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("ساخت الگو به‌تنهایی تراکنش ثبت نمی‌کند؛ سپس «بررسی دوباره» را بزن. صف روی همین دستگاه نگهداری می‌شود و وارد همگام‌سازی یا فایل پشتیبان نمی‌شود.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (savedUnknownCount == 0) item {
+                        SmsLabEmptyCard("صف بررسی خالی است", "پس از واردکردن پیامک‌ها، موارد مالی ناشناخته اینجا نمایش داده می‌شوند.")
+                    }
+                    items(savedUnknowns, key = { it.dedupeKey }) { row ->
+                        UnknownSmsReviewCard(row, reviewBusy,
+                            onCreatePattern = {
+                                val reason = com.personal.financemanager.parser.SmsProcessingReason.entries.firstOrNull { it.name == row.reason }
+                                    ?: com.personal.financemanager.parser.SmsProcessingReason.NO_MATCH
+                                openEditorFromSample(SmsInboxSample(row.sender, row.rawSms, row.smsTimestamp,
+                                    com.personal.financemanager.parser.SmsProcessingInspection(SmsProcessingOutcome.UNRECOGNIZED, reason), false))
+                            },
+                            onRetry = {
+                                if (!reviewBusy) scope.launch {
+                                    reviewBusy = true
+                                    val message = try {
+                                        when (val result = vm.retryUnknownSms(row.dedupeKey)) {
+                                            is com.personal.financemanager.data.SmsIngestResult.Inserted -> "تراکنش برای تأیید شما ثبت شد"
+                                            is com.personal.financemanager.data.SmsIngestResult.Duplicate -> "این تراکنش قبلاً ثبت شده است"
+                                            is com.personal.financemanager.data.SmsIngestResult.ContextHandled -> "پیام تکمیلی بررسی شد"
+                                            is com.personal.financemanager.data.SmsIngestResult.Skipped ->
+                                                if (result.inspection.outcome == SmsProcessingOutcome.UNRECOGNIZED) "پیام هنوز شناخته نشد؛ الگو را بررسی کن"
+                                                else "طبق الگوی فعلی، پیام از صف خارج شد"
+                                            null -> "متن پیام در دسترس نیست یا قبلاً بررسی شده است"
+                                        }
+                                    } catch (error: CancellationException) { throw error }
+                                    catch (error: Exception) { "بررسی انجام نشد؛ دوباره تلاش کن" }
+                                    finally { reviewBusy = false }
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            },
+                            onDismiss = { unknownToDismiss = row })
+                    }
+                    if (savedUnknowns.size < savedUnknownCount && savedUnknowns.size < 20_000) item {
+                        TextButton(onClick = vm::loadMoreUnknownSms, modifier = Modifier.padding(horizontal = 16.dp)) { Text("نمایش موارد بیشتر") }
+                    }
+                }
                 SmsLabTab.PATTERNS -> {
                     item {
                         SmsPatternListHeader(
@@ -282,9 +339,18 @@ internal fun FinanceSmsLabScreen(
                         items(patterns, key = { it.id }) { pattern ->
                             SmsPatternCard(
                                 pattern = pattern,
-                                onToggle = { vm.togglePattern(pattern, it) },
+                                busy = pattern.id in patternBusyIds,
+                                onToggle = { enabled ->
+                                    patternBusyIds = patternBusyIds + pattern.id
+                                    vm.togglePattern(pattern, enabled) { receipt ->
+                                        patternBusyIds = patternBusyIds - pattern.id
+                                        if (receipt != null) scope.showSmsPatternUndo(
+                                            snackbarHostState, "وضعیت الگو تغییر کرد", receipt, vm::restorePattern
+                                        ) else scope.launch { snackbarHostState.showSnackbar("تغییر انجام نشد؛ الگو را دوباره بررسی کن.") }
+                                    }
+                                },
                                 onEdit = {
-                                    editorRequest = PatternEditorRequest(draft = pattern.toDraft())
+                                    editorRequest = PatternEditorRequest(draft = pattern.toDraft(), expected = pattern)
                                 },
                                 onDelete = { patternToDelete = pattern }
                             )
@@ -321,41 +387,50 @@ internal fun FinanceSmsLabScreen(
         }
 
         ruleToEdit?.let { entity ->
-            val parsed = com.personal.financemanager.data.UserCategoryRule.from(entity)
-            UserRuleDialog(
+            LearningRuleEditorDialog(
+                expected = entity,
                 onDismiss = { ruleToEdit = null },
-                onSave = { merchant, min, max, category ->
-                    ruleToEdit = null
-                    vm.saveUserRule(merchant, min, max, category, replacingRuleId = entity.id) { saved ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(if (saved) "قانون به‌روز شد" else "نام پذیرنده خالی است")
-                        }
-                    }
+                onSave = { expected, merchant, min, max, category, done ->
+                    vm.saveUserRule(merchant, min, max, category, expected = expected, onComplete = done)
                 },
-                initialMerchant = parsed?.merchantContains.orEmpty(),
-                initialMinToman = parsed?.minToman,
-                initialMaxToman = parsed?.maxToman,
-                initialCategory = entity.category,
-                editing = true
-            )
-        }
-
-        if (userRuleDialogOpen) {
-            UserRuleDialog(
-                onDismiss = { userRuleDialogOpen = false },
-                onSave = { merchant, min, max, category ->
-                    userRuleDialogOpen = false
-                    vm.saveUserRule(merchant, min, max, category) { saved ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (saved) "قانون ذخیره شد و پیشنهادهای منتظر تأیید به‌روز شدند" else "نام پذیرنده خالی است"
-                            )
-                        }
-                    }
+                onSaved = { receipt ->
+                    ruleToEdit = null
+                    scope.showLearningRuleUndo(snackbarHostState, "قانون به‌روز شد", receipt, vm::restoreLearningRule)
                 }
             )
         }
 
+        if (userRuleDialogOpen) {
+            LearningRuleEditorDialog(
+                expected = null,
+                onDismiss = { userRuleDialogOpen = false },
+                onSave = { expected, merchant, min, max, category, done ->
+                    vm.saveUserRule(merchant, min, max, category, expected = expected, onComplete = done)
+                },
+                onSaved = { receipt ->
+                    userRuleDialogOpen = false
+                    scope.showLearningRuleUndo(snackbarHostState, "قانون ذخیره شد", receipt, vm::restoreLearningRule)
+                }
+            )
+        }
+
+        unknownToDismiss?.let { row ->
+            AlertDialog(onDismissRequest = { if (!reviewBusy) unknownToDismiss = null },
+                title = { Text("حذف از صف بررسی؟") },
+                text = { Text("متن ذخیره‌شدهٔ این پیام پاک می‌شود و با واردکردن دوباره به صف برنمی‌گردد. پیامک اصلی در صندوق گوشی باقی می‌ماند.") },
+                confirmButton = { TextButton(enabled = !reviewBusy, onClick = {
+                    if (!reviewBusy) scope.launch {
+                        reviewBusy = true
+                        val success = try { vm.dismissUnknownSms(row.dedupeKey); true }
+                        catch (error: CancellationException) { throw error }
+                        catch (error: Exception) { false }
+                        finally { reviewBusy = false }
+                        if (success) unknownToDismiss = null
+                        snackbarHostState.showSnackbar(if (success) "پیام از صف حذف شد" else "حذف انجام نشد؛ دوباره تلاش کن")
+                    }
+                }) { Text("حذف از صف") } },
+                dismissButton = { TextButton(enabled = !reviewBusy, onClick = { unknownToDismiss = null }) { Text("انصراف") } })
+        }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -365,73 +440,40 @@ internal fun FinanceSmsLabScreen(
     }
 
     editorRequest?.let { request ->
-        FinancePatternEditorSheet(
-            request = request,
-            onDismiss = { editorRequest = null },
-            onSave = { draft ->
-                vm.savePattern(draft) { saved ->
-                    if (saved != null) {
-                        editorRequest = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (draft.id == null) "الگو ذخیره شد" else "تغییرات الگو ذخیره شد"
-                            )
-                        }
-                    }
-                }
+        SmsPatternEditor(
+            request = request, onDismiss = { editorRequest = null },
+            onSave = vm::savePattern,
+            onSaved = { receipt ->
+                editorRequest = null
+                scope.showSmsPatternUndo(
+                    snackbarHostState,
+                    if (receipt.before == null) "الگو ذخیره شد" else "تغییرات الگو ذخیره شد",
+                    receipt, vm::restorePattern
+                )
             }
         )
     }
 
     patternToDelete?.let { pattern ->
-        AlertDialog(
-            onDismissRequest = { patternToDelete = null },
-            title = { Text("حذف الگوی «${maskSensitiveSms(pattern.name)}»؟") },
-            text = { Text("تراکنش‌های قبلی باقی می‌مانند. پس از حذف، چند ثانیه فرصت بازگردانی داری.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        patternToDelete = null
-                        vm.deletePattern(pattern) {
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "الگو حذف شد",
-                                    actionLabel = "بازگردانی",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) vm.restorePattern(pattern)
-                            }
-                        }
-                    }
-                ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { patternToDelete = null }) { Text("انصراف") } }
+        SmsPatternDeletionDialog(
+            expected = pattern, onDismiss = { patternToDelete = null },
+            onDelete = vm::deletePattern,
+            onDeleted = { receipt ->
+                patternToDelete = null
+                scope.showSmsPatternUndo(snackbarHostState, "الگو حذف شد", receipt, vm::restorePattern)
+            }
         )
     }
 
     ruleToForget?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { ruleToForget = null },
-            title = { Text("این یادگیری فراموش شود؟") },
-            text = { Text("قاعده «${maskSensitiveSms(rule.displayValue)} ← ${rule.category}» حذف می‌شود و تراکنش‌های قبلی تغییر نمی‌کنند.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        ruleToForget = null
-                        vm.deleteLearningRule(rule) {
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "قاعده شخصی فراموش شد",
-                                    actionLabel = "بازگردانی",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) vm.restoreLearningRule(rule)
-                            }
-                        }
-                    }
-                ) { Text("فراموش کن", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { ruleToForget = null }) { Text("انصراف") } }
+        LearningRuleDeletionDialog(
+            expected = rule,
+            onDismiss = { ruleToForget = null },
+            onDelete = vm::deleteLearningRule,
+            onDeleted = { receipt ->
+                ruleToForget = null
+                scope.showLearningRuleUndo(snackbarHostState, "قاعده شخصی فراموش شد", receipt, vm::restoreLearningRule)
+            }
         )
     }
 }

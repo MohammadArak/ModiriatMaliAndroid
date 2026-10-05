@@ -38,10 +38,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.BudgetEntity
+import com.personal.financemanager.data.BudgetUndoReceipt
 import com.personal.financemanager.data.TransactionEntity
 import kotlinx.coroutines.launch
 
@@ -63,11 +65,12 @@ internal fun FinanceAnalyticsScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit,
     snackbarHostState: SnackbarHostState,
     onOpenTransaction: (TransactionEntity) -> Unit,
-    onSetBudget: (String, Long, (BudgetEntity?) -> Unit) -> Unit,
-    onToggleBudget: (String, Boolean, (BudgetEntity?) -> Unit) -> Unit,
-    onDeleteBudget: (BudgetEntity, () -> Unit) -> Unit,
-    onRestoreBudget: (BudgetEntity) -> Unit,
-    onOpenTag: (String) -> Unit = {}
+    onSetBudget: (String, Long, BudgetEntity?, (BudgetUndoReceipt?) -> Unit) -> Unit,
+    onToggleBudget: (BudgetEntity, Boolean, (BudgetUndoReceipt?) -> Unit) -> Unit,
+    onDeleteBudget: (BudgetEntity, (BudgetUndoReceipt?) -> Unit) -> Unit,
+    onRestoreBudget: (BudgetUndoReceipt, (Boolean) -> Unit) -> Unit,
+    onOpenTag: (String) -> Unit = {},
+    onReportScopeChange: (FinanceReportScope) -> Unit = {}
 ) {
     var sectionName by rememberSaveable { mutableStateOf(AnalyticsSection.OVERVIEW.name) }
     val tagSummaries = remember(transactions) { TagReport.build(transactions) }
@@ -83,8 +86,7 @@ internal fun FinanceAnalyticsScreen(
 
     fun showBudgetUndo(
         message: String,
-        previous: BudgetEntity?,
-        saved: BudgetEntity
+        receipt: BudgetUndoReceipt
     ) {
         scope.launch {
             val result = snackbarHostState.showSnackbar(
@@ -93,16 +95,16 @@ internal fun FinanceAnalyticsScreen(
                 duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
-                if (previous != null) {
-                    onRestoreBudget(previous)
-                } else {
-                    onDeleteBudget(saved) {}
+                onRestoreBudget(receipt) { restored ->
+                    if (!restored) scope.launch {
+                        snackbarHostState.showSnackbar("بودجه تغییر کرده؛ بازگردانی انجام نشد.")
+                    }
                 }
             }
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
+    LazyColumn(modifier = Modifier.testTag("reports-list"), contentPadding = PaddingValues(bottom = 30.dp)) {
         item {
             FinanceHeader(
                 title = "گزارش‌ها",
@@ -121,6 +123,11 @@ internal fun FinanceAnalyticsScreen(
             Spacer(Modifier.height(12.dp))
         }
 
+        item {
+            FinanceReportScopeControl(snapshot.reportScope, snapshot.pendingReviewCount, onReportScopeChange)
+            Spacer(Modifier.height(12.dp))
+        }
+
         when (section) {
             AnalyticsSection.OVERVIEW -> {
                 item {
@@ -131,12 +138,6 @@ internal fun FinanceAnalyticsScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                if (snapshot.comparison.current.pendingCount > 0) {
-                    item {
-                        FinanceReportAccuracyBanner(snapshot.comparison.current.pendingCount)
-                        Spacer(Modifier.height(14.dp))
-                    }
-                }
 
                 item {
                     FinanceSection(
@@ -322,14 +323,14 @@ internal fun FinanceAnalyticsScreen(
                             progress = progress,
                             amountsVisible = amountsVisible,
                             onToggle = { enabled ->
-                                val previous = budget
-                                onToggleBudget(budget.category, enabled) { saved ->
+                                onToggleBudget(budget, enabled) { saved ->
                                     saved?.let {
                                         showBudgetUndo(
                                             message = if (enabled) "هشدار بودجه فعال شد" else "هشدار بودجه خاموش شد",
-                                            previous = previous,
-                                            saved = it
+                                            receipt = it
                                         )
+                                    } ?: scope.launch {
+                                        snackbarHostState.showSnackbar("بودجه تغییر کرده؛ دوباره بررسی کن.")
                                     }
                                 }
                             },
@@ -400,14 +401,15 @@ internal fun FinanceAnalyticsScreen(
             onDismiss = { editorOpen = false },
             onSave = { category, limit ->
                 val previous = editingBudget
-                onSetBudget(category, limit) { saved ->
+                onSetBudget(category, limit, previous) { saved ->
                     editorOpen = false
                     saved?.let {
                         showBudgetUndo(
-                            message = if (previous == null) "بودجه $category ساخته شد" else "بودجه $category به‌روزرسانی شد",
-                            previous = previous,
-                            saved = it
+                            message = if (it.before == null || it.before.deletedAt != null) "بودجه $category ساخته شد" else "بودجه $category به‌روزرسانی شد",
+                            receipt = it
                         )
+                    } ?: scope.launch {
+                        snackbarHostState.showSnackbar("بودجه تغییر کرده؛ دوباره بررسی کن.")
                     }
                 }
             }
@@ -423,16 +425,11 @@ internal fun FinanceAnalyticsScreen(
                 TextButton(
                     onClick = {
                         pendingDelete = null
-                        onDeleteBudget(budget) {
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "بودجه ${budget.category} حذف شد",
-                                    actionLabel = "بازگردانی",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    onRestoreBudget(budget)
-                                }
+                        onDeleteBudget(budget) { receipt ->
+                            if (receipt != null) {
+                                showBudgetUndo("بودجه ${budget.category} حذف شد", receipt)
+                            } else scope.launch {
+                                snackbarHostState.showSnackbar("بودجه تغییر کرده؛ حذف انجام نشد.")
                             }
                         }
                     }

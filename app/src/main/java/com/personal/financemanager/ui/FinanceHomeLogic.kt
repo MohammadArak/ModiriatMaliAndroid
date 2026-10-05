@@ -56,7 +56,7 @@ internal fun classifyHomeSync(
 }
 
 /**
- * Monzo-style "safe to spend": what is left of this month's net flow after the
+ * Daily estimate: what is left of this month's recorded net flow after the
  * recurring payments still expected before month end, spread over the remaining days.
  */
 internal data class HomeSpendingPace(
@@ -81,7 +81,7 @@ internal fun homeSpendingPace(
     }
 }
 
-/** Safe-to-spend per day for the rest of this month, after reserving the bills still to come. */
+/** Daily estimate from recorded flow, not a live bank balance or a spending guarantee. */
 internal fun homeSafeToSpend(snapshot: FinanceSnapshot, today: java.time.LocalDate): HomeSpendingPace? {
     if (snapshot.incomeToman <= 0L) return null
     val monthEnd = PersianDateFormatter.monthRange(today).endExclusive

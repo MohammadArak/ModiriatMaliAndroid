@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +78,8 @@ internal fun FinanceReviewSheet(
     onDelete: () -> Unit,
     alternatives: List<Pair<String, Double>> = emptyList(),
     onCreateRule: ((merchant: String, category: String) -> Unit)? = null,
-    knownTags: List<String> = emptyList()
+    knownTags: List<String> = emptyList(),
+    busy: Boolean = false
 ) {
     // The SMS described a transfer: the user decides whether it was a move to their own
     // account or a payment, which then takes an ordinary category.
@@ -240,11 +243,12 @@ internal fun FinanceReviewSheet(
                                 Spacer(Modifier.height(FinanceSpacing.xs))
                                 FilledTonalButton(
                                     onClick = {
-                                        onAcceptSuggestion(
+                                        if (!busy) onAcceptSuggestion(
                                             amountUnit.takeIf { it.isNotBlank() }
                                         )
                                     },
-                                    enabled = amountUnit.isNotBlank()
+                                    enabled = !busy && amountUnit.isNotBlank(),
+                                    modifier = Modifier.testTag("review-accept-suggestion")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Check,
@@ -418,7 +422,7 @@ internal fun FinanceReviewSheet(
                     Spacer(Modifier.height(FinanceSpacing.sm))
                     Button(
                         onClick = {
-                            if (canSave) {
+                            if (!busy && canSave) {
                                 onSave(
                                     type,
                                     category.trim(),
@@ -428,14 +432,16 @@ internal fun FinanceReviewSheet(
                                 )
                             }
                         },
-                        enabled = canSave,
-                        modifier = Modifier
+                        enabled = !busy && canSave,
+                        modifier = Modifier.testTag("review-save")
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
-                            if (transaction.status == "PENDING") {
+                            if (busy) {
+                                "در حال انجام…"
+                            } else if (transaction.status == "PENDING") {
                                 "ثبت و تأیید"
                             } else {
                                 "ذخیره تغییرات"
@@ -457,10 +463,11 @@ internal fun FinanceReviewSheet(
 
                     Spacer(Modifier.height(FinanceSpacing.sm))
                     OutlinedButton(
-                        onClick = { confirmDelete = true },
-                        modifier = Modifier
+                        onClick = { if (!busy) confirmDelete = true },
+                        enabled = !busy,
+                        modifier = Modifier.testTag("review-request-delete")
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .heightIn(min = 50.dp),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(
                             1.dp,
@@ -517,9 +524,13 @@ internal fun FinanceReviewSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmDelete = false
-                        onDelete()
+                        if (!busy) {
+                            confirmDelete = false
+                            onDelete()
+                        }
                     },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("review-confirm-delete").heightIn(min = 48.dp),
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error
                     )

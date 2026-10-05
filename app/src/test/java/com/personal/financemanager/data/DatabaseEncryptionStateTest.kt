@@ -12,13 +12,13 @@ class DatabaseEncryptionStateTest {
     @Test
     fun detectsMissingPlaintextAndEncryptedFiles() {
         val missing = folder.root.resolve("none.db")
-        assertEquals(DatabaseEncryption.FileState.MISSING, DatabaseEncryption.fileState(missing))
+        assertEquals(DatabaseFileState.MISSING, DatabaseEncryption.fileState(missing))
 
         val plain = folder.newFile("plain.db").apply { writeBytes("SQLite format 3\u0000".toByteArray() + ByteArray(84)) }
-        assertEquals(DatabaseEncryption.FileState.PLAINTEXT, DatabaseEncryption.fileState(plain))
+        assertEquals(DatabaseFileState.PLAINTEXT, DatabaseEncryption.fileState(plain))
 
         val encrypted = folder.newFile("enc.db").apply { writeBytes(ByteArray(100) { (it * 37).toByte() }) }
-        assertEquals(DatabaseEncryption.FileState.ENCRYPTED, DatabaseEncryption.fileState(encrypted))
+        assertEquals(DatabaseFileState.ENCRYPTED, DatabaseEncryption.fileState(encrypted))
     }
 
     @Test

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from secrets import compare_digest
 from security_hardening import install_security_hardening
+from sync_v2 import SyncEngine, SyncError
 import os
 import secrets
 import sqlite3
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("FINANCE_DATA_DIR", BASE_DIR / "data"))
@@ -20,6 +21,7 @@ BACKUP_DIR = Path(os.getenv("FINANCE_BACKUP_DIR", BASE_DIR / "backups"))
 API_KEY = os.getenv("FINANCE_API_KEY", "").strip()
 ADMIN_API_KEY = os.getenv("FINANCE_ADMIN_API_KEY", "").strip()
 BACKUP_RETENTION = max(1, int(os.getenv("FINANCE_BACKUP_RETENTION", "10")))
+ALLOW_LEGACY_SYNC = os.getenv("ALLOW_LEGACY_SYNC", "false").lower() in {"1", "true", "yes"}
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -30,7 +32,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Modiriat Mali Sync API", version="1.5.1", lifespan=lifespan)
+app = FastAPI(title="Modiriat Mali Sync API", version="1.6.0", lifespan=lifespan)
 
 install_security_hardening(app)
 
@@ -147,6 +149,7 @@ def init_db() -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_goal_movements_goal ON goal_movements(goal_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_goal_movements_updated ON goal_movements(updated_at, id)")
+        SYNC_V2.install(conn)
 
 
 def require_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
@@ -161,6 +164,13 @@ def require_admin_key(x_admin_api_key: Annotated[str | None, Header()] = None) -
         raise HTTPException(503, "FINANCE_ADMIN_API_KEY is not configured on the server")
     if not x_admin_api_key or not secrets.compare_digest(x_admin_api_key, ADMIN_API_KEY):
         raise HTTPException(401, "invalid admin API key")
+
+
+def require_legacy_sync() -> None:
+    # v1 clients can pull over pending profile edits before pushing them. Blocking
+    # writes alone would still lose that local version. Require v2 by default.
+    if not ALLOW_LEGACY_SYNC:
+        raise HTTPException(426, "UPGRADE_CLIENT_REQUIRED")
 
 
 class TransactionIn(BaseModel):
@@ -260,6 +270,13 @@ class GoalMovementIn(BaseModel):
     updated_at: int
     deleted_at: int | None = None
 
+    @field_validator("amount_toman")
+    @classmethod
+    def nonzero_amount(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("goal movement amount must not be zero")
+        return value
+
 
 class PushBody(BaseModel):
     transactions: list[TransactionIn] = Field(max_length=500)
@@ -286,6 +303,111 @@ WEALTH_COLUMNS = ["id", "kind", "title", "category", "amount_toman", "note", "in
 GOAL_COLUMNS = ["id", "title", "category", "target_amount_toman", "target_date_at", "priority", "status", "created_at", "updated_at", "deleted_at"]
 GOAL_MOVEMENT_COLUMNS = ["id", "goal_id", "amount_toman", "note", "occurred_at", "created_at", "updated_at", "deleted_at"]
 
+SYNC_MODELS = {
+    "transactions": TransactionIn, "learning_rules": LearningRuleIn,
+    "budgets": BudgetIn, "wealth_items": WealthItemIn,
+    "financial_goals": FinancialGoalIn, "goal_movements": GoalMovementIn,
+}
+SYNC_V2 = SyncEngine({
+    "transactions": ("id", TRANSACTION_COLUMNS), "learning_rules": ("id", RULE_COLUMNS),
+    "budgets": ("category", BUDGET_COLUMNS), "wealth_items": ("id", WEALTH_COLUMNS),
+    "financial_goals": ("id", GOAL_COLUMNS), "goal_movements": ("id", GOAL_MOVEMENT_COLUMNS),
+})
+
+
+class RevisionRow(BaseModel):
+    kind: Literal["transactions", "learning_rules", "budgets", "wealth_items", "financial_goals", "goal_movements"]
+    base_revision: int = Field(ge=0, le=2**63 - 1)
+    operation_id: str = Field(min_length=1, max_length=128)
+    client_fingerprint: str = Field(min_length=1, max_length=128)
+    payload: dict
+
+
+class RevisionPush(BaseModel):
+    client_id: str = Field(min_length=1, max_length=128)
+    dataset_id: str = Field(min_length=1, max_length=128)
+    rows: list[RevisionRow] = Field(max_length=100)
+
+
+class RevisionResolution(BaseModel):
+    client_id: str = Field(min_length=1, max_length=128)
+    dataset_id: str = Field(min_length=1, max_length=128)
+    choice: Literal["local", "server"]
+    expected_revision: int = Field(ge=0, le=2**63 - 1)
+    client_fingerprint: str = Field(min_length=1, max_length=128)
+    operation_id: str = Field(min_length=1, max_length=128)
+    payload: dict | None = None
+
+
+def validated_sync_payload(kind: str, payload: dict) -> dict:
+    try:
+        return sqlite_payload(SYNC_MODELS[kind].model_validate(payload))
+    except (ValidationError, KeyError) as exc:
+        raise HTTPException(422, "invalid sync payload") from exc
+
+
+def sqlite_payload(model: BaseModel) -> dict:
+    data = model.model_dump()
+    try:
+        SYNC_V2.validate_numbers(data)
+    except SyncError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return data
+
+
+@contextmanager
+def revision_db(write: bool = False):
+    try:
+        with db() as conn:
+            # Keep payloads, row revisions and feed cursors in one SQLite snapshot.
+            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield conn
+    except SyncError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+@app.get("/api/v2/sync/state", dependencies=[Depends(require_key)])
+def revision_state() -> dict:
+    with revision_db() as conn:
+        return SYNC_V2.state(conn)
+
+
+@app.post("/api/v2/sync/push", dependencies=[Depends(require_key)])
+def revision_push(body: RevisionPush) -> dict:
+    rows = [row.model_dump() for row in body.rows]
+    for row in rows:
+        row["payload"] = validated_sync_payload(row["kind"], row["payload"])
+    with revision_db(True) as conn:
+        return SYNC_V2.push(conn, body.client_id, body.dataset_id, rows)
+
+
+@app.get("/api/v2/sync/pull", dependencies=[Depends(require_key)])
+def revision_pull(dataset_id: str, cursor: int = 0, limit: int = 500) -> dict:
+    with revision_db() as conn:
+        return SYNC_V2.pull(conn, dataset_id, cursor, limit)
+
+
+@app.get("/api/v2/sync/conflicts", dependencies=[Depends(require_key)])
+def revision_conflicts(client_id: str, after_id: str = "", limit: int = 100) -> dict:
+    with revision_db() as conn:
+        return SYNC_V2.conflicts(conn, client_id, after_id, limit)
+
+
+@app.get("/api/v2/sync/conflicts/{conflict_id}", dependencies=[Depends(require_key)])
+def revision_conflict(conflict_id: str, client_id: str) -> dict:
+    with revision_db() as conn:
+        return SYNC_V2.conflict(conn, client_id, conflict_id)
+
+
+@app.post("/api/v2/sync/conflicts/{conflict_id}/resolve", dependencies=[Depends(require_key)])
+def revision_resolve(conflict_id: str, body: RevisionResolution) -> dict:
+    with revision_db(True) as conn:
+        record = SYNC_V2.conflict(conn, body.client_id, conflict_id)
+        data = body.model_dump()
+        if body.payload is not None:
+            data["payload"] = validated_sync_payload(record["kind"], body.payload)
+        return SYNC_V2.resolve(conn, body.client_id, body.dataset_id, conflict_id, data)
+
 
 def upsert_sql(table: str, columns: list[str], primary: str) -> str:
     placeholders = ",".join("?" for _ in columns)
@@ -298,7 +420,7 @@ def upsert_sql(table: str, columns: list[str], primary: str) -> str:
 
 
 def _upsert_transaction(conn: sqlite3.Connection, tx: TransactionIn) -> tuple[str, str]:
-    data = tx.model_dump()
+    data = sqlite_payload(tx)
     incoming_id = data["id"]
     canonical_id = incoming_id
 
@@ -337,7 +459,7 @@ def _upsert_transaction(conn: sqlite3.Connection, tx: TransactionIn) -> tuple[st
 
 
 def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tuple[str, str]:
-    data = rule.model_dump()
+    data = sqlite_payload(rule)
     incoming_id = data["id"]
     canonical_id = incoming_id
     existing = conn.execute(
@@ -354,7 +476,7 @@ def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tup
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "version": "1.5.1", "time": int(time.time() * 1000)}
+    return {"ok": True, "service": "modiriat-mali", "version": "1.6.0", "time": int(time.time() * 1000)}
 
 
 @app.get("/api/v1/auth/check", dependencies=[Depends(require_key)])
@@ -362,7 +484,7 @@ def auth_check() -> dict:
     return {"ok": True}
 
 
-@app.post("/api/v1/sync/push", dependencies=[Depends(require_key)])
+@app.post("/api/v1/sync/push", dependencies=[Depends(require_key), Depends(require_legacy_sync)])
 def push(body: PushBody) -> dict:
     aliases: dict[str, str] = {}
     with db() as conn:
@@ -373,7 +495,7 @@ def push(body: PushBody) -> dict:
     return {"accepted": len(body.transactions), "id_aliases": aliases}
 
 
-@app.get("/api/v1/sync/pull", dependencies=[Depends(require_key)])
+@app.get("/api/v1/sync/pull", dependencies=[Depends(require_key), Depends(require_legacy_sync)])
 def pull(updated_after: int = 0, after_id: str = "", limit: int = 500) -> dict:
     """Stable keyset pagination using (updated_at, id).
 
@@ -401,7 +523,7 @@ def pull(updated_after: int = 0, after_id: str = "", limit: int = 500) -> dict:
     return {"transactions": items, "next_cursor": next_updated_at, "next_id": next_id}
 
 
-@app.post("/api/v1/profile/push", dependencies=[Depends(require_key)])
+@app.post("/api/v1/profile/push", dependencies=[Depends(require_key), Depends(require_legacy_sync)])
 def push_profile(body: ProfilePushBody) -> dict:
     sqls = {
         "budgets": upsert_sql("budgets", BUDGET_COLUMNS, "category"),
@@ -416,18 +538,18 @@ def push_profile(body: ProfilePushBody) -> dict:
             if incoming_id != canonical_id:
                 rule_aliases[incoming_id] = canonical_id
         for item in body.budgets:
-            data = item.model_dump()
+            data = sqlite_payload(item)
             data["enabled"] = 1 if data["enabled"] else 0
             conn.execute(sqls["budgets"], [data.get(c) for c in BUDGET_COLUMNS])
         for item in body.wealth_items:
-            data = item.model_dump()
+            data = sqlite_payload(item)
             data["include_in_net_worth"] = 1 if data["include_in_net_worth"] else 0
             conn.execute(sqls["wealth"], [data.get(c) for c in WEALTH_COLUMNS])
         for item in body.financial_goals:
-            data = item.model_dump()
+            data = sqlite_payload(item)
             conn.execute(sqls["goals"], [data.get(c) for c in GOAL_COLUMNS])
         for item in body.goal_movements:
-            data = item.model_dump()
+            data = sqlite_payload(item)
             if data["amount_toman"] == 0:
                 raise HTTPException(422, f"goal movement {data['id']} has zero amount")
             goal = conn.execute("SELECT deleted_at FROM financial_goals WHERE id = ? LIMIT 1", (data["goal_id"],)).fetchone()
@@ -446,7 +568,7 @@ def push_profile(body: ProfilePushBody) -> dict:
     }
 
 
-@app.get("/api/v1/profile/pull", dependencies=[Depends(require_key)])
+@app.get("/api/v1/profile/pull", dependencies=[Depends(require_key), Depends(require_legacy_sync)])
 def pull_profile() -> dict:
     with db() as conn:
         rules = conn.execute("SELECT * FROM learning_rules ORDER BY updated_at ASC, id ASC").fetchall()

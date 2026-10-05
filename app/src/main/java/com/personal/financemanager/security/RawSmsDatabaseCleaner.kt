@@ -23,8 +23,12 @@ object RawSmsDatabaseCleaner {
         // Goes through Room's own connection: the file may be encrypted, so a plain
         // framework SQLiteDatabase could no longer open it.
         return try {
-            val db = FinanceDatabase.get(context).openHelper.writableDatabase
-            CleanupResult(cleanDatabase(db, retentionDays), 1, emptyList())
+            val database = FinanceDatabase.get(context)
+            val changed = cleanDatabase(database.openHelper.writableDatabase, retentionDays)
+            // Raw SQL runs outside Room's normal DAO transaction wrapper. Publish
+            // purged bodies to active review screens and invalidate unsafe undo.
+            database.invalidationTracker.refreshAsync()
+            CleanupResult(changed, 1, emptyList())
         } catch (error: Throwable) {
             CleanupResult(0, 0, listOf("${FinanceDatabase.DATABASE_NAME}: ${error.javaClass.simpleName}"))
         }

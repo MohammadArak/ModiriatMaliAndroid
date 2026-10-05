@@ -14,6 +14,9 @@ interface GoalMovementDao {
     @Query("SELECT * FROM goal_movements ORDER BY updatedAt ASC")
     suspend fun getAll(): List<GoalMovementEntity>
 
+    @Query("SELECT * FROM goal_movements WHERE goalId = :goalId ORDER BY id ASC")
+    suspend fun getForGoal(goalId: String): List<GoalMovementEntity>
+
     @Query("SELECT * FROM goal_movements WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): GoalMovementEntity?
 
@@ -27,5 +30,5 @@ interface GoalMovementDao {
     suspend fun markDeleted(id: String, now: Long)
 
     @Query("UPDATE goal_movements SET deletedAt = :now, updatedAt = :now WHERE goalId = :goalId AND deletedAt IS NULL")
-    suspend fun markGoalMovementsDeleted(goalId: String, now: Long)
+    suspend fun markGoalMovementsDeleted(goalId: String, now: Long): Int
 }

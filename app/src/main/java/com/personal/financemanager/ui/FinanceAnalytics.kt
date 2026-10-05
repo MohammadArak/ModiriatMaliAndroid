@@ -168,7 +168,9 @@ internal data class FinanceSnapshot(
     val wealth: WealthSummary,
     val insights: List<FinanceInsight>,
     val pace: SpendingPace? = null,
-    val topPayees: List<PayeeTotal> = emptyList()
+    val topPayees: List<PayeeTotal> = emptyList(),
+    val reportScope: FinanceReportScope = FinanceReportScope.ALL_RECORDED,
+    val pendingReviewCount: Int = comparison.current.pendingCount
 )
 
 /**
@@ -204,19 +206,22 @@ internal object FinanceAnalytics {
         budgets: List<BudgetEntity> = emptyList(),
         wealthItems: List<WealthItemEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis(),
-        installmentTotals: Map<String, Int> = emptyMap()
+        installmentTotals: Map<String, Int> = emptyMap(),
+        installmentBindings: Map<String, String> = emptyMap(),
+        reportScope: FinanceReportScope = FinanceReportScope.ALL_RECORDED
     ): FinanceSnapshot {
         val zone = ZoneId.systemDefault()
         val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
         val rawReal = transactions.filter { !it.source.startsWith("DEMO") }
         val accountAnalysis = AccountAnalytics.build(rawReal, nowMillis)
-        val installmentDebt = InstallmentTracker.build(rawReal, installmentTotals)
+        val installmentDebt = InstallmentTracker.build(rawReal, installmentTotals, installmentBindings)
             .filterNot { it.finished }
             .sumOf { it.remainingToman ?: 0L }
         val wealth = WealthAnalytics.build(accountAnalysis.totalLiquidityToman, wealthItems, installmentDebt)
-        val real = rawReal.filter {
-            it.id !in accountAnalysis.internalTransferTransactionIds && !TransferCategories.isOwnAccount(it.category)
-        }
+        val reportRows = rawReal.filter(reportScope::includes)
+        val reportingMatches = if (reportScope == FinanceReportScope.ALL_RECORDED) accountAnalysis.internalTransfers
+            else AccountAnalytics.build(reportRows, nowMillis).internalTransfers
+        val real = TransferReporting.rows(reportRows, reportingMatches)
 
         val currentRange = PersianDateFormatter.monthRange(now.toLocalDate())
         val previousRange = PersianDateFormatter.monthRange(currentRange.startInclusive.minusDays(1))
@@ -434,7 +439,7 @@ internal object FinanceAnalytics {
         val anomalies = detectAnomalies(real, current.startAt, nowMillis)
         val insights = buildInsights(
             transactions = transactions,
-            accountAnalysis = accountAnalysis,
+            accountAnalysis = accountAnalysis.copy(internalTransfers = reportingMatches),
             wealth = wealth,
             categories = categories,
             budgetProgress = budgetProgress,
@@ -466,9 +471,14 @@ internal object FinanceAnalytics {
             anomalies = anomalies.take(6),
             accounts = accountAnalysis.accounts,
             totalLiquidityToman = accountAnalysis.totalLiquidityToman,
-            internalTransfers = accountAnalysis.internalTransfers.take(20),
+            internalTransfers = reportingMatches.take(20),
             wealth = wealth,
-            insights = insights
+            insights = insights,
+            reportScope = reportScope,
+            pendingReviewCount = rawReal.count { tx ->
+                tx.deletedAt == null && tx.status == "PENDING" &&
+                    tx.transactionAt in current.startAt until current.endAt
+            }
         )
     }
 
@@ -733,56 +743,69 @@ internal object FinanceAnalytics {
                     it.transactionAt <= nowMillis
             }
             .sortedBy { it.transactionAt }
+        // Only strictly earlier timestamps are evidence. Publish each timestamp batch
+        // after evaluating it, and retain just the same 12/24 peers as before.
+        val merchantHistory = mutableMapOf<String, ArrayDeque<Long>>()
+        val categoryHistory = mutableMapOf<String, ArrayDeque<Long>>()
         val result = mutableListOf<AnomalyExpense>()
-        for (tx in expenses.filter { it.transactionAt >= monthStart }) {
-            val amount = amountToman(tx)
-            if (amount < 250_000L) continue
-            val key = identityKey(tx)
-            var baseline: Long? = null
-            var threshold = 2.2
-            var baselineKind = "سابقه همین پذیرنده"
-            if (key != null) {
-                val peers = expenses
-                    .filter { it.transactionAt < tx.transactionAt && identityKey(it) == key }
-                    .takeLast(12)
-                    .map(::amountToman)
-                    .filter { it > 0L }
-                if (peers.size >= 2) baseline = peers.medianLong()
+        var index = 0
+        while (index < expenses.size) {
+            var end = index + 1
+            while (end < expenses.size && expenses[end].transactionAt == expenses[index].transactionAt) end++
+            val batch = expenses.subList(index, end).map { tx ->
+                Triple(tx, identityKey(tx), effectiveCategory(tx))
             }
-            if (baseline == null) {
-                val category = effectiveCategory(tx)
-                val peers = expenses
-                    .filter { it.transactionAt < tx.transactionAt && effectiveCategory(it) == category }
-                    .takeLast(24)
-                    .map(::amountToman)
-                    .filter { it > 0L }
-                if (peers.size >= 6) {
-                    baseline = peers.medianLong()
-                    threshold = 3.0
-                    baselineKind = "میانه دسته $category"
+            for ((tx, key, category) in batch) {
+                if (tx.transactionAt < monthStart) continue
+                val amount = amountToman(tx)
+                if (amount < 250_000L) continue
+                var baseline: Long? = null
+                var threshold = 2.2
+                var baselineKind = "سابقه همین پذیرنده"
+                val merchantPeers = key?.let { merchantHistory[it] }
+                if (merchantPeers != null && merchantPeers.size >= 2) baseline = merchantPeers.toList().medianLong()
+                if (baseline == null) {
+                    val peers = categoryHistory[category]
+                    if (peers != null && peers.size >= 6) {
+                        baseline = peers.toList().medianLong()
+                        threshold = 3.0
+                        baselineKind = "میانه دسته $category"
+                    }
+                }
+                val base = baseline?.coerceAtLeast(1L) ?: continue
+                val multiplier = amount.toDouble() / base
+                val difference = amount - base
+                if (multiplier >= threshold && difference >= 400_000L) {
+                    val severity = if (multiplier >= 4.0 || difference >= 2_000_000L) {
+                        AnomalySeverity.HIGH
+                    } else {
+                        AnomalySeverity.MEDIUM
+                    }
+                    result += AnomalyExpense(
+                        transactionId = tx.id,
+                        identity = identityLabel(tx),
+                        category = effectiveCategory(tx),
+                        amountToman = amount,
+                        baselineToman = base,
+                        multiplier = multiplier,
+                        transactionAt = tx.transactionAt,
+                        severity = severity,
+                        reason = "$baselineKind حدود ${MoneyFormatter.fullToman(base)} بوده است"
+                    )
                 }
             }
-            val base = baseline?.coerceAtLeast(1L) ?: continue
-            val multiplier = amount.toDouble() / base
-            val difference = amount - base
-            if (multiplier >= threshold && difference >= 400_000L) {
-                val severity = if (multiplier >= 4.0 || difference >= 2_000_000L) {
-                    AnomalySeverity.HIGH
-                } else {
-                    AnomalySeverity.MEDIUM
+            for ((tx, key, category) in batch) {
+                val amount = amountToman(tx)
+                key?.let {
+                    val peers = merchantHistory.getOrPut(it) { ArrayDeque() }
+                    peers.addLast(amount)
+                    if (peers.size > 12) peers.removeFirst()
                 }
-                result += AnomalyExpense(
-                    transactionId = tx.id,
-                    identity = identityLabel(tx),
-                    category = effectiveCategory(tx),
-                    amountToman = amount,
-                    baselineToman = base,
-                    multiplier = multiplier,
-                    transactionAt = tx.transactionAt,
-                    severity = severity,
-                    reason = "$baselineKind حدود ${MoneyFormatter.fullToman(base)} بوده است"
-                )
+                val peers = categoryHistory.getOrPut(category) { ArrayDeque() }
+                peers.addLast(amount)
+                if (peers.size > 24) peers.removeFirst()
             }
+            index = end
         }
         return result.sortedWith(
             compareByDescending<AnomalyExpense> { it.severity.ordinal }
@@ -830,7 +853,7 @@ internal object FinanceAnalytics {
         if (accountAnalysis.internalTransfers.isNotEmpty()) {
             insights += FinanceInsight(
                 "انتقال داخلی شناسایی شد",
-                "${MoneyFormatter.toPersianDigits(accountAnalysis.internalTransfers.size.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده تا گزارش دوباره‌شماری نشود.",
+                "اصل ${MoneyFormatter.toPersianDigits(accountAnalysis.internalTransfers.size.toString())} جابه‌جایی بین حساب‌های خودت از درآمد و هزینه حذف شده؛ کارمزد در هزینه‌ها حساب می‌شود.",
                 InsightTone.GOOD
             )
         }

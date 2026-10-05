@@ -13,7 +13,7 @@ class PrivacyPreferences private constructor(context: Context) {
 
     var appLockEnabled: Boolean
         get() = prefs.getBoolean(KEY_APP_LOCK, false)
-        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK, value).apply()
+        set(value) = updateNotificationPrivacy(KEY_APP_LOCK, value)
 
     var blockScreenshots: Boolean
         get() = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false)
@@ -21,7 +21,19 @@ class PrivacyPreferences private constructor(context: Context) {
 
     var hideAmounts: Boolean
         get() = prefs.getBoolean(KEY_HIDE_AMOUNTS, false)
-        set(value) = prefs.edit().putBoolean(KEY_HIDE_AMOUNTS, value).apply()
+        set(value) = updateNotificationPrivacy(KEY_HIDE_AMOUNTS, value)
+
+    private val appContext = context.applicationContext
+
+    private fun updateNotificationPrivacy(key: String, enabled: Boolean) {
+        synchronized(FinancialNotificationPolicy.updateLock) {
+            prefs.edit().putBoolean(key, enabled).apply()
+            if (enabled) {
+                // Pending transactions remain in Room; only exposed notices are removed.
+                runCatching { com.personal.financemanager.sms.NotificationHelper.clearFinancialNotifications(appContext) }
+            }
+        }
+    }
 
     var storeRawSmsLocally: Boolean
         get() = prefs.getBoolean(KEY_STORE_RAW_SMS, true)

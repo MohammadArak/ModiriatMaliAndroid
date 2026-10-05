@@ -5,6 +5,7 @@ import com.personal.financemanager.parser.BankSmsContextParser
 import com.personal.financemanager.parser.SmartTransactionClassifier
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import java.util.UUID
 
 /**
  * One instalment plan inferred from payments: same payee, near-identical amount.
@@ -47,12 +48,28 @@ internal object InstallmentTracker {
      */
     fun build(
         transactions: List<TransactionEntity>,
-        totals: Map<String, Int> = emptyMap()
+        totals: Map<String, Int> = emptyMap(),
+        bindings: Map<String, String> = emptyMap()
     ): List<InstallmentSeries> {
         val payments = transactions.filter(::isInstallment)
-        return payments
-            .groupBy(::payeeKey)
-            .flatMap { (payee, rows) -> clusterByAmount(rows).map { cluster -> toSeries(payee, cluster, totals) } }
+        val groups = payments.filter { it.dedupeKey in bindings }
+            .groupBy { bindings.getValue(it.dedupeKey) }.mapValues { it.value.toMutableList() }.toMutableMap()
+        payments.filter { it.dedupeKey !in bindings }.groupBy(::payeeKey).forEach { (payee, rows) ->
+            clusterByAmount(rows).forEach { cluster ->
+                val amount = cluster.map(::amountToman).average()
+                val candidates = groups.filter { (_, assigned) ->
+                    assigned.all { payeeKey(it) == payee } &&
+                        abs(assigned.map(::amountToman).average() - amount) <= amount * AMOUNT_TOLERANCE
+                }.keys
+                // Two explicitly separated loans with equal amounts must stay separate. New payments
+                // form an unassigned plan until the user moves them into the intended loan.
+                val id = candidates.singleOrNull() ?: stableId(cluster)
+                groups.getOrPut(id) { mutableListOf() }.addAll(cluster)
+            }
+        }
+        val inferred = groups.map { (id, rows) -> toSeries(id, rows, totals) }
+        val migrated = legacyAssignments(payments, inferred, totals)
+        return inferred.map { it.copy(totalCount = totals[it.id] ?: migrated[it.id]?.second) }
             .sortedWith(compareBy<InstallmentSeries> { it.finished }.thenBy { it.nextDueAt })
     }
 
@@ -87,13 +104,12 @@ internal object InstallmentTracker {
         return clusters
     }
 
-    private fun toSeries(payee: String, rows: List<TransactionEntity>, totals: Map<String, Int>): InstallmentSeries {
-        val ordered = rows.sortedBy { it.transactionAt }
+    private fun toSeries(id: String, rows: List<TransactionEntity>, totals: Map<String, Int>): InstallmentSeries {
+        val ordered = rows.sortedWith(compareBy<TransactionEntity> { it.transactionAt }.thenBy { it.dedupeKey })
         val amount = ordered.map(::amountToman).average().roundToLong()
         val gaps = ordered.zipWithNext { a, b -> ((b.transactionAt - a.transactionAt) / InstallmentSeries.DAY_MS).toInt() }
             .filter { it >= 7 }
         val interval = gaps.sorted().let { if (it.isEmpty()) DEFAULT_INTERVAL_DAYS else it[(it.size - 1) / 2] }
-        val id = seriesId(payee, amount)
         return InstallmentSeries(
             id = id,
             title = title(ordered.last()),
@@ -109,8 +125,33 @@ internal object InstallmentTracker {
         )
     }
 
-    /** Stable across launches: payee plus the amount rounded to thousands of toman. */
+    private fun stableId(rows: List<TransactionEntity>): String =
+        "PLAN:" + UUID.nameUUIDFromBytes(rows.minOf { it.dedupeKey }.toByteArray(Charsets.UTF_8))
+
+    /** Old ID used only when migrating stored totals. Never use it for new identities. */
     fun seriesId(payee: String, amountToman: Long): String = "$payee#${(amountToman + 500) / 1_000}"
+
+    /** Preserve an old setting unless its payee/amount identifies exactly one plan in both directions. */
+    fun legacyAssignments(
+        transactions: List<TransactionEntity>, series: List<InstallmentSeries>, totals: Map<String, Int>
+    ): Map<String, Pair<String, Int>> {
+        val byId = transactions.associateBy { it.id }
+        val possibilities = totals.filterKeys { !it.startsWith("PLAN:") }.mapValues { (legacy, _) ->
+            val payee = legacy.substringBeforeLast('#', "")
+            val thousand = legacy.substringAfterLast('#', "").toLongOrNull()
+            series.filter { plan ->
+                val rows = plan.transactionIds.mapNotNull(byId::get)
+                thousand != null && thousand >= 0 && thousand <= Long.MAX_VALUE / 1_000 && rows.isNotEmpty() &&
+                    rows.all { payeeKey(it) == payee } &&
+                    abs(plan.amountToman.toDouble() - thousand * 1_000.0) <= maxOf(500.0, plan.amountToman * AMOUNT_TOLERANCE)
+            }.map { it.id }
+        }
+        return possibilities.entries.mapNotNull { (old, candidates) ->
+            val id = candidates.singleOrNull() ?: return@mapNotNull null
+            if (possibilities.values.count { id in it } != 1 || id in totals) return@mapNotNull null
+            id to (old to totals.getValue(old))
+        }.toMap()
+    }
 
     private fun title(tx: TransactionEntity): String =
         tx.merchantName?.trim()?.takeIf { it.isNotEmpty() }

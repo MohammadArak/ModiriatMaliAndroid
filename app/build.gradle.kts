@@ -61,6 +61,8 @@ android {
 
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".experimental"
+            versionNameSuffix = "-test"
             isMinifyEnabled = false
         }
         getByName("release") {
@@ -140,6 +142,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime:2.11.2")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for sync wire tests; Android's unit-test stubs do not implement it.
+    testImplementation("org.json:json:20250517")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.16")
@@ -157,6 +161,15 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("screenshots", project.findProperty("screenshots")?.toString() ?: "false")
     systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    val largeHistoryReport = layout.buildDirectory.file("reports/large-history/$name.json")
+    systemProperty("largeHistoryReport", largeHistoryReport.get().asFile.absolutePath)
+    outputs.file(largeHistoryReport)
+        .withPropertyName("largeHistoryBenchmarkReport")
+    if (project.findProperty("screenshots") != "true" && project.findProperty("smsCorpus") == null) {
+        // Timings must be measured in this execution, never restored from another run.
+        outputs.doNotCacheIf("Measure current synthetic large-history timings") { true }
+        outputs.upToDateWhen { false }
+    }
     // Local accuracy report over a private SMS export; never committed (see SmsCorpusReportTest).
     systemProperty("smsCorpus", project.findProperty("smsCorpus")?.toString() ?: "")
     if (project.findProperty("screenshots") == "true") {
@@ -165,6 +178,7 @@ tasks.withType<Test>().configureEach {
         // Keep regular CI runs fast: Robolectric would otherwise download its Android jar.
         filter.excludeTestsMatching("*AppScreenshotTest")
         filter.excludeTestsMatching("*SecurityScreensScreenshotTest")
+        filter.excludeTestsMatching("*TransactionsScreenshotTest")
     }
     if (project.findProperty("smsCorpus") == null) {
         filter.excludeTestsMatching("*SmsCorpusReportTest")

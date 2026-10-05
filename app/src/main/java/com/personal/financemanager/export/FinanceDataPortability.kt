@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.personal.financemanager.data.FinanceDatabase
 import com.personal.financemanager.sync.ServerPreferences
+import com.personal.financemanager.data.recordSyncDispatchIntent
 import com.personal.financemanager.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +29,7 @@ internal data class PortabilityResult(
 
 internal object FinanceDataPortability {
     private const val BACKUP_FORMAT_VERSION = 1
-    private const val DATABASE_VERSION = 9
+    private const val DATABASE_VERSION = 10
 
     /** Backups from these versions restore; newer columns missing from old files become null. */
     private val RESTORABLE_DATABASE_VERSIONS = 8..DATABASE_VERSION
@@ -89,10 +90,17 @@ internal object FinanceDataPortability {
             val payload = JSONObject(BackupCrypto.decrypt(envelope, passphrase))
             validatePayload(payload)
             val db = FinanceDatabase.get(context)
-            val restored = db.withTransaction { restorePayload(db, payload) }
             val serverPreferences = ServerPreferences(context)
+            val restored = db.withTransaction {
+                val count = restorePayload(db, payload)
+                // Invalidate inside the restore transaction: an in-flight sync
+                // response must never overwrite the newly restored financial data.
+                com.personal.financemanager.sync.SyncStateStore.invalidate(db.openHelper.writableDatabase)
+                db.recordSyncDispatchIntent()
+                if (serverPreferences.snapshot().configured) serverPreferences.resetCursor()
+                count
+            }
             if (serverPreferences.snapshot().configured) {
-                serverPreferences.resetCursor()
                 SyncScheduler.enqueueNow(context)
             }
             PortabilityResult(restored, "$restored رکورد با موفقیت بازیابی شد")
@@ -171,6 +179,7 @@ internal object FinanceDataPortability {
     private fun restorePayload(database: FinanceDatabase, payload: JSONObject): Int {
         val writable = database.openHelper.writableDatabase
         listOf(
+            "duplicate_delete_undo", "unknown_sms_reviews",
             "goal_movements", "financial_goals", "wealth_items", "budgets", "learning_rules",
             "sms_contexts", "sms_patterns", "transactions"
         ).forEach { writable.execSQL("DELETE FROM $it") }

@@ -7,6 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewNotificationContentTest {
+    @Test
+    fun `private notice contains no financial details or confirmation action`() {
+        val content = reviewNotificationContent(tx("خوراک"), showDetails = false)
+
+        assertEquals("تراکنش جدید", content.title)
+        assertEquals("برای بررسی تراکنش، برنامه را باز کنید", content.text)
+        assertNull(content.confirmLabel)
+    }
+
     private fun tx(suggestion: String?, type: String = "EXPENSE") = TransactionEntity(
         id = "t1", dedupeKey = "k1", type = type, amount = 8_500_000L, amountUnit = "RIAL",
         balanceAfter = null, balanceUnit = null, bankName = "ملت", accountHint = null,

@@ -2,139 +2,64 @@ package com.personal.financemanager.sms
 
 import android.content.Context
 import android.net.Uri
+import android.database.Cursor
+import android.os.CancellationSignal
 import com.personal.financemanager.data.FinanceDatabase
 import com.personal.financemanager.data.SmsPatternEntity
-import com.personal.financemanager.parser.SmsProcessingInspection
-import com.personal.financemanager.parser.SmsProcessingInspector
-import com.personal.financemanager.parser.SmsProcessingOutcome
-import com.personal.financemanager.parser.SmsProcessingReason
-import com.personal.financemanager.util.Hashing
-
-data class SmsInboxSample(
-    val sender: String,
-    val body: String,
-    val timestamp: Long,
-    val inspection: SmsProcessingInspection,
-    val alreadyImported: Boolean
-)
-
-data class SmsInboxReport(
-    val scanned: Int,
-    val financialCandidates: Int,
-    val recognizedTransactions: Int,
-    val duplicateTransactions: Int,
-    val contextMessages: Int,
-    val ignoredMessages: Int,
-    val unrecognizedMessages: Int,
-    val skippedNonFinancial: Int,
-    val reasonCounts: Map<SmsProcessingReason, Int>,
-    val samples: List<SmsInboxSample>,
-    val daysBack: Int,
-    val truncated: Boolean
-)
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.coroutineContext
 
 object SmsInboxAnalyzer {
-    suspend fun analyze(
-        context: Context,
-        patterns: List<SmsPatternEntity>,
-        daysBack: Int = 30,
-        maxMessages: Int = 20_000,
-        maxSamples: Int = 160
-    ): SmsInboxReport {
-        val safeDays = daysBack.coerceIn(1, 365)
-        val safeLimit = maxMessages.coerceIn(1, 100_000)
-        val since = System.currentTimeMillis() - safeDays * 24L * 60L * 60L * 1000L
-        val knownKeys = FinanceDatabase.get(context)
-            .transactionDao()
-            .getDedupeKeysSince(since)
-            .toHashSet()
-        val enabledPatterns = patterns.filter { it.enabled }
-        val samples = ArrayList<SmsInboxSample>(maxSamples.coerceAtLeast(0))
-        val reasons = linkedMapOf<SmsProcessingReason, Int>()
-        var scanned = 0
-        var financialCandidates = 0
-        var recognized = 0
-        var duplicates = 0
-        var contexts = 0
-        var ignored = 0
-        var unrecognized = 0
-        var skipped = 0
-        var hitLimit = false
-
-        context.contentResolver.query(
-            Uri.parse("content://sms/inbox"),
-            arrayOf("address", "body", "date"),
-            "date >= ?",
-            arrayOf(since.toString()),
-            "date DESC"
-        )?.use { cursor ->
-            val addressIndex = cursor.getColumnIndexOrThrow("address")
-            val bodyIndex = cursor.getColumnIndexOrThrow("body")
-            val dateIndex = cursor.getColumnIndexOrThrow("date")
-            while (cursor.moveToNext()) {
-                if (scanned >= safeLimit) {
-                    hitLimit = true
-                    break
-                }
-                scanned++
-                val sender = cursor.getString(addressIndex).orEmpty()
-                val body = cursor.getString(bodyIndex).orEmpty()
-                val timestamp = cursor.getLong(dateIndex)
-                val inspection = SmsProcessingInspector.inspect(sender, body, enabledPatterns)
-                val key = Hashing.sha256("$sender|$body|$timestamp")
-                val alreadyImported = key in knownKeys
-
-                when (inspection.outcome) {
-                    SmsProcessingOutcome.TRANSACTION -> {
-                        financialCandidates++
-                        recognized++
-                        if (alreadyImported) duplicates++
-                    }
-
-                    SmsProcessingOutcome.CONTEXT -> {
-                        financialCandidates++
-                        contexts++
-                    }
-
-                    SmsProcessingOutcome.IGNORED -> {
-                        financialCandidates++
-                        ignored++
-                    }
-
-                    SmsProcessingOutcome.UNRECOGNIZED -> {
-                        financialCandidates++
-                        unrecognized++
-                        reasons[inspection.reason] = (reasons[inspection.reason] ?: 0) + 1
-                    }
-
-                    SmsProcessingOutcome.NOT_FINANCIAL -> skipped++
-                }
-
-                if (inspection.outcome != SmsProcessingOutcome.NOT_FINANCIAL && samples.size < maxSamples) {
-                    samples += SmsInboxSample(
-                        sender = sender,
-                        body = body,
-                        timestamp = timestamp,
-                        inspection = inspection,
-                        alreadyImported = alreadyImported
-                    )
-                }
+    internal suspend fun readInbox(context: Context, since: Long, until: Long, limit: Int): Pair<List<InboxSms>, Boolean> {
+        val messages = ArrayList<InboxSms>()
+        var truncated = false
+        val cursor = suspendCancellableCoroutine<Cursor?> { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            try {
+                val result = context.contentResolver.query(Uri.parse("content://sms/inbox"),
+                    arrayOf("_id", "address", "body", "date", "date_sent"), "date >= ? AND date <= ?",
+                    arrayOf(since.toString(), until.toString()), "date DESC, _id DESC", signal)
+                continuation.resume(result) { _, abandoned, _ -> abandoned?.close() }
+            } catch (error: Exception) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+        } ?: error("صندوق پیامک در دسترس نیست")
+        cursor.use {
+            val idIndex = it.getColumnIndexOrThrow("_id")
+            val addressIndex = it.getColumnIndexOrThrow("address")
+            val bodyIndex = it.getColumnIndexOrThrow("body")
+            val dateIndex = it.getColumnIndexOrThrow("date")
+            val sentIndex = it.getColumnIndex("date_sent")
+            while (it.moveToNext()) {
+                coroutineContext.ensureActive()
+                if (messages.size >= limit) { truncated = true; break }
+                messages += InboxSms(it.getLong(idIndex), it.getString(addressIndex).orEmpty(),
+                    it.getString(bodyIndex).orEmpty(), it.getLong(dateIndex),
+                    if (sentIndex >= 0 && !it.isNull(sentIndex)) it.getLong(sentIndex) else null)
             }
         }
-
-        return SmsInboxReport(
-            scanned = scanned,
-            financialCandidates = financialCandidates,
-            recognizedTransactions = recognized,
-            duplicateTransactions = duplicates,
-            contextMessages = contexts,
-            ignoredMessages = ignored,
-            unrecognizedMessages = unrecognized,
-            skippedNonFinancial = skipped,
-            reasonCounts = reasons.toList().sortedByDescending { it.second }.toMap(linkedMapOf()),
-            samples = samples,
-            daysBack = safeDays,
-            truncated = hitLimit
-        )
+        return messages to truncated
     }
+
+    suspend fun prepare(context: Context, patterns: List<SmsPatternEntity>, daysBack: Int = 30,
+        maxMessages: Int = 20_000, maxSamples: Int = 160): SmsImportPlan {
+        val days = daysBack.coerceIn(1, 365)
+        val limit = maxMessages.coerceIn(1, 100_000)
+        val until = System.currentTimeMillis()
+        val since = until - days * 86_400_000L
+        val (messages, truncated) = readInbox(context, since, until, limit)
+        val snapshot = patterns.filter { it.enabled }.toList()
+        val known = FinanceDatabase.get(context).transactionDao().getDedupeKeys().toHashSet()
+        val report = SmsImportPreview.report(messages, snapshot, known, days, truncated, maxSamples) {
+            coroutineContext.ensureActive()
+        }
+        return SmsImportPlan(messages, snapshot, report, since, until, limit)
+    }
+
+    suspend fun analyze(context: Context, patterns: List<SmsPatternEntity>, daysBack: Int = 30,
+        maxMessages: Int = 20_000, maxSamples: Int = 160): SmsInboxReport =
+        prepare(context, patterns, daysBack, maxMessages, maxSamples).report
 }

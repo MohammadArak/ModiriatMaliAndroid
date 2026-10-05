@@ -9,7 +9,7 @@ class FinanceWidgetContentTest {
     fun maskedNeverShowsDigitsOfTheAmount() {
         val content = financeWidgetContent(dailyToman = 0L, overspent = true, daysLeft = 9, pendingCount = 2, masked = true)
         assertEquals("••••••", content.amount)
-        assertEquals("امروز می‌توانید خرج کنید", content.label)
+        assertEquals("برآورد روزانه از خالص ماه", content.label)
         assertEquals("۲ تراکنش منتظر تأیید", content.footer)
     }
 
@@ -22,9 +22,18 @@ class FinanceWidgetContentTest {
 
     @Test
     fun overspentAndNoIncomeHaveTheirOwnLabels() {
-        assertEquals("بودجه این ماه تمام شده", financeWidgetContent(0L, true, 5, 0, false).label)
+        assertEquals("خالص ماه پس از پرداخت‌های پیش رو کافی نیست", financeWidgetContent(0L, true, 5, 0, false).label)
         val empty = financeWidgetContent(null, false, 5, 0, false)
         assertEquals("—", empty.amount)
         assertEquals("برای شروع، پیامک‌ها را وارد کنید", empty.footer)
+    }
+
+    @Test
+    fun maskedLabelDoesNotRevealWhetherIncomeIsMissingOrFlowIsNegative() {
+        val missing = financeWidgetContent(null, false, 5, 0, true)
+        val negative = financeWidgetContent(0L, true, 5, 0, true)
+        assertEquals(missing.label, negative.label)
+        assertEquals(missing.amount, negative.amount)
+        assertEquals(missing.footer, negative.footer)
     }
 }

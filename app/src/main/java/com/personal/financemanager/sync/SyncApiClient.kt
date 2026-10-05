@@ -38,6 +38,9 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
     fun authenticatedCheck(): Boolean = request("GET", "/api/v1/auth/check")
         .optBoolean("ok", false)
 
+    fun supportsRevisionSync(): Boolean = request("GET", "/api/v2/sync/state")
+        .optInt("protocol", 0) == 2
+
     fun push(items: List<TransactionEntity>): PushResult {
         if (items.isEmpty()) return PushResult(0, emptyMap())
         val body = JSONObject().put(
@@ -139,7 +142,7 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
         return ProfileResult(rules, budgets, wealthItems, financialGoals, goalMovements)
     }
 
-    private fun request(
+    internal fun request(
         method: String,
         path: String,
         body: JSONObject? = null,
@@ -166,9 +169,7 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
             val input = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = input?.readUtf8().orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException(
-                    "HTTP $code${if (text.isNotBlank()) ": $text" else ""}"
-                )
+                throw SyncHttpException(code, text)
             }
             return if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {
@@ -180,7 +181,7 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
         BufferedReader(InputStreamReader(this, Charsets.UTF_8)).use { it.readText() }
 }
 
-private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("dedupe_key", dedupeKey)
     put("type", type)
@@ -216,7 +217,7 @@ private fun TransactionEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("deleted_at", deletedAt)
 }
 
-private fun LearningRuleEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun LearningRuleEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("match_type", matchType)
     put("match_value", matchValue)
@@ -231,7 +232,7 @@ private fun LearningRuleEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("deleted_at", deletedAt)
 }
 
-private fun BudgetEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun BudgetEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("category", category)
     put("monthly_limit_toman", monthlyLimitToman)
     put("enabled", enabled)
@@ -240,7 +241,7 @@ private fun BudgetEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("deleted_at", deletedAt)
 }
 
-private fun WealthItemEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun WealthItemEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("kind", kind)
     put("title", title)
@@ -253,7 +254,7 @@ private fun WealthItemEntity.toServerJson(): JSONObject = JSONObject().apply {
     putNullable("deleted_at", deletedAt)
 }
 
-private fun FinancialGoalEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun FinancialGoalEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("title", title)
     put("category", category)
@@ -266,7 +267,7 @@ private fun FinancialGoalEntity.toServerJson(): JSONObject = JSONObject().apply 
     putNullable("deleted_at", deletedAt)
 }
 
-private fun GoalMovementEntity.toServerJson(): JSONObject = JSONObject().apply {
+internal fun GoalMovementEntity.toServerJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("goal_id", goalId)
     put("amount_toman", amountToman)
@@ -300,7 +301,7 @@ private fun JSONObject.nullableLong(key: String): Long? =
 private fun JSONObject.nullableDouble(key: String): Double? =
     if (isNull(key) || !has(key)) null else getDouble(key)
 
-private fun JSONObject.toEntity(): TransactionEntity {
+internal fun JSONObject.toEntity(): TransactionEntity {
     val sender = nullableString("sender").orEmpty()
     val raw = nullableString("raw_sms").orEmpty()
     val txAt = getLong("transaction_at")
@@ -342,7 +343,7 @@ private fun JSONObject.toEntity(): TransactionEntity {
     )
 }
 
-private fun JSONObject.toLearningRule(): LearningRuleEntity = LearningRuleEntity(
+internal fun JSONObject.toLearningRule(): LearningRuleEntity = LearningRuleEntity(
     id = getString("id"),
     matchType = getString("match_type"),
     matchValue = getString("match_value"),
@@ -357,7 +358,7 @@ private fun JSONObject.toLearningRule(): LearningRuleEntity = LearningRuleEntity
     deletedAt = nullableLong("deleted_at")
 )
 
-private fun JSONObject.toBudget(): BudgetEntity = BudgetEntity(
+internal fun JSONObject.toBudget(): BudgetEntity = BudgetEntity(
     category = getString("category"),
     monthlyLimitToman = getLong("monthly_limit_toman"),
     enabled = booleanValue("enabled"),
@@ -366,7 +367,7 @@ private fun JSONObject.toBudget(): BudgetEntity = BudgetEntity(
     deletedAt = nullableLong("deleted_at")
 )
 
-private fun JSONObject.toWealthItem(): WealthItemEntity = WealthItemEntity(
+internal fun JSONObject.toWealthItem(): WealthItemEntity = WealthItemEntity(
     id = getString("id"),
     kind = getString("kind"),
     title = getString("title"),
@@ -379,7 +380,7 @@ private fun JSONObject.toWealthItem(): WealthItemEntity = WealthItemEntity(
     deletedAt = nullableLong("deleted_at")
 )
 
-private fun JSONObject.toFinancialGoal(): FinancialGoalEntity = FinancialGoalEntity(
+internal fun JSONObject.toFinancialGoal(): FinancialGoalEntity = FinancialGoalEntity(
     id = getString("id"),
     title = getString("title"),
     category = getString("category"),
@@ -392,7 +393,7 @@ private fun JSONObject.toFinancialGoal(): FinancialGoalEntity = FinancialGoalEnt
     deletedAt = nullableLong("deleted_at")
 )
 
-private fun JSONObject.toGoalMovement(): GoalMovementEntity = GoalMovementEntity(
+internal fun JSONObject.toGoalMovement(): GoalMovementEntity = GoalMovementEntity(
     id = getString("id"),
     goalId = getString("goal_id"),
     amountToman = getLong("amount_toman"),

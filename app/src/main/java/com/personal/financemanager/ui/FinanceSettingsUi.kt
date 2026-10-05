@@ -65,6 +65,11 @@ import androidx.core.content.ContextCompat
 import com.personal.financemanager.data.LearningRuleEntity
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.sms.SmsImporter
+import kotlinx.coroutines.Job
+import com.personal.financemanager.sms.SmsImportPlan
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.FilterChip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +77,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FinanceSettingsScreen(
     vm: FinanceViewModel,
@@ -92,11 +98,18 @@ internal fun FinanceSettingsScreen(
     var importStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
+    var serverSaving by remember { mutableStateOf(false) }
     var showSmsLab by rememberSaveable { mutableStateOf(false) }
+    var smsLabReport by remember { mutableStateOf<com.personal.financemanager.sms.SmsInboxReport?>(null) }
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
-    var importing by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
+    var importPlan by remember { mutableStateOf<SmsImportPlan?>(null) }
+    var importProgress by remember { mutableStateOf<SmsImporter.Progress?>(null) }
+    var importDays by rememberSaveable { mutableStateOf(30) }
+    var preparingImport by remember { mutableStateOf(false) }
     var hasReadSmsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -117,36 +130,55 @@ internal fun FinanceSettingsScreen(
 
     fun importInbox() {
         if (importing) return
-        scope.launch {
-            importing = true
+        importing = true
+        preparingImport = true
+        importPlan = null
+        importProgress = null
+        importStatus = null
+        importJob = scope.launch {
             try {
-                val imported = withContext(Dispatchers.IO) { SmsImporter.importInbox(context) }
-                importStatus = buildString {
-                    append("از ${MoneyFormatter.toPersianDigits(imported.scanned.toString())} پیامک، ")
-                    append("${MoneyFormatter.toPersianDigits(imported.imported.toString())} تراکنش جدید ثبت شد")
-                    if (imported.duplicates > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.duplicates.toString())} مورد تکراری بود")
-                    }
-                    if (imported.contextMessages > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.contextMessages.toString())} پیام تکمیلی پردازش شد")
-                    }
-                    if (imported.ignoredByRuleOrSafety > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.ignoredByRuleOrSafety.toString())} پیام امنیتی یا مستثنا نادیده گرفته شد")
-                    }
-                    if (imported.unrecognizedFinancial > 0) {
-                        append("؛ ${MoneyFormatter.toPersianDigits(imported.unrecognizedFinancial.toString())} پیام مالی نیازمند الگو است")
-                    }
-                }
+                importPlan = withContext(Dispatchers.IO) { SmsImporter.prepare(context, importDays) }
             } catch (error: CancellationException) {
+                importStatus = "بررسی لغو شد؛ پیامکی از این بررسی ثبت نشد"
                 throw error
             } catch (error: Exception) {
-                importStatus = "ورود پیامک‌ها انجام نشد: ${error.message ?: "دسترسی یا صندوق پیامک را بررسی کن"}"
+                importStatus = "ورود پیامک‌ها انجام نشد: مجوز خواندن و دسترسی به صندوق پیامک را بررسی کن"
             } finally {
                 importing = false
+                preparingImport = false
             }
         }
     }
 
+    fun confirmImport(plan: SmsImportPlan) {
+        if (importing) return
+        importPlan = null
+        importing = true
+        preparingImport = false
+        importJob = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SmsImporter.importPrepared(context, plan) { progress ->
+                        withContext(Dispatchers.Main) { importProgress = progress }
+                    }
+                }
+                importStatus = "${MoneyFormatter.toPersianDigits(result.scanned.toString())} پیامک پردازش شد؛ " +
+                    "${MoneyFormatter.toPersianDigits(result.imported.toString())} تراکنش جدید، " +
+                    "${MoneyFormatter.toPersianDigits(result.duplicates.toString())} مورد قبلاً ثبت‌شده، " +
+                    "${MoneyFormatter.toPersianDigits(result.contextMessages.toString())} پیام تکمیلی و " +
+                    "${MoneyFormatter.toPersianDigits(result.unrecognizedFinancial.toString())} پیام نیازمند بررسی"
+            } catch (error: CancellationException) {
+                importStatus = "پردازش متوقف شد؛ رکوردهای ثبت‌شده حفظ شدند. ادامهٔ خواندن، آن‌ها را دوباره ثبت نمی‌کند."
+                throw error
+            } catch (error: Exception) {
+                importStatus = if (error is com.personal.financemanager.sms.SmsPreviewChangedException) {
+                    "ورود پیامک‌ها انجام نشد: صندوق یا الگوها تغییر کرده‌اند؛ پیش‌نمایش را دوباره بگیر"
+                } else {
+                    "ورود پیامک‌ها انجام نشد: ممکن است بخشی ثبت شده باشد؛ دسترسی را بررسی کن و دوباره پیش‌نمایش بگیر"
+                }
+            } finally { importing = false }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -183,9 +215,18 @@ internal fun FinanceSettingsScreen(
 
     BackHandler(enabled = showSmsLab) {
         showSmsLab = false
+        smsLabReport = null
     }
     BackHandler(enabled = !showSmsLab && section != null) {
         section = null
+    }
+
+    BackHandler(enabled = importing) { importJob?.cancel() }
+    importPlan?.let { plan ->
+        SmsImportPreviewDialog(plan.report,
+            "از ${PersianDateFormatter.dateTimeLabel(plan.since)} تا ${PersianDateFormatter.dateTimeLabel(plan.until)}",
+            onConfirm = { confirmImport(plan) }, onDismiss = { importPlan = null },
+            onReviewUnknown = { smsLabReport = plan.report; importPlan = null; showSmsLab = true })
     }
 
     if (showSmsLab) {
@@ -197,7 +238,9 @@ internal fun FinanceSettingsScreen(
             onRequestReadPermission = {
                 permissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS))
             },
-            onBack = { showSmsLab = false }
+            onBack = { showSmsLab = false; smsLabReport = null },
+            daysBack = smsLabReport?.daysBack ?: importDays,
+            initialReport = smsLabReport
         )
         return
     }
@@ -273,6 +316,13 @@ internal fun FinanceSettingsScreen(
                     title = "وارد کردن پیامک‌های قبلی",
                     subtitle = "تاریخچه مالی را از صندوق پیامک گوشی بساز"
                 ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(7, 30, 90, 365).forEach { days ->
+                            FilterChip(selected = importDays == days, enabled = !importing,
+                                onClick = { importDays = days; importPlan = null },
+                                label = { Text("${MoneyFormatter.toPersianDigits(days.toString())} روز") })
+                        }
+                    }
                     OutlinedButton(
                         enabled = !importing,
                         onClick = {
@@ -288,10 +338,17 @@ internal fun FinanceSettingsScreen(
                         if (importing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال بررسی صندوق پیامک…")
+                            Text(if (preparingImport) "در حال آماده‌کردن پیش‌نمایش…" else "در حال پردازش پیامک‌ها…")
                         } else {
-                            Text("وارد کردن پیامک‌های ۳۰ روز اخیر")
+                            Text("پیش‌نمایش پیامک‌های ${MoneyFormatter.toPersianDigits(importDays.toString())} روز اخیر")
                         }
+                    }
+                    if (importing) {
+                        importProgress?.let { progress ->
+                            Text("${MoneyFormatter.toPersianDigits(progress.scanned.toString())} از ${MoneyFormatter.toPersianDigits(progress.total.toString())} پیامک پردازش شد",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { importJob?.cancel() }) { Text(if (preparingImport) "لغو بررسی" else "توقف پردازش") }
                     }
                     importStatus?.let {
                         val failed = it.startsWith("ورود پیامک‌ها انجام نشد")
@@ -318,6 +375,7 @@ internal fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = url,
                             onValueChange = { url = it },
+                            enabled = !serverSaving,
                             label = { Text("آدرس HTTPS سرور") },
                             supportingText = {
                                 if (url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true)) {
@@ -333,6 +391,7 @@ internal fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
+                            enabled = !serverSaving,
                             label = { Text(if (hasSavedKey) "API Key جدید (اختیاری)" else "API Key") },
                             supportingText = {
                                 if (hasSavedKey && apiKey.isBlank()) Text("کلید ذخیره‌شده امن باقی می‌ماند")
@@ -352,38 +411,59 @@ internal fun FinanceSettingsScreen(
                         ) {
                             Button(
                                 modifier = Modifier.weight(1f),
-                                enabled = serverInputValid,
+                                enabled = serverInputValid && !serverSaving,
                                 onClick = {
-                                    vm.saveServer(url.trim(), apiKey)
-                                    apiKey = ""
-                                    serverStatus = "تنظیمات سرور ذخیره شد"
-                                    serverStatusIsError = false
+                                    serverSaving = true
+                                    vm.saveServer(url.trim(), apiKey) { ok, message ->
+                                        if (ok) apiKey = ""
+                                        serverStatus = message
+                                        serverStatusIsError = !ok
+                                        serverSaving = false
+                                    }
                                 }
                             ) { Text("ذخیره") }
                             OutlinedButton(
                                 modifier = Modifier.weight(1f),
-                                enabled = serverInputValid,
+                                enabled = serverInputValid && !serverSaving,
                                 onClick = {
-                                    vm.saveServer(url.trim(), apiKey)
-                                    apiKey = ""
-                                    vm.testServer { ok, message ->
-                                        serverStatus = message
-                                        serverStatusIsError = !ok
+                                    serverSaving = true
+                                    vm.saveServer(url.trim(), apiKey) { saved, saveMessage ->
+                                        if (!saved) {
+                                            serverStatus = saveMessage
+                                            serverStatusIsError = true
+                                            serverSaving = false
+                                        } else {
+                                            apiKey = ""
+                                            vm.testServer { ok, message ->
+                                                serverStatus = message
+                                                serverStatusIsError = !ok
+                                                serverSaving = false
+                                            }
+                                        }
                                     }
                                 }
                             ) { Text("تست اتصال") }
                         }
                         FilledTonalButton(
                             onClick = vm::syncNow,
-                            enabled = httpsValid && hasSavedKey,
+                            enabled = httpsValid && hasSavedKey && !serverSaving,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(" همگام‌سازی اکنون")
                         }
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(android.content.Intent(context,
+                                    com.personal.financemanager.sync.SyncConflictsActivity::class.java))
+                            },
+                            enabled = httpsValid && hasSavedKey && !serverSaving,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("بررسی تعارض‌ها و انتخاب نسخه") }
                         if (hasSavedKey || initialUrl.isNotBlank()) {
                             TextButton(
                                 onClick = { showClearServerConfirm = true },
+                                enabled = !serverSaving,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("قطع اتصال و حذف کلید ذخیره‌شده", color = MaterialTheme.colorScheme.error)
@@ -504,11 +584,13 @@ internal fun FinanceSettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        vm.clearServer()
-                        url = ""
-                        apiKey = ""
-                        serverStatus = "اتصال سرور پاک شد"
-                        serverStatusIsError = false
+                        serverSaving = true
+                        vm.clearServer { ok, message ->
+                            if (ok) { url = ""; apiKey = "" }
+                            serverStatus = message
+                            serverStatusIsError = !ok
+                            serverSaving = false
+                        }
                         showClearServerConfirm = false
                     }
                 ) { Text("قطع اتصال", color = MaterialTheme.colorScheme.error) }

@@ -11,10 +11,12 @@ object PrivacyRuntime {
         appContext = context.applicationContext
     }
 
-    fun rawSmsForLocalStorage(value: String?): String {
+    fun rawSmsForLocalStorage(value: String?, receivedAt: Long? = null): String {
         val context = appContext ?: return value.orEmpty()
         val settings = PrivacyPreferences.get(context)
-        return if (settings.storeRawSmsLocally && settings.rawSmsRetentionDays != 0) value.orEmpty() else ""
+        val days = settings.rawSmsRetentionDays
+        val expired = receivedAt != null && days > 0 && receivedAt < System.currentTimeMillis() - days.toLong() * 86_400_000L
+        return if (settings.storeRawSmsLocally && days != 0 && !expired) value.orEmpty() else ""
     }
 
     fun rawSmsForSync(value: String?): String {

@@ -7,6 +7,9 @@ import androidx.room.Query
 
 @Dao
 interface SmsContextDao {
+    @Query("SELECT COUNT(*) FROM sms_contexts WHERE matchedTransactionId = :transactionId")
+    suspend fun linkedCount(transactionId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(context: SmsContextEntity): Long
 
@@ -29,6 +32,13 @@ interface SmsContextDao {
         targetTime: Long
     ): List<SmsContextEntity>
 
-    @Query("UPDATE sms_contexts SET matchedTransactionId = :transactionId WHERE id = :contextId")
-    suspend fun markMatched(contextId: String, transactionId: String)
+    @Query("SELECT * FROM sms_contexts WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): SmsContextEntity?
+
+    @Query("""
+        UPDATE sms_contexts SET matchedTransactionId = :transactionId
+        WHERE id = :contextId AND matchedTransactionId IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sms_contexts WHERE matchedTransactionId = :transactionId)
+    """)
+    suspend fun markMatched(contextId: String, transactionId: String): Int
 }
