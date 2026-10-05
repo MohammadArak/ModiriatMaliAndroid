@@ -171,11 +171,12 @@ interface TransactionDao {
         """
         UPDATE transactions
         SET suggestedCategory = :category, suggestedReason = :reason, suggestionConfidence = :confidence,
-            updatedAt = :updatedAt
-        WHERE id = :id AND status = 'PENDING'
+            syncStatus = :syncStatus, updatedAt = :updatedAt
+        WHERE id = :id AND status = 'PENDING' AND deletedAt IS NULL AND updatedAt = :expectedUpdatedAt
         """
     )
-    suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?, updatedAt: Long)
+    suspend fun updateSuggestion(id: String, category: String?, reason: String?, confidence: Double?,
+        syncStatus: String, updatedAt: Long, expectedUpdatedAt: Long): Int
 
     @Query("UPDATE transactions SET tags = :tags, splits = :splits, syncStatus = :syncStatus, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateTagsAndSplits(id: String, tags: String?, splits: String?, syncStatus: String, updatedAt: Long)

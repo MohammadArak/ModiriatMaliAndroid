@@ -567,23 +567,33 @@ class TransactionRepository internal constructor(
         if (tx.contextKind != null || tx.type == "TRANSFER") return
         val suggestion = PersonalCategoryModel.suggest(tx, confirmedHistory()) ?: return
         if (tx.suggestedCategory == null || suggestion.confidence > (tx.suggestionConfidence ?: 0.0)) {
-            dao.updateSuggestion(tx.id, suggestion.category, suggestion.reason, suggestion.confidence, System.currentTimeMillis())
+            updateSuggestionLocked(tx, suggestion)
         }
     }
 
-    /** Re-suggests every pending transaction after the user confirms or corrects one. */
-    suspend fun refreshPendingSuggestions() {
+    /** Re-suggest and retain dispatch intent atomically; one post-commit request per changed batch. */
+    suspend fun refreshPendingSuggestions() = database.withFinancialTransaction {
         val now = System.currentTimeMillis()
         val history = confirmedHistory()
         val rules = learningRepo.userRules()
+        var needsSync = false
         dao.getPendingSince(now - PENDING_REFRESH_DAYS * DAY_MS).forEach { tx ->
             val next = bestSuggestion(tx, history, rules) ?: return@forEach
-            if (next.category != tx.suggestedCategory || next.reason != tx.suggestedReason ||
-                next.confidence != tx.suggestionConfidence
-            ) {
-                dao.updateSuggestion(tx.id, next.category, next.reason, next.confidence, now)
-            }
+            if (updateSuggestionLocked(tx, next) && nextSyncStatus(tx) == "PENDING") needsSync = true
         }
+        scheduleSyncIfNeeded(if (needsSync) "PENDING" else "LOCAL_ONLY")
+    }
+
+    /** Caller owns the Room transaction; never modify reviewed/deleted or exhausted revisions. */
+    private suspend fun updateSuggestionLocked(tx: TransactionEntity, next: SmartTransactionSuggestion): Boolean {
+        if (tx.status != "PENDING" || tx.deletedAt != null || tx.updatedAt == Long.MAX_VALUE ||
+            (next.category == tx.suggestedCategory && next.reason == tx.suggestedReason &&
+                next.confidence == tx.suggestionConfidence)) return false
+        val syncStatus = nextSyncStatus(tx)
+        val changed = dao.updateSuggestion(tx.id, next.category, next.reason, next.confidence, syncStatus,
+            maxOf(System.currentTimeMillis(), tx.updatedAt + 1L), tx.updatedAt) == 1
+        if (changed) database.recordSyncDispatchIntent(syncStatus == "PENDING")
+        return changed
     }
 
     private companion object {

@@ -3,7 +3,7 @@ package com.personal.financemanager.sync
 import android.content.Context
 import androidx.room.withTransaction
 import com.personal.financemanager.data.FinanceDatabase
-import com.personal.financemanager.data.SyncDispatchJournal
+import com.personal.financemanager.data.recoverPendingTransactionSyncIntent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,8 +65,11 @@ object SyncScheduler {
                         val session = prefs.syncSession(config)
                         val database = FinanceDatabase.get(appContext)
                         database.withTransaction {
-                            prefs.syncSession() == session &&
-                                SyncDispatchJournal(database.openHelper.writableDatabase).pendingGeneration() != null
+                            if (prefs.syncSession() != session) false
+                            else {
+                                val pending = database.recoverPendingTransactionSyncIntent()
+                                prefs.syncSession() == session && pending
+                            }
                         }
                     }
                 },
