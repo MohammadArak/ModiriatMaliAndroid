@@ -138,11 +138,11 @@ class SyncSchedulingCheckpointJournalTest {
     }
 
 
-    @Test fun rejectedNewerWriteCannotBeHiddenByEarlierQueuedSuccessfulWrites() {
+    @Test fun rejectedOtherChannelCannotBeHiddenByEarlierQueuedSuccessfulWrites() {
         val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
         val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, {}, failure); queue.drain()
         journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, true))
-        queue.reject = true; journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(2, false))
+        queue.reject = true; journal.record(SyncSchedulingChannel.PERIODIC, SyncSchedulingCheckpoint(1, false))
         assertTrue(failure.value); queue.reject = false; queue.drain()
         assertTrue(failure.value); assertEquals(SyncSchedulingFlags(true), store.flags)
         journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(3, false)); queue.drain()
