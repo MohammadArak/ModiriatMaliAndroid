@@ -500,47 +500,56 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         minToman: Long?,
         maxToman: Long?,
         category: String,
-        replacingRuleId: String? = null,
-        onComplete: (Boolean) -> Unit = {}
+        expected: com.personal.financemanager.data.LearningRuleEntity? = null,
+        onComplete: (com.personal.financemanager.data.LearningRuleUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
             val label = com.personal.financemanager.data.UserCategoryRule.describe(merchantContains, minToman, maxToman) {
                 MoneyFormatter.fullToman(it)
             } + " ← $category"
-            // Insert the replacement and retire its old condition in one database transaction.
-            val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label, replacingRuleId)
-            if (saved != null) {
-                withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
-                SyncScheduler.enqueueNow(getApplication())
-            }
-            onComplete(saved != null)
-        }
-    }
-
-    fun deleteLearningRule(id: String) {
-        viewModelScope.launch {
-            learningRepo.delete(id)
-            SyncScheduler.enqueueNow(getApplication())
+            val receipt = try {
+                learningRepo.saveUserRuleWithUndo(expected, merchantContains, minToman, maxToman, category, label)
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { null }
+            if (receipt != null) afterLearningRuleCommit()
+            onComplete(receipt)
         }
     }
 
     fun deleteLearningRule(
         rule: LearningRuleEntity,
-        onComplete: () -> Unit = {}
+        onComplete: (com.personal.financemanager.data.LearningRuleUndoReceipt?) -> Unit
     ) {
         viewModelScope.launch {
-            learningRepo.delete(rule.id)
-            withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
-            SyncScheduler.enqueueNow(getApplication())
-            onComplete()
+            val receipt = try { learningRepo.deleteWithUndo(rule) }
+            catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { null }
+            if (receipt != null) afterLearningRuleCommit()
+            onComplete(receipt)
         }
     }
 
-    fun restoreLearningRule(rule: LearningRuleEntity) {
+    fun restoreLearningRule(
+        receipt: com.personal.financemanager.data.LearningRuleUndoReceipt,
+        onComplete: (Boolean) -> Unit
+    ) {
         viewModelScope.launch {
-            learningRepo.restore(rule)
-            SyncScheduler.enqueueNow(getApplication())
+            val restored = try { learningRepo.undo(receipt) }
+            catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { false }
+            if (restored) afterLearningRuleCommit()
+            onComplete(restored)
         }
+    }
+
+    /** A refresh/scheduling failure cannot turn an already committed rule change into a failed save. */
+    private suspend fun afterLearningRuleCommit() {
+        try { withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() } }
+        catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (_: Exception) { /* Durable intent remains; never repeat the rule mutation. */ }
+        try { SyncScheduler.enqueueNow(getApplication()) }
+        catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (_: Exception) { /* Durable intent remains for startup/explicit recovery. */ }
     }
 
     fun savePattern(

@@ -1,9 +1,5 @@
-# APK آزمایشی مرحله۲۷ — 2026-10-05
+# APK آزمایشی مرحله۲۸
 
-ساخت 00578e1ccdbdf90323d950ea2a0ccd668a21190a؛ ModiriatMali-experimental.apk در experimental-apk-00578e1c. package مستقل com.personal.financemanager.experimental؛2.6.0-test/code27 و امضا برابر مرحله۲۶. نصب/ارتقا واقعی هنوز تأیید نشده؛ نسخه قبلی را برای آزمون upgrade حذف نکنید.
+در انتظار ساخت تازه self-hosted Linux/x64؛ APK قبلی پذیرش این تغییر نیست. package مستقل com.personal.financemanager.experimental؛2.6.0-test/code27. نصب/ارتقا/TalkBack/navigation و دوکلاینت staging هنوز پذیرش نشده.
 
-قوانین دسته‌بندی و یادگیری و اقساط، داده و درخواست پایدار همگام‌سازی را با هم ذخیره می‌کنند. ویرایش شرط قانون، نسخه جدید و بازنشسته‌کردن نسخه قبلی را در یک تراکنش انجام می‌دهد. undo قانون هنوز snapshot قدیمی است و حفاظت در برابر تغییر نسخه کار بعدی است. callback فوری scheduling UI تغییر نکرده؛ ثبت intent تأیید server یا per-row ACK نیست. تغییر بصری production نداریم.
-
-۵۶۲برنامه،۴۸سرور،۹CI و۸۴رابط موفق؛۲۷۵native فقط کامپایل/صفر اجرا به دلیل KVMerrno13. SQLCipher دستگاه، install/upgrade، kill/WorkManager/notification، TalkBack/navigation و staging دوکلاینت باقی‌اند. APK آزمایشی و PR45draft؛ پذیرش release انجام نشده.
-
-SHA256 APK a126818ff842752a2b2f105a454d241df424641b4b5e9a250c0ed757fc3b4ffc. فایل AI_CONTINUATION_HANDOFF_CURRENT_FA.md کنار APK/ریشه خروجی، مراحل انجام‌شده، باقی‌مانده و خطاها را دارد؛ اسناد جاری از snapshot داخل artifact تازه‌ترند. private SMS در بسته نیست.
+قانون دستی/یادگیری اکنون receipt یک یا دو ردیف و undo امن نسخه دارد؛ فرم ناموفق باز و خطا inline، حذف ردشده بدون false undo. receipt فقط RAM و همان DB instance است؛ بعد از restart/reopen معتبر نیست. schema10/backup/server تغییر ندارد. privateSMS خارج بسته؛ main/PR45draft/merge/release/deploy/runneradmin حفظ شوند. CURRENT و guide پس از کنترل artifact به‌روز می‌شوند.

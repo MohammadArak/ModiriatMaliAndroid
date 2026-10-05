@@ -376,37 +376,29 @@ internal fun FinanceSmsLabScreen(
         }
 
         ruleToEdit?.let { entity ->
-            val parsed = com.personal.financemanager.data.UserCategoryRule.from(entity)
-            UserRuleDialog(
+            LearningRuleEditorDialog(
+                expected = entity,
                 onDismiss = { ruleToEdit = null },
-                onSave = { merchant, min, max, category ->
-                    ruleToEdit = null
-                    vm.saveUserRule(merchant, min, max, category, replacingRuleId = entity.id) { saved ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(if (saved) "قانون به‌روز شد" else "نام پذیرنده خالی است")
-                        }
-                    }
+                onSave = { expected, merchant, min, max, category, done ->
+                    vm.saveUserRule(merchant, min, max, category, expected = expected, onComplete = done)
                 },
-                initialMerchant = parsed?.merchantContains.orEmpty(),
-                initialMinToman = parsed?.minToman,
-                initialMaxToman = parsed?.maxToman,
-                initialCategory = entity.category,
-                editing = true
+                onSaved = { receipt ->
+                    ruleToEdit = null
+                    scope.showLearningRuleUndo(snackbarHostState, "قانون به‌روز شد", receipt, vm::restoreLearningRule)
+                }
             )
         }
 
         if (userRuleDialogOpen) {
-            UserRuleDialog(
+            LearningRuleEditorDialog(
+                expected = null,
                 onDismiss = { userRuleDialogOpen = false },
-                onSave = { merchant, min, max, category ->
+                onSave = { expected, merchant, min, max, category, done ->
+                    vm.saveUserRule(merchant, min, max, category, expected = expected, onComplete = done)
+                },
+                onSaved = { receipt ->
                     userRuleDialogOpen = false
-                    vm.saveUserRule(merchant, min, max, category) { saved ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (saved) "قانون ذخیره شد و پیشنهادهای منتظر تأیید به‌روز شدند" else "نام پذیرنده خالی است"
-                            )
-                        }
-                    }
+                    scope.showLearningRuleUndo(snackbarHostState, "قانون ذخیره شد", receipt, vm::restoreLearningRule)
                 }
             )
         }
@@ -482,28 +474,14 @@ internal fun FinanceSmsLabScreen(
     }
 
     ruleToForget?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { ruleToForget = null },
-            title = { Text("این یادگیری فراموش شود؟") },
-            text = { Text("قاعده «${maskSensitiveSms(rule.displayValue)} ← ${rule.category}» حذف می‌شود و تراکنش‌های قبلی تغییر نمی‌کنند.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        ruleToForget = null
-                        vm.deleteLearningRule(rule) {
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "قاعده شخصی فراموش شد",
-                                    actionLabel = "بازگردانی",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) vm.restoreLearningRule(rule)
-                            }
-                        }
-                    }
-                ) { Text("فراموش کن", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { ruleToForget = null }) { Text("انصراف") } }
+        LearningRuleDeletionDialog(
+            expected = rule,
+            onDismiss = { ruleToForget = null },
+            onDelete = vm::deleteLearningRule,
+            onDeleted = { receipt ->
+                ruleToForget = null
+                scope.showLearningRuleUndo(snackbarHostState, "قاعده شخصی فراموش شد", receipt, vm::restoreLearningRule)
+            }
         )
     }
 }

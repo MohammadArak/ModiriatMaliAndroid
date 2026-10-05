@@ -79,7 +79,9 @@ internal fun UserRuleDialog(
     initialMinToman: Long? = null,
     initialMaxToman: Long? = null,
     initialCategory: String = "",
-    editing: Boolean = false
+    editing: Boolean = false,
+    errorMessage: String? = null,
+    saving: Boolean = false
 ) {
     var merchant by rememberSaveable { mutableStateOf(initialMerchant) }
     var minText by rememberSaveable { mutableStateOf(initialMinToman?.toString().orEmpty()) }
@@ -88,13 +90,14 @@ internal fun UserRuleDialog(
     val min = parseToman(minText)
     val max = parseToman(maxText)
     val rangeValid = min == null || max == null || min <= max
-    val canSave = merchant.isNotBlank() && category.isNotBlank() && rangeValid
+    val canSave = !saving && merchant.isNotBlank() && category.isNotBlank() && rangeValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (editing) "ویرایش قانون" else "قانون دسته‌بندی") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it.take(40) },
@@ -140,6 +143,6 @@ internal fun UserRuleDialog(
         confirmButton = {
             TextButton(onClick = { onSave(merchant.trim(), min, max, category) }, enabled = canSave) { Text("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("انصراف") } }
     )
 }

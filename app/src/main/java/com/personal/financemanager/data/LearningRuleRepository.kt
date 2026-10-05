@@ -10,6 +10,7 @@ import com.personal.financemanager.sync.SyncStateStore
 import com.personal.financemanager.parser.GenericBankSmsParser
 import com.personal.financemanager.parser.SmartTransactionSuggestion
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import kotlin.math.min
 
@@ -32,11 +33,6 @@ class LearningRuleRepository internal constructor(
 
     suspend fun delete(id: String) = database.withTransaction {
         retireRule(id)
-    }
-
-    suspend fun restore(rule: LearningRuleEntity) = database.withTransaction {
-        val current = dao.findById(rule.id)
-        persistRule(rule.copy(updatedAt = nextRevision(current?.updatedAt ?: rule.updatedAt), deletedAt = null))
     }
 
     /** Local rule writes and their scheduling intent share the caller's Room transaction. */
@@ -225,6 +221,74 @@ class LearningRuleRepository internal constructor(
         persistRule(rule)
         if (replacing != null && replacing.id != rule.id) retireRule(replacing.id)
         rule
+    }
+
+    /** UI operations issue a receipt only after their standalone Room transaction commits. */
+    suspend fun saveUserRuleWithUndo(
+        expected: LearningRuleEntity?,
+        merchantContains: String,
+        minToman: Long?,
+        maxToman: Long?,
+        category: String,
+        label: String
+    ): LearningRuleUndoReceipt? {
+        database.requireStandaloneFinancialAction()
+        if (merchantContains.isBlank() || category.isBlank() || (minToman != null && minToman < 0) ||
+            (maxToman != null && maxToman < 0) || (minToman != null && maxToman != null && minToman > maxToman)) return null
+        return database.withTransaction {
+            if (expected != null && (expected.deletedAt != null || expected.matchType != UserCategoryRule.MATCH_TYPE ||
+                    dao.findById(expected.id) != expected)) return@withTransaction null
+            val value = UserCategoryRule.encode(merchantContains, minToman, maxToman)
+            if (value.startsWith("contains=;")) return@withTransaction null
+            val target = dao.findAny(UserCategoryRule.MATCH_TYPE, value)
+            val before = listOfNotNull(expected, target).distinctBy { it.id }.sortedBy { it.id }
+            if (before.any { it.updatedAt == Long.MAX_VALUE }) return@withTransaction null
+            val saved = saveUserRule(merchantContains, minToman, maxToman, category, label, expected?.id)
+                ?: return@withTransaction null
+            val ids = (before.map { it.id } + saved.id).distinct().sorted()
+            val after = ids.map { requireNotNull(dao.findById(it)) }
+            LearningRuleUndoReceipt(database, before, after)
+        }
+    }
+
+    suspend fun deleteWithUndo(expected: LearningRuleEntity): LearningRuleUndoReceipt? {
+        database.requireStandaloneFinancialAction()
+        return database.withTransaction {
+            if (expected.deletedAt != null || InstallmentPlanRule.isPlan(expected) ||
+                    expected.updatedAt == Long.MAX_VALUE || dao.findById(expected.id) != expected) return@withTransaction null
+            delete(expected.id)
+            LearningRuleUndoReceipt(database, listOf(expected), listOf(requireNotNull(dao.findById(expected.id))))
+        }
+    }
+
+    suspend fun undo(receipt: LearningRuleUndoReceipt): Boolean {
+        database.requireStandaloneFinancialAction()
+        if (receipt.database !== database) return false
+        return receipt.mutex.withLock {
+            if (receipt.consumed) return@withLock false
+            val restored = database.withTransaction {
+                val before = receipt.before.associateBy { it.id }
+                if (receipt.after.isEmpty() || receipt.after.size > 2 || before.size != receipt.before.size ||
+                    receipt.after.map { it.id }.toSet().size != receipt.after.size ||
+                    !receipt.after.map { it.id }.containsAll(before.keys)) return@withTransaction false
+                val changes = receipt.after.map { after ->
+                    if (dao.findById(after.id) != after || dao.findAny(after.matchType, after.matchValue) != after ||
+                            after.updatedAt == Long.MAX_VALUE || InstallmentPlanRule.isPlan(after)) return@withTransaction false
+                    val previous = before[after.id]
+                    if (previous != null && (previous.matchType != after.matchType || previous.matchValue != after.matchValue ||
+                            previous.createdAt != after.createdAt)) return@withTransaction false
+                    val now = nextRevision(after.updatedAt)
+                    if (previous == null) after.copy(updatedAt = now, deletedAt = now)
+                    else after.copy(displayValue = previous.displayValue, category = previous.category, reason = previous.reason,
+                        confirmations = previous.confirmations, corrections = previous.corrections, confidence = previous.confidence,
+                        updatedAt = now, deletedAt = previous.deletedAt)
+                }
+                changes.forEach { persistRule(it) }
+                true
+            }
+            if (restored) receipt.consumed = true
+            restored
+        }
     }
 
     suspend fun suggestionFor(transaction: TransactionEntity): SmartTransactionSuggestion? {

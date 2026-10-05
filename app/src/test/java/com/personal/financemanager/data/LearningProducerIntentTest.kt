@@ -105,9 +105,9 @@ class LearningProducerIntentTest {
         assertEquals(listOf(old), rows()); assertEquals(generation, pending())
     }
     @Test(timeout = 10000) fun ruleDeletionAndRestoreEachAdvanceIntentAcrossReopen() = runBlocking {
-        val old = user(); val first = pending(); repo.delete(old.id); val second = pending()
+        val old = user(); val first = pending(); val receipt = requireNotNull(repo.deleteWithUndo(old)); val second = pending()
         assertNotEquals(first, second); assertNotNull(db.learningRuleDao().findById(old.id)?.deletedAt)
-        repo.restore(old); val third = pending(); assertNotEquals(second, third); reopen()
+        assertTrue(repo.undo(receipt)); val third = pending(); assertNotEquals(second, third); reopen()
         val restored = rows().single(); assertEquals(old.copy(updatedAt = restored.updatedAt), restored)
         assertTrue(restored.updatedAt > old.updatedAt); assertEquals(third, pending())
     }
@@ -121,12 +121,12 @@ class LearningProducerIntentTest {
         assertEquals(listOf(old), rows()); assertEquals(generation, pending())
     }
     @Test(timeout = 10000) fun failedRestoreIntentWriteKeepsTombstone() = runBlocking {
-        val old = user(); repo.delete(old.id); val before = rows(); val generation = pending()
-        rejectMarker(); failed { repo.restore(old) }; reopen(); assertEquals(before, rows()); assertEquals(generation, pending())
+        val old = user(); val receipt = requireNotNull(repo.deleteWithUndo(old)); val before = rows(); val generation = pending()
+        rejectMarker(); failed { repo.undo(receipt) }; reopen(); assertEquals(before, rows()); assertEquals(generation, pending())
     }
     @Test(timeout = 10000) fun exhaustedRuleRevisionCannotDeleteRestoreOrEdit() = runBlocking {
         val old = user(); val max = old.copy(updatedAt = Long.MAX_VALUE); db.learningRuleDao().upsert(max); val generation = pending()
-        failed { repo.delete(old.id) }; failed { repo.restore(old) }; failed { user() }
+        failed { repo.delete(old.id) }; assertNull(repo.deleteWithUndo(max)); failed { user() }
         assertEquals(listOf(max), rows()); assertEquals(generation, pending())
     }
     @Test(timeout = 10000) fun learningCountersAndIntentAreAtomicAndSurviveReopen() = runBlocking {

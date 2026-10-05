@@ -401,13 +401,15 @@ private fun FinanceManagerContent(
     }
 
     ruleDraft?.let { (merchant, category) ->
-        UserRuleDialog(
+        LearningRuleEditorDialog(
+            expected = null,
             onDismiss = { ruleDraft = null },
-            onSave = { name, min, max, chosen ->
+            onSave = { expected, name, min, max, chosen, done ->
+                vm.saveUserRule(name, min, max, chosen, expected = expected, onComplete = done)
+            },
+            onSaved = { receipt ->
                 ruleDraft = null
-                vm.saveUserRule(name, min, max, chosen) { saved ->
-                    if (saved) scope.launch { snackbarHostState.showSnackbar("قانون ذخیره شد؛ از این به بعد خودکار اعمال می‌شود") }
-                }
+                scope.showLearningRuleUndo(snackbarHostState, "قانون ذخیره شد", receipt, vm::restoreLearningRule)
             },
             initialMerchant = merchant,
             initialCategory = category
