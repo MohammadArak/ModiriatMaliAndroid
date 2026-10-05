@@ -30,13 +30,32 @@ class LearningRuleRepository internal constructor(
     fun observeAll(): Flow<List<LearningRuleEntity>> = dao.observeAll()
     suspend fun getAll(): List<LearningRuleEntity> = dao.getAll()
 
-    suspend fun delete(id: String) {
-        val now = System.currentTimeMillis()
-        dao.markDeleted(id, now, now)
+    suspend fun delete(id: String) = database.withTransaction {
+        retireRule(id)
     }
 
-    suspend fun restore(rule: LearningRuleEntity) {
-        dao.upsert(rule.copy(updatedAt = System.currentTimeMillis(), deletedAt = null))
+    suspend fun restore(rule: LearningRuleEntity) = database.withTransaction {
+        val current = dao.findById(rule.id)
+        persistRule(rule.copy(updatedAt = nextRevision(current?.updatedAt ?: rule.updatedAt), deletedAt = null))
+    }
+
+    /** Local rule writes and their scheduling intent share the caller's Room transaction. */
+    private suspend fun persistRule(rule: LearningRuleEntity) {
+        dao.upsert(rule)
+        database.recordSyncDispatchIntent()
+    }
+
+    private suspend fun retireRule(id: String) {
+        val current = dao.findById(id) ?: return
+        if (current.deletedAt != null) return
+        val now = nextRevision(current.updatedAt)
+        dao.markDeleted(id, now, now)
+        database.recordSyncDispatchIntent()
+    }
+
+    private fun nextRevision(previous: Long? = null): Long {
+        check(previous != Long.MAX_VALUE) { "Rule revision is exhausted" }
+        return maxOf(System.currentTimeMillis(), (previous ?: 0L) + 1L)
     }
 
     suspend fun userRules(): List<UserCategoryRule> = dao.getAll().mapNotNull(UserCategoryRule::from)
@@ -48,9 +67,7 @@ class LearningRuleRepository internal constructor(
         database.requireStandaloneFinancialAction()
         val (series, changed) = SyncV2Coordinator.withStableProfile {
             database.withTransaction {
-                val reconciled = reconcileInstallmentsLocked()
-                database.recordSyncDispatchIntent(reconciled.second)
-                reconciled
+                reconcileInstallmentsLocked()
             }
         }
         if (changed) syncDispatch.request()
@@ -76,15 +93,14 @@ class LearningRuleRepository internal constructor(
         migrated.forEach { (id, legacy) ->
             val old = rules.single { it.matchType == InstallmentPlanRule.MATCH_TYPE && it.matchValue == legacy.first }
             setInstallmentTotal(id, legacy.second, series.first { it.id == id }.title)
-            val now = System.currentTimeMillis()
-            dao.markDeleted(old.id, now, now)
+            retireRule(old.id)
             changed = true
         }
         // An ambiguous old setting is never assigned later merely because another loan disappears.
         rules.filter { it.matchType == InstallmentPlanRule.MATCH_TYPE && it.deletedAt == null &&
             !it.matchValue.startsWith("PLAN:") && it.reason != InstallmentPlanRule.REVIEW_REASON &&
             migrated.values.none { old -> old.first == it.matchValue } }.forEach { old ->
-            dao.upsert(old.copy(reason = InstallmentPlanRule.REVIEW_REASON, updatedAt = System.currentTimeMillis()))
+            persistRule(old.copy(reason = InstallmentPlanRule.REVIEW_REASON, updatedAt = nextRevision(old.updatedAt)))
             changed = true
         }
         return series to changed
@@ -98,8 +114,7 @@ class LearningRuleRepository internal constructor(
         val plan = plans.firstOrNull { it.id == planId } ?: return@withTransaction false
         if (total != null && total < plan.paidCount) return@withTransaction false
         setInstallmentTotal(planId, total, title)
-        val now = System.currentTimeMillis()
-        dao.markDeleted(old.id, now, now)
+        retireRule(old.id)
         true
     }
 
@@ -115,8 +130,8 @@ class LearningRuleRepository internal constructor(
     private suspend fun bindPayment(tx: TransactionEntity, planId: String, title: String) {
         val old = dao.findAny(InstallmentPlanRule.PAYMENT_MATCH_TYPE, tx.dedupeKey)
         if (old?.deletedAt == null && old?.reason == planId) return
-        val now = System.currentTimeMillis()
-        dao.upsert(LearningRuleEntity(
+        val now = nextRevision(old?.updatedAt)
+        persistRule(LearningRuleEntity(
             id = old?.id ?: UUID.nameUUIDFromBytes((InstallmentPlanRule.PAYMENT_MATCH_TYPE + "|" + tx.dedupeKey).toByteArray(Charsets.UTF_8)).toString(),
             matchType = InstallmentPlanRule.PAYMENT_MATCH_TYPE, matchValue = tx.dedupeKey,
             displayValue = title, category = com.personal.financemanager.parser.SmartTransactionClassifier.CATEGORY_INSTALLMENTS,
@@ -150,14 +165,14 @@ class LearningRuleRepository internal constructor(
     }
 
     /** Saves (or with a null/zero total, retires) the length of one instalment plan. */
-    suspend fun setInstallmentTotal(seriesId: String, total: Int?, title: String) {
-        val now = System.currentTimeMillis()
+    suspend fun setInstallmentTotal(seriesId: String, total: Int?, title: String) = database.withTransaction {
         val existing = dao.findAny(InstallmentPlanRule.MATCH_TYPE, seriesId)
         if (total == null || total <= 0) {
-            existing?.takeIf { it.deletedAt == null }?.let { dao.markDeleted(it.id, now, now) }
-            return
+            existing?.takeIf { it.deletedAt == null }?.let { retireRule(it.id) }
+            return@withTransaction
         }
-        dao.upsert(
+        val now = nextRevision(existing?.updatedAt)
+        persistRule(
             LearningRuleEntity(
                 id = existing?.id ?: UUID.randomUUID().toString(),
                 matchType = InstallmentPlanRule.MATCH_TYPE,
@@ -181,12 +196,18 @@ class LearningRuleRepository internal constructor(
         minToman: Long?,
         maxToman: Long?,
         category: String,
-        label: String
-    ): LearningRuleEntity? {
+        label: String,
+        replacingRuleId: String? = null
+    ): LearningRuleEntity? = database.withTransaction {
         val value = UserCategoryRule.encode(merchantContains, minToman, maxToman)
-        if (value.startsWith("contains=;")) return null
-        val now = System.currentTimeMillis()
+        if (value.startsWith("contains=;")) return@withTransaction null
+        val replacing = replacingRuleId?.let { dao.findById(it) }
+        if (replacingRuleId != null && (replacing == null || replacing.deletedAt != null ||
+                replacing.matchType != UserCategoryRule.MATCH_TYPE)) return@withTransaction null
         val existing = dao.findAny(UserCategoryRule.MATCH_TYPE, value)
+        val now = nextRevision(existing?.updatedAt)
+        // Preflight the old rule before inserting a replacement; an exhausted revision rejects all writes.
+        if (replacing != null && replacing.id != existing?.id) nextRevision(replacing.updatedAt)
         val rule = LearningRuleEntity(
             id = existing?.id ?: UUID.randomUUID().toString(),
             matchType = UserCategoryRule.MATCH_TYPE,
@@ -201,8 +222,9 @@ class LearningRuleRepository internal constructor(
             updatedAt = now,
             deletedAt = null
         )
-        dao.upsert(rule)
-        return rule
+        persistRule(rule)
+        if (replacing != null && replacing.id != rule.id) retireRule(replacing.id)
+        rule
     }
 
     suspend fun suggestionFor(transaction: TransactionEntity): SmartTransactionSuggestion? {
@@ -220,10 +242,10 @@ class LearningRuleRepository internal constructor(
         category: String,
         reason: String?,
         differedFromSuggestion: Boolean
-    ): LearningRuleEntity? {
-        val key = keyFor(transaction) ?: return null
+    ): LearningRuleEntity? = database.withTransaction {
+        val key = keyFor(transaction) ?: return@withTransaction null
         val existing = dao.findAny(key.first, key.second)
-        val now = System.currentTimeMillis()
+        val now = nextRevision(existing?.updatedAt)
         val cleanReason = reason?.trim()?.takeIf { it.isNotEmpty() }
         val display = displayValue(transaction, key.first)
 
@@ -278,11 +300,11 @@ class LearningRuleRepository internal constructor(
                 deletedAt = null
             )
         }
-        dao.upsert(next)
-        return next
+        persistRule(next)
+        next
     }
 
-    suspend fun upsertFromServer(rule: LearningRuleEntity) {
+    suspend fun upsertFromServer(rule: LearningRuleEntity) = database.withTransaction {
         val local = dao.findById(rule.id)
         if (local == null || rule.updatedAt >= local.updatedAt) dao.upsert(rule)
     }

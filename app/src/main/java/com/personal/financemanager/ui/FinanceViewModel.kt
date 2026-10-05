@@ -507,11 +507,8 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
             val label = com.personal.financemanager.data.UserCategoryRule.describe(merchantContains, minToman, maxToman) {
                 MoneyFormatter.fullToman(it)
             } + " ← $category"
-            val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label)
-            // Editing the condition produces a different row; retire the old one.
-            if (saved != null && replacingRuleId != null && replacingRuleId != saved.id) {
-                learningRepo.delete(replacingRuleId)
-            }
+            // Insert the replacement and retire its old condition in one database transaction.
+            val saved = learningRepo.saveUserRule(merchantContains, minToman, maxToman, category, label, replacingRuleId)
             if (saved != null) {
                 withContext(Dispatchers.IO) { transactionsRepo.refreshPendingSuggestions() }
                 SyncScheduler.enqueueNow(getApplication())
