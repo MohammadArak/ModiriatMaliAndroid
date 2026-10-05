@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import com.personal.financemanager.data.FinancialGoalEntity
 import com.personal.financemanager.data.GoalMovementEntity
 import com.personal.financemanager.data.WealthItemEntity
+import com.personal.financemanager.data.WealthUndoReceipt
 import com.personal.financemanager.ui.theme.FinanceSizes
 import com.personal.financemanager.ui.theme.FinanceSpacing
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
@@ -104,11 +106,11 @@ internal fun FinanceWealthScreen(
     onAmountsVisibilityChange: (Boolean) -> Unit,
     snackbarHostState: SnackbarHostState,
     onSaveItem: (
-        String?, String, String, String, Long, String?, Boolean,
-        (WealthItemEntity?) -> Unit
+        WealthItemEntity?, String, String, String, Long, String?, Boolean,
+        (WealthUndoReceipt?) -> Unit
     ) -> Unit,
-    onDeleteItem: (WealthItemEntity, () -> Unit) -> Unit,
-    onRestoreItem: (WealthItemEntity) -> Unit,
+    onDeleteItem: (WealthItemEntity, (WealthUndoReceipt?) -> Unit) -> Unit,
+    onRestoreItem: (WealthUndoReceipt, (Boolean) -> Unit) -> Unit,
     onSaveGoal: (
         String?, String, String, Long, Long?, String,
         (FinancialGoalEntity?) -> Unit
@@ -151,6 +153,7 @@ internal fun FinanceWealthScreen(
     var itemEditorOpen by rememberSaveable { mutableStateOf(false) }
     var itemEditorKind by rememberSaveable { mutableStateOf("ASSET") }
     var editingItem by remember { mutableStateOf<WealthItemEntity?>(null) }
+    var itemSaveError by remember { mutableStateOf<String?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<WealthItemEntity?>(null) }
 
     var goalEditorOpen by rememberSaveable { mutableStateOf(false) }
@@ -175,7 +178,16 @@ internal fun FinanceWealthScreen(
         }
     }
 
+    fun restoreItem(receipt: WealthUndoReceipt) {
+        onRestoreItem(receipt) { restored ->
+            if (!restored) scope.launch {
+                snackbarHostState.showSnackbar("مورد مالی تغییر کرده؛ بازگردانی انجام نشد.")
+            }
+        }
+    }
+
     fun openNewItem(kind: String) {
+        itemSaveError = null
         itemEditorKind = kind
         editingItem = null
         itemEditorOpen = true
@@ -210,7 +222,7 @@ internal fun FinanceWealthScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("wealth-list"),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
             item {
@@ -370,6 +382,7 @@ internal fun FinanceWealthScreen(
                                 item = item,
                                 amountsVisible = amountsVisible,
                                 onEdit = {
+                                    itemSaveError = null
                                     editingItem = item
                                     itemEditorKind = item.kind
                                     itemEditorOpen = true
@@ -502,25 +515,23 @@ internal fun FinanceWealthScreen(
         WealthEditorSheet(
             initialKind = itemEditorKind,
             existing = editingItem,
+            errorMessage = itemSaveError,
             onDismiss = {
                 itemEditorOpen = false
                 editingItem = null
             },
-            onSave = { id, kind, title, category, amount, note, include ->
+            onSave = { _, kind, title, category, amount, note, include ->
                 val previous = editingItem
-                onSaveItem(id, kind, title, category, amount, note, include) { saved ->
-                    if (saved != null) {
+                itemSaveError = null
+                onSaveItem(previous, kind, title, category, amount, note, include) { receipt ->
+                    if (receipt != null) {
                         itemEditorOpen = false
                         editingItem = null
-                        showUndo(
-                            message = if (previous == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد"
-                        ) {
-                            if (previous != null) {
-                                onRestoreItem(previous)
-                            } else {
-                                onDeleteItem(saved) {}
-                            }
+                        showUndo(if (receipt.before == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد") {
+                            restoreItem(receipt)
                         }
+                    } else {
+                        itemSaveError = "ذخیره انجام نشد؛ اطلاعات یا آخرین تغییر این مورد را بررسی کن."
                     }
                 }
             }
@@ -538,8 +549,12 @@ internal fun FinanceWealthScreen(
                 TextButton(
                     onClick = {
                         pendingDeleteItem = null
-                        onDeleteItem(item) {
-                            showUndo("مورد مالی حذف شد") { onRestoreItem(item) }
+                        onDeleteItem(item) { receipt ->
+                            if (receipt != null) {
+                                showUndo("مورد مالی حذف شد") { restoreItem(receipt) }
+                            } else scope.launch {
+                                snackbarHostState.showSnackbar("مورد مالی تغییر کرده؛ حذف انجام نشد.")
+                            }
                         }
                     }
                 ) {

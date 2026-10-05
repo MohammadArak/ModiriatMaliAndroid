@@ -279,9 +279,9 @@ private fun FinanceManagerContent(
                     amountsVisible = amountsVisible,
                     onAmountsVisibilityChange = { amountsVisible = it },
                     snackbarHostState = snackbarHostState,
-                    onSaveItem = { id, kind, title, category, amount, note, include, done ->
+                    onSaveItem = { expected, kind, title, category, amount, note, include, done ->
                         vm.saveWealthItem(
-                            id = id,
+                            expected = expected,
                             kind = kind,
                             title = title,
                             category = category,

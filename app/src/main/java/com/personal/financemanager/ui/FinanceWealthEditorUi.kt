@@ -107,6 +107,7 @@ internal val receivableCategories = listOf("طلب شخصی", "طلب کاری",
 internal fun WealthEditorSheet(
     initialKind: String,
     existing: WealthItemEntity?,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSave: (String?, String, String, String, Long, String?, Boolean) -> Unit
 ) {
@@ -256,6 +257,7 @@ internal fun WealthEditorSheet(
                 }
             }
 
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = title.isNotBlank() && parsedAmount != null,
                 onClick = {

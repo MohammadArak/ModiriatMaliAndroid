@@ -76,8 +76,8 @@ class FinancialProducerIntentTest {
         assertEquals(after, wealth.getAll().single()); assertEquals(before.id, after.id); assertEquals(before.createdAt, after.createdAt); assertEquals(second, pending())
     }
     @Test(timeout = 10000) fun wealthDeletionAndRestoreEachRetainTheirSchedulingIntent() = runBlocking {
-        val saved = asset(); val first = pending(); wealth.delete(saved.id); val second = pending(); assertNotEquals(first, second)
-        assertNotNull(wealth.getAll().single().deletedAt); val restored = wealth.restore(saved); val third = pending(); assertNotEquals(second, third); reopen()
+        val saved = asset(); val first = pending(); val receipt = requireNotNull(wealth.deleteWithUndo(saved)); val second = pending(); assertNotEquals(first, second)
+        assertNotNull(wealth.getAll().single().deletedAt); val restored = requireNotNull(wealth.undo(receipt)); val third = pending(); assertNotEquals(second, third); reopen()
         assertEquals(restored, wealth.getAll().single()); assertEquals(third, pending())
     }
     @Test(timeout = 10000) fun invalidWealthAndMissingDeletionCreateNoIntent() = runBlocking {

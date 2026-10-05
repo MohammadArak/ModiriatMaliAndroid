@@ -20,6 +20,7 @@ import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.TransactionRepository
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.data.WealthRepository
+import com.personal.financemanager.data.WealthUndoReceipt
 import com.personal.financemanager.sync.ServerPreferences
 import com.personal.financemanager.sync.ServerState
 import com.personal.financemanager.sync.SyncApiClient
@@ -455,37 +456,35 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun saveWealthItem(
-        id: String?,
+        expected: WealthItemEntity?,
         kind: String,
         title: String,
         category: String,
         amountToman: Long,
         note: String?,
         includeInNetWorth: Boolean = true,
-        onComplete: (WealthItemEntity?) -> Unit = {}
+        onComplete: (WealthUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val saved = wealthRepo.save(id, kind, title, category, amountToman, note, includeInNetWorth)
-            if (saved != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(saved)
+            val receipt = wealthRepo.saveWithUndo(expected, kind, title, category, amountToman, note, includeInNetWorth)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun deleteWealthItem(
-        item: WealthItemEntity,
-        onComplete: () -> Unit = {}
-    ) {
+    fun deleteWealthItem(item: WealthItemEntity, onComplete: (WealthUndoReceipt?) -> Unit = {}) {
         viewModelScope.launch {
-            wealthRepo.delete(item.id)
-            SyncScheduler.enqueueNow(getApplication())
-            onComplete()
+            val receipt = wealthRepo.deleteWithUndo(item)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun restoreWealthItem(item: WealthItemEntity) {
+    fun restoreWealthItem(receipt: WealthUndoReceipt, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
-            wealthRepo.restore(item)
-            SyncScheduler.enqueueNow(getApplication())
+            val restored = wealthRepo.undo(receipt)
+            if (restored != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(restored != null)
         }
     }
 
