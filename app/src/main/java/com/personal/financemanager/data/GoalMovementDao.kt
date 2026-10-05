@@ -14,6 +14,9 @@ interface GoalMovementDao {
     @Query("SELECT * FROM goal_movements ORDER BY updatedAt ASC")
     suspend fun getAll(): List<GoalMovementEntity>
 
+    @Query("SELECT * FROM goal_movements WHERE goalId = :goalId ORDER BY id ASC")
+    suspend fun getForGoal(goalId: String): List<GoalMovementEntity>
+
     @Query("SELECT * FROM goal_movements WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): GoalMovementEntity?
 

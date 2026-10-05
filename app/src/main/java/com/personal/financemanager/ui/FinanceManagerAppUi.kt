@@ -305,8 +305,7 @@ private fun FinanceManagerContent(
                         )
                     },
                     onDeleteGoal = { goal, done -> vm.deleteGoal(goal, done) },
-                    onRestoreDeletedGoal = vm::restoreDeletedGoal,
-                    onRestoreGoalSnapshot = vm::restoreGoalSnapshot,
+                    onRestoreGoal = vm::restoreGoal,
                     onSetGoalStatus = { goal, status, done ->
                         vm.setGoalStatus(goal, status, done)
                     },
@@ -316,7 +315,6 @@ private fun FinanceManagerContent(
                     onDeleteGoalMovement = { movement, done ->
                         vm.deleteGoalMovement(movement, done)
                     },
-                    onRestoreGoalMovement = vm::restoreGoalMovement,
                     installments = installments,
                     installmentPayments = transactions,
                     legacyInstallmentTotals = legacyInstallmentTotals,

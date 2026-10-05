@@ -1,5 +1,10 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.ui.platform.testTag
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +93,7 @@ import kotlin.math.max
 internal fun GoalEditorSheet(
     existing: FinancialGoalEntity?,
     savedToman: Long,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSave: (String?, String, String, Long, Long?, String) -> Unit
 ) {
@@ -156,7 +162,8 @@ internal fun GoalEditorSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = FinanceSpacing.sectionHorizontal),
+                .padding(horizontal = FinanceSpacing.sectionHorizontal)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
         ) {
             Text(
@@ -287,6 +294,7 @@ internal fun GoalEditorSheet(
                 }
             }
 
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = canSave,
                 onClick = {
@@ -326,6 +334,7 @@ internal fun GoalEditorSheet(
 internal fun GoalMovementSheet(
     goal: GoalProgress,
     withdrawing: Boolean,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSave: (Long, String?) -> Unit
 ) {
@@ -357,7 +366,8 @@ internal fun GoalMovementSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = FinanceSpacing.sectionHorizontal),
+                .padding(horizontal = FinanceSpacing.sectionHorizontal)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
         ) {
             Text(
@@ -417,6 +427,7 @@ internal fun GoalMovementSheet(
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth()
             )
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = validAmount,
                 onClick = {
@@ -471,7 +482,8 @@ internal fun GoalDetailsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding()
+                    .testTag("goal-details-list"),
                 contentPadding = PaddingValues(
                     start = FinanceSpacing.sectionHorizontal,
                     end = FinanceSpacing.sectionHorizontal,

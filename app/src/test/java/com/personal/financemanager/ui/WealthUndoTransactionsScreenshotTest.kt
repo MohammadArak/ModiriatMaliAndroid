@@ -55,9 +55,9 @@ class WealthUndoTransactionsScreenshotTest {
                         done(savedReceipt)
                     },
                     onRestoreItem = { receipt, done -> undoReceipt = receipt; done(!rejectUndo) },
-                    onSaveGoal = { _, _, _, _, _, _, _ -> }, onDeleteGoal = { _, _ -> }, onRestoreDeletedGoal = { _, _ -> },
-                    onRestoreGoalSnapshot = {}, onSetGoalStatus = { _, _, _ -> }, onGoalMovement = { _, _, _, _ -> },
-                    onDeleteGoalMovement = { _, _ -> }, onRestoreGoalMovement = {}, requestedSection = WealthScreenSection.ITEMS
+                    onSaveGoal = { _, _, _, _, _, _, _ -> }, onDeleteGoal = { _, _ -> }, onRestoreGoal = { _, _ -> },
+                    onSetGoalStatus = { _, _, _ -> }, onGoalMovement = { _, _, _, _ -> },
+                    onDeleteGoalMovement = { _, _ -> }, requestedSection = WealthScreenSection.ITEMS
                 )
             }
         } }

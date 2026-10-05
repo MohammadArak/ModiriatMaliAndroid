@@ -13,6 +13,7 @@ import com.personal.financemanager.data.InstallmentPlanRule
 import com.personal.financemanager.data.InstallmentPlanStore
 import com.personal.financemanager.data.FinancialGoalRepository
 import com.personal.financemanager.data.GoalMovementEntity
+import com.personal.financemanager.data.GoalUndoReceipt
 import com.personal.financemanager.data.SmsPatternDraft
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.data.SmsPatternRepository
@@ -366,92 +367,54 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun saveGoal(
-        id: String?,
-        title: String,
-        category: String,
-        targetAmountToman: Long,
-        targetDateAt: Long?,
-        priority: String,
-        onComplete: (FinancialGoalEntity?) -> Unit = {}
+        expected: FinancialGoalEntity?, title: String, category: String, targetAmountToman: Long,
+        targetDateAt: Long?, priority: String, onComplete: (GoalUndoReceipt?) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val saved = goalRepo.saveGoal(id, title, category, targetAmountToman, targetDateAt, priority)
-            if (saved != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(saved)
+            val receipt = goalRepo.saveGoalWithUndo(expected, title, category, targetAmountToman, targetDateAt, priority)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun restoreGoalSnapshot(goal: FinancialGoalEntity) {
+    fun setGoalStatus(goal: FinancialGoalEntity, status: String, onComplete: (GoalUndoReceipt?) -> Unit = {}) {
         viewModelScope.launch {
-            if (goalRepo.restoreGoalSnapshot(goal) != null) {
-                SyncScheduler.enqueueNow(getApplication())
-            }
+            val receipt = goalRepo.setStatusWithUndo(goal, status)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun setGoalStatus(
-        goal: FinancialGoalEntity,
-        status: String,
-        onComplete: (FinancialGoalEntity?) -> Unit = {}
-    ) {
+    fun deleteGoal(goal: FinancialGoalEntity, onComplete: (GoalUndoReceipt?) -> Unit = {}) {
         viewModelScope.launch {
-            val updated = goalRepo.setStatus(goal.id, status)
-            if (updated != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(updated)
+            val receipt = goalRepo.deleteGoalWithUndo(goal)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun deleteGoal(
-        goal: FinancialGoalEntity,
-        onComplete: () -> Unit = {}
-    ) {
+    fun addGoalMovement(goal: FinancialGoalEntity, amountToman: Long, note: String?,
+        onComplete: (GoalUndoReceipt?) -> Unit = {}) {
         viewModelScope.launch {
-            goalRepo.deleteGoal(goal.id)
-            SyncScheduler.enqueueNow(getApplication())
-            onComplete()
+            val receipt = goalRepo.addMovementWithUndo(goal, amountToman, note)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun restoreDeletedGoal(
-        goal: FinancialGoalEntity,
-        movements: List<GoalMovementEntity>
-    ) {
+    fun deleteGoalMovement(movement: GoalMovementEntity, onComplete: (GoalUndoReceipt?) -> Unit = {}) {
         viewModelScope.launch {
-            goalRepo.restoreDeletedGoal(goal, movements)
-            SyncScheduler.enqueueNow(getApplication())
+            val receipt = goalRepo.deleteMovementWithUndo(movement)
+            if (receipt != null) SyncScheduler.enqueueNow(getApplication())
+            onComplete(receipt)
         }
     }
 
-    fun addGoalMovement(
-        goalId: String,
-        amountToman: Long,
-        note: String?,
-        onComplete: (GoalMovementEntity?) -> Unit = {}
-    ) {
+    fun restoreGoal(receipt: GoalUndoReceipt, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val movement = goalRepo.addMovement(goalId, amountToman, note)
-            if (movement != null) SyncScheduler.enqueueNow(getApplication())
-            onComplete(movement)
-        }
-    }
-
-    fun deleteGoalMovement(
-        movement: GoalMovementEntity,
-        onComplete: () -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            if (goalRepo.deleteMovement(movement.id) != null) {
-                SyncScheduler.enqueueNow(getApplication())
-            }
-            onComplete()
-        }
-    }
-
-    fun restoreGoalMovement(movement: GoalMovementEntity) {
-        viewModelScope.launch {
-            if (goalRepo.restoreMovement(movement) != null) {
-                SyncScheduler.enqueueNow(getApplication())
-            }
+            val restored = goalRepo.undo(receipt) != null
+            if (restored) SyncScheduler.enqueueNow(getApplication())
+            onComplete(restored)
         }
     }
 

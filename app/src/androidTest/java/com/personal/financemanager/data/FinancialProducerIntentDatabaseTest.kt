@@ -94,8 +94,8 @@ class FinancialProducerIntentDatabaseTest {
         assertEquals(before, wealth.getAll().single()); assertEquals(generation, pending())
     }
     @Test(timeout = 10000) fun goalStatusAndSnapshotRestorePublishNewIntent() = runBlocking {
-        val saved = goal(); val first = pending(); assertEquals("PAUSED", goals.setStatus(saved.id, "PAUSED")?.status)
-        val second = pending(); assertNotEquals(first, second); val restored = requireNotNull(goals.restoreGoalSnapshot(saved))
+        val saved = goal(); val first = pending(); val receipt = requireNotNull(goals.setStatusWithUndo(saved, "PAUSED")); assertEquals("PAUSED", receipt.after.status)
+        val second = pending(); assertNotEquals(first, second); val restored = requireNotNull(goals.undo(receipt))
         val third = pending(); assertNotEquals(second, third); reopen()
         assertEquals(restored, db.financialGoalDao().findById(saved.id)); assertEquals(third, pending())
     }
@@ -107,16 +107,16 @@ class FinancialProducerIntentDatabaseTest {
     }
     @Test(timeout = 10000) fun goalDeletionAndRestorePreserveChildrenAndIntent() = runBlocking {
         val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 40_000, null)); val before = pending()
-        goals.deleteGoal(saved.id); val deleted = pending(); assertNotEquals(before, deleted)
+        val receipt = requireNotNull(goals.deleteGoalWithUndo(requireNotNull(db.financialGoalDao().findById(saved.id)))); val deleted = pending(); assertNotEquals(before, deleted)
         assertNotNull(db.financialGoalDao().findById(saved.id)?.deletedAt); assertNotNull(db.goalMovementDao().findById(movement.id)?.deletedAt)
-        val restored = goals.restoreDeletedGoal(saved, listOf(movement)); val next = pending(); assertNotEquals(deleted, next); reopen()
+        val restored = requireNotNull(goals.undo(receipt)); val next = pending(); assertNotEquals(deleted, next); reopen()
         assertEquals(restored, db.financialGoalDao().findById(saved.id)); assertNull(db.goalMovementDao().findById(movement.id)?.deletedAt)
         assertEquals(40_000L, db.goalMovementDao().activeBalance(saved.id)); assertEquals(next, pending())
     }
     @Test(timeout = 10000) fun movementDeleteAndRestoreRecalculateGoalWithNewIntent() = runBlocking {
         val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 100_000, null)); val first = pending()
-        assertEquals(movement, goals.deleteMovement(movement.id)); val second = pending(); assertNotEquals(first, second)
-        assertEquals("ACTIVE", db.financialGoalDao().findById(saved.id)?.status); val restored = requireNotNull(goals.restoreMovement(movement))
+        val receipt = requireNotNull(goals.deleteMovementWithUndo(movement)); assertEquals(movement, receipt.beforeMovements.single()); val second = pending(); assertNotEquals(first, second)
+        assertEquals("ACTIVE", db.financialGoalDao().findById(saved.id)?.status); assertNotNull(goals.undo(receipt)); val restored = requireNotNull(db.goalMovementDao().findById(movement.id))
         val third = pending(); assertNotEquals(second, third); reopen(); assertEquals(restored, db.goalMovementDao().findById(movement.id))
         assertEquals("COMPLETED", db.financialGoalDao().findById(saved.id)?.status); assertEquals(third, pending())
     }
@@ -129,7 +129,7 @@ class FinancialProducerIntentDatabaseTest {
     }
     @Test(timeout = 10000) fun deletedGoalCannotAcceptStatusOrMovementAndPublishIntent() = runBlocking {
         val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 10_000, null)); goals.deleteGoal(saved.id); clear()
-        assertNull(goals.setStatus(saved.id, "ACTIVE")); assertNull(goals.restoreGoalSnapshot(saved)); assertNull(goals.addMovement(saved.id, 1, null)); assertNull(goals.restoreMovement(movement))
+        assertNull(goals.setStatus(saved.id, "ACTIVE")); assertNull(goals.saveGoalWithUndo(saved, "x", "sample", 1, null, "LOW")); assertNull(goals.addMovement(saved.id, 1, null)); assertNull(goals.deleteMovementWithUndo(movement))
         assertNull(pending()); assertNotNull(db.goalMovementDao().findById(movement.id)?.deletedAt)
     }
     @Test(timeout = 10000) fun failedMovementIntentRollsBackMovementAndCompletedGoalStatus() = runBlocking {
@@ -137,14 +137,14 @@ class FinancialProducerIntentDatabaseTest {
         assertEquals(saved, db.financialGoalDao().findById(saved.id)); assertTrue(db.goalMovementDao().getAll().isEmpty()); assertEquals(before, pending())
     }
     @Test(timeout = 10000) fun failedGoalDeleteIntentRollsBackParentAndChildrenTombstones() = runBlocking {
-        val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 40_000, null)); val before = pending(); rejectIntentWrites()
-        failed { goals.deleteGoal(saved.id) }; reopen(); assertEquals(saved, db.financialGoalDao().findById(saved.id))
+        val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 40_000, null)); val parentBefore = db.financialGoalDao().findById(saved.id); val before = pending(); rejectIntentWrites()
+        failed { goals.deleteGoal(saved.id) }; reopen(); assertEquals(parentBefore, db.financialGoalDao().findById(saved.id))
         assertEquals(movement, db.goalMovementDao().findById(movement.id)); assertEquals(before, pending())
     }
     @Test(timeout = 10000) fun failedGoalRestoreIntentKeepsDeletedParentAndChildren() = runBlocking {
-        val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 40_000, null)); goals.deleteGoal(saved.id)
+        val saved = goal(); val movement = requireNotNull(goals.addMovement(saved.id, 40_000, null)); val receipt = requireNotNull(goals.deleteGoalWithUndo(requireNotNull(db.financialGoalDao().findById(saved.id))))
         val parentBefore = db.financialGoalDao().findById(saved.id); val childBefore = db.goalMovementDao().findById(movement.id); val before = pending(); rejectIntentWrites()
-        failed { goals.restoreDeletedGoal(saved, listOf(movement)) }; reopen()
+        failed { goals.undo(receipt) }; reopen()
         assertEquals(parentBefore, db.financialGoalDao().findById(saved.id)); assertEquals(childBefore, db.goalMovementDao().findById(movement.id)); assertEquals(before, pending())
     }
     @Test(timeout = 10000) fun compositeOuterRollbackDiscardsAllThreeProducerKindsAndIntent() = runBlocking {
