@@ -3,6 +3,7 @@ package com.personal.financemanager.data
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import com.personal.financemanager.sync.directMonitor
 import com.personal.financemanager.sync.SyncOperationMonitor
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -33,7 +34,7 @@ class SyncOperationDatabaseTest {
         merchantName = "فروشگاه مصنوعی", suggestedCategory = "خوراک", rawSms = "متن مصنوعی")
     private fun open() {
         db = Room.databaseBuilder(context, FinanceDatabase::class.java, "sync-operation-encrypted-test.db").openHelperFactory(SupportOpenHelperFactory(DatabaseEncryption.keySpec(ByteArray(32) { (it + 73).toByte() }).toByteArray(Charsets.US_ASCII))).build()
-        monitor = SyncOperationMonitor()
+        monitor = directMonitor()
         repo = TransactionRepository(db) { monitor.enqueue { NativeSchedulingFuture().also { requests.add(it) } } }
     }
     @Before fun setup() { System.loadLibrary("sqlcipher"); context = ApplicationProvider.getApplicationContext(); context.deleteDatabase("sync-operation-encrypted-test.db"); open() }

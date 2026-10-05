@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import com.personal.financemanager.sync.ManualSchedulingFuture
+import com.personal.financemanager.sync.directMonitor
 import com.personal.financemanager.sync.SyncOperationMonitor
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -26,7 +27,7 @@ class SyncOperationRepositoryTest {
         merchantName = "فروشگاه مصنوعی", suggestedCategory = "خوراک", rawSms = "متن مصنوعی")
     private fun open() {
         db = Room.databaseBuilder(context, FinanceDatabase::class.java, "sync-operation-test.db").build()
-        monitor = SyncOperationMonitor()
+        monitor = directMonitor()
         repo = TransactionRepository(db) { monitor.enqueue { ManualSchedulingFuture().also { requests.add(it) } } }
     }
     @Before fun setup() { context = RuntimeEnvironment.getApplication(); context.deleteDatabase("sync-operation-test.db"); open() }

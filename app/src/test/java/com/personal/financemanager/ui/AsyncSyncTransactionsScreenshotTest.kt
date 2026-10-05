@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.personal.financemanager.sync.ManualSchedulingFuture
+import com.personal.financemanager.sync.directMonitor
 import com.personal.financemanager.sync.SyncOperationMonitor
 import com.personal.financemanager.sync.SyncSchedulingDeadline
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
@@ -33,7 +34,7 @@ import java.io.File
 class AsyncSyncTransactionsScreenshotTest {
     @get:Rule val compose = createComposeRule()
     private var expire: (() -> Unit)? = null
-    private val monitor = SyncOperationMonitor(SyncSchedulingDeadline { callback ->
+    private val monitor = directMonitor(SyncSchedulingDeadline { callback ->
         expire = callback; { Unit }
     })
     private val retry = ManualSchedulingFuture()

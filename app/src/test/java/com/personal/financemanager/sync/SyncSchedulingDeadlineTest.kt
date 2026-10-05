@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 class SyncSchedulingDeadlineTest {
     @Test fun timeoutReleasesBusyAndPreservesOperationForExplicitRetry() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val original = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val original = ManualSchedulingFuture()
         monitor.enqueue { original }; assertEquals(SyncSchedulingState(false, true), monitor.state.value)
         timer.fire(0); assertEquals(SyncSchedulingState(true), monitor.state.value)
         assertFalse(original.isCancelled); assertFalse(original.isDone)
@@ -20,65 +20,65 @@ class SyncSchedulingDeadlineTest {
         retry.succeed(); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test fun lateSuccessAfterExpiryCannotHideUncertainOutcome() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val original = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val original = ManualSchedulingFuture()
         monitor.enqueue { original }; timer.fire(0); original.succeed()
         assertEquals(SyncSchedulingState(true), monitor.state.value)
     }
     @Test fun lateFailureAfterSuccessfulRetryCannotRestoreWarning() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val original = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val original = ManualSchedulingFuture()
         monitor.enqueue { original }; timer.fire(0)
         val retry = ManualSchedulingFuture(); assertTrue(monitor.retryIfNeeded { retry }); retry.succeed(); original.fail()
         assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test fun expiredOldCallbackCannotReleaseNewerPendingRequest() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val old = ManualSchedulingFuture(); val newer = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val old = ManualSchedulingFuture(); val newer = ManualSchedulingFuture()
         monitor.enqueue { old }; timer.fire(0); monitor.enqueue { newer }
         old.succeed(); timer.fire(0)
         assertEquals(SyncSchedulingState(true, true), monitor.state.value); assertFalse(newer.isCancelled)
         newer.succeed(); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test fun olderTimeoutCannotOverrideNewerSuccessfulProducer() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val old = ManualSchedulingFuture(); val newer = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val old = ManualSchedulingFuture(); val newer = ManualSchedulingFuture()
         monitor.enqueue { old }; monitor.enqueue { newer }; newer.succeed(); timer.fire(0)
         assertEquals(SyncSchedulingState(), monitor.state.value); assertFalse(old.isCancelled)
     }
     @Test fun successCancelsDeadlineAndStaleTimerCallbackIsHarmless() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val future = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val future = ManualSchedulingFuture()
         monitor.enqueue { future }; future.succeed(); assertEquals(1, timer.cancelled[0])
         timer.fire(0); timer.fire(0); assertEquals(SyncSchedulingState(), monitor.state.value)
         assertEquals(1, timer.cancelled[0])
     }
     @Test fun failedOperationCancelsDeadlineWithoutClearingWarning() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val future = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val future = ManualSchedulingFuture()
         monitor.enqueue { future }; future.fail(); assertEquals(1, timer.cancelled[0]); timer.fire(0)
         assertEquals(SyncSchedulingState(true), monitor.state.value)
     }
-    @Test fun alreadyCompletedOperationDoesNotAllocateDeadline() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val future = ManualSchedulingFuture()
+    @Test fun alreadyCompletedOperationCancelsPreSubmissionDeadline() {
+        val timer = ManualDeadline(); val monitor = directMonitor(timer); val future = ManualSchedulingFuture()
         future.succeed(); monitor.enqueue { future }
-        assertEquals(0, timer.callbacks.size); assertEquals(SyncSchedulingState(), monitor.state.value)
+        assertEquals(1, timer.callbacks.size); assertEquals(1, timer.cancelled[0]); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
-    @Test fun synchronousSubmissionFailureDoesNotAllocateDeadline() {
-        val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer)
+    @Test fun synchronousSubmissionFailureCancelsPreSubmissionDeadline() {
+        val timer = ManualDeadline(); val monitor = directMonitor(timer)
         monitor.enqueue { throw IllegalStateException("synthetic submit") }
-        assertEquals(0, timer.callbacks.size); assertEquals(SyncSchedulingState(true), monitor.state.value)
+        assertEquals(1, timer.callbacks.size); assertEquals(1, timer.cancelled[0]); assertEquals(SyncSchedulingState(true), monitor.state.value)
     }
     @Test fun deadlineRegistrationFailureIsVisibleWithoutCancellingOperation() {
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { throw IllegalStateException("synthetic timer") })
+        val monitor = directMonitor(SyncSchedulingDeadline { throw IllegalStateException("synthetic timer") })
         val future = ManualSchedulingFuture(); monitor.enqueue { future }
         assertEquals(SyncSchedulingState(true), monitor.state.value); assertFalse(future.isCancelled)
         future.succeed(); assertEquals(SyncSchedulingState(true), monitor.state.value)
     }
     @Test fun immediatelyFiredDeadlineCancelsItsHandleExactlyOnce() {
         var cancelled = 0
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { expire -> expire(); { cancelled++; Unit } })
+        val monitor = directMonitor(SyncSchedulingDeadline { expire -> expire(); { cancelled++; Unit } })
         val future = ManualSchedulingFuture(); monitor.enqueue { future }
         assertEquals(1, cancelled); assertEquals(SyncSchedulingState(true), monitor.state.value)
         assertFalse(future.isCancelled); future.succeed(); assertEquals(1, cancelled)
     }
     @Test fun completionDuringDeadlineRegistrationCancelsReturnedHandle() {
         val future = ManualSchedulingFuture(); var cancelled = 0
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { future.succeed(); { cancelled++; Unit } })
+        val monitor = directMonitor(SyncSchedulingDeadline { future.succeed(); { cancelled++; Unit } })
         monitor.enqueue { future }
         assertEquals(1, cancelled); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
@@ -86,7 +86,7 @@ class SyncSchedulingDeadlineTest {
         val pool = Executors.newFixedThreadPool(2)
         try {
             repeat(16) {
-                val timer = ManualDeadline(); val monitor = SyncOperationMonitor(timer); val future = ManualSchedulingFuture()
+                val timer = ManualDeadline(); val monitor = directMonitor(timer); val future = ManualSchedulingFuture()
                 monitor.enqueue { future }
                 pool.invokeAll(listOf(Callable { timer.fire(0) }, Callable { future.succeed() })).forEach { it.get(2, TimeUnit.SECONDS) }
                 assertFalse(monitor.state.value.requesting); assertFalse(future.isCancelled)
@@ -96,7 +96,7 @@ class SyncSchedulingDeadlineTest {
         } finally { pool.shutdownNow() }
     }
     @Test fun immediateExpiryAllowsOneSharedRetryAndLeavesHealthyPeriodicAlone() = runBlocking {
-        val timer = ManualDeadline(); val coordinator = SyncSchedulingCoordinator(timer); val original = ManualSchedulingFuture()
+        val timer = ManualDeadline(); val coordinator = directCoordinator(timer); val original = ManualSchedulingFuture()
         coordinator.enqueueImmediate { original }; timer.fire(0)
         var immediateCalls = 0; val retry = ManualSchedulingFuture()
         assertTrue(coordinator.requestRetry({ fail("Healthy periodic must not submit"); ManualSchedulingFuture() }) {
@@ -108,7 +108,7 @@ class SyncSchedulingDeadlineTest {
         assertEquals(SyncSchedulingState(), coordinator.state.first())
     }
     @Test fun periodicExpiryIsNotHiddenByImmediateSuccessAndIsRepairedExplicitly() = runBlocking {
-        val timer = ManualDeadline(); val coordinator = SyncSchedulingCoordinator(timer)
+        val timer = ManualDeadline(); val coordinator = directCoordinator(timer)
         val original = ManualSchedulingFuture(); coordinator.enqueuePeriodic { original }; timer.fire(0)
         val now = ManualSchedulingFuture(); coordinator.enqueueImmediate { now }; now.succeed()
         assertEquals(SyncSchedulingState(true), coordinator.state.first())
@@ -118,7 +118,7 @@ class SyncSchedulingDeadlineTest {
         repaired.succeed(); assertEquals(SyncSchedulingState(), coordinator.state.first())
     }
     @Test fun bothChannelTimeoutsKeepOtherBusyUntilItsOwnExpiryThenPermitRepair() = runBlocking {
-        val timer = ManualDeadline(); val coordinator = SyncSchedulingCoordinator(timer)
+        val timer = ManualDeadline(); val coordinator = directCoordinator(timer)
         val now = ManualSchedulingFuture(); val later = ManualSchedulingFuture()
         coordinator.enqueueImmediate { now }; coordinator.enqueuePeriodic { later }; timer.fire(0)
         assertEquals(SyncSchedulingState(true, true), coordinator.state.first())
@@ -130,13 +130,13 @@ class SyncSchedulingDeadlineTest {
         newLater.succeed(); newNow.succeed(); assertEquals(SyncSchedulingState(), coordinator.state.first())
     }
     @Test fun cancellationDuringDeadlineRegistrationPropagatesWithBusyReleased() {
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { throw CancellationException("synthetic timer cancellation") })
+        val monitor = directMonitor(SyncSchedulingDeadline { throw CancellationException("synthetic timer cancellation") })
         val future = ManualSchedulingFuture()
         try { monitor.enqueue { future }; fail("Expected cancellation") } catch (_: CancellationException) { }
         assertEquals(SyncSchedulingState(true), monitor.state.value); assertFalse(future.isCancelled)
     }
     @Test fun fatalDeadlineRegistrationErrorPropagatesWithBusyReleased() {
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { throw AssertionError("synthetic fatal timer") })
+        val monitor = directMonitor(SyncSchedulingDeadline { throw AssertionError("synthetic fatal timer") })
         val future = ManualSchedulingFuture()
         try { monitor.enqueue { future }; fail("Expected fatal error") }
         catch (error: AssertionError) { assertEquals("synthetic fatal timer", error.message) }

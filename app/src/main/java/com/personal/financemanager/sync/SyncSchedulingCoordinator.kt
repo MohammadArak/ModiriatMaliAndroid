@@ -3,16 +3,21 @@ package com.personal.financemanager.sync
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 
-/** Independent enqueue outcomes: success in one channel cannot hide failure in the other. */
+/** Independent outcomes: a healthy channel cannot hide uncertainty in the other. */
 internal class SyncSchedulingCoordinator(
     deadline: SyncSchedulingDeadline = SyncSchedulingDeadlines,
     onImmediateCheckpoint: (SyncSchedulingCheckpoint) -> Unit = {},
     onPeriodicCheckpoint: (SyncSchedulingCheckpoint) -> Unit = {},
+    submissionExecutor: Executor = SyncSchedulingExecutors.submissions,
+    checkpointExecutor: Executor = SyncSchedulingExecutors.callbacks,
 ) {
-    private val immediate = SyncOperationMonitor(deadline, onImmediateCheckpoint)
-    private val periodic = SyncOperationMonitor(deadline, onPeriodicCheckpoint)
+    private val immediate = SyncOperationMonitor(deadline, onImmediateCheckpoint, submissionExecutor, checkpointExecutor)
+    private val periodic = SyncOperationMonitor(deadline, onPeriodicCheckpoint, submissionExecutor, checkpointExecutor)
     private val retryLock = Any()
+    private var retryTicket: Any? = null
     private val retryAdmission = MutableStateFlow(false)
     val state = combine(immediate.state, periodic.state, retryAdmission) { now, later, admitted ->
         SyncSchedulingState(now.retryNeeded || later.retryNeeded, admitted || now.requesting || later.requesting)
@@ -25,18 +30,38 @@ internal class SyncSchedulingCoordinator(
     fun enqueuePeriodic(submit: () -> ListenableFuture<*>) = periodic.enqueue(submit)
     fun retryPeriodicIfNeeded(submit: () -> ListenableFuture<*>): Boolean = periodic.retryIfNeeded(submit)
 
-    /** One manual retry across all callers, including the gap before enqueue starts. */
+    /** Admit one retry; the monitor budget also covers the gap/blocking owner callback. */
     fun requestRetry(submitPeriodic: () -> ListenableFuture<*>, requestImmediate: () -> Unit): Boolean {
-        synchronized(retryLock) {
+        val ticket = synchronized(retryLock) {
             if (requesting) return false
-            retryAdmission.value = true
+            Any().also { retryTicket = it; retryAdmission.value = true }
         }
         try {
-            retryPeriodicIfNeeded(submitPeriodic)
-            requestImmediate()
+            immediate.enqueueGuarded({ releaseRetry(ticket) }) { isActive ->
+                retryPeriodicIfNeeded(submitPeriodic)
+                if (isActive()) requestImmediate()
+                completed
+            }
             return true
-        } finally {
-            synchronized(retryLock) { retryAdmission.value = false }
+        } catch (error: Throwable) {
+            releaseRetry(ticket)
+            throw error
+        }
+    }
+
+    private fun releaseRetry(ticket: Any) = synchronized(retryLock) {
+        if (retryTicket === ticket) { retryTicket = null; retryAdmission.value = false }
+    }
+
+    private companion object {
+        val completed = object : ListenableFuture<Unit> {
+            override fun addListener(listener: Runnable, executor: Executor) = executor.execute(listener)
+            override fun cancel(mayInterruptIfRunning: Boolean) = false
+            override fun isCancelled() = false
+            override fun isDone() = true
+            override fun get() = Unit
+            override fun get(timeout: Long, unit: TimeUnit) = Unit
         }
     }
 }
+

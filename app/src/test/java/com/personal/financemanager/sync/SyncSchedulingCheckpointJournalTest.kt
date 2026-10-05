@@ -20,13 +20,13 @@ class SyncSchedulingCheckpointJournalTest {
         queue.drain(); assertEquals(SyncSchedulingFlags(), restored); assertEquals(SyncSchedulingFlags(true), store.flags)
     }
     @Test fun restoredFlagsAreIndependentWarningsWithNoBusyState() = runBlocking {
-        val queue = QueueExecutor(); val store = MemoryStore(SyncSchedulingFlags(true, true)); val coordinator = SyncSchedulingCoordinator()
+        val queue = QueueExecutor(); val store = MemoryStore(SyncSchedulingFlags(true, true)); val coordinator = directCoordinator()
         journal(store, queue, coordinator::restoreWarnings); queue.drain()
         assertEquals(SyncSchedulingState(true), coordinator.state.first()); assertFalse(coordinator.requesting)
     }
     @Test fun periodicSuccessCannotClearRestoredImmediateWarningOnDiskOrInMemory() = runBlocking {
         val queue = QueueExecutor(); val store = MemoryStore(SyncSchedulingFlags(true, true)); lateinit var journal: SyncSchedulingCheckpointJournal
-        val coordinator = SyncSchedulingCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) },
+        val coordinator = directCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) },
             onPeriodicCheckpoint = { journal.record(SyncSchedulingChannel.PERIODIC, it) })
         journal = journal(store, queue, coordinator::restoreWarnings); queue.drain()
         val later = ManualSchedulingFuture(); coordinator.enqueuePeriodic { later }; later.succeed(); queue.drain()
@@ -34,14 +34,14 @@ class SyncSchedulingCheckpointJournalTest {
     }
     @Test fun delayedRestorationCannotOverwriteFreshSuccessfulRequest() = runBlocking {
         val queue = QueueExecutor(); val store = MemoryStore(SyncSchedulingFlags(true)); lateinit var journal: SyncSchedulingCheckpointJournal
-        val coordinator = SyncSchedulingCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
+        val coordinator = directCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
         journal = journal(store, queue, coordinator::restoreWarnings)
         val now = ManualSchedulingFuture(); coordinator.enqueueImmediate { now }; now.succeed(); queue.drain()
         assertEquals(SyncSchedulingState(), coordinator.state.first()); assertEquals(SyncSchedulingFlags(), store.flags)
     }
     @Test fun delayedRestorationCarriesOldWarningUntilFreshPendingRequestSettles() = runBlocking {
         val queue = QueueExecutor(); val store = MemoryStore(SyncSchedulingFlags(true)); lateinit var journal: SyncSchedulingCheckpointJournal
-        val coordinator = SyncSchedulingCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
+        val coordinator = directCoordinator(onImmediateCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
         journal = journal(store, queue, coordinator::restoreWarnings)
         val now = ManualSchedulingFuture(); coordinator.enqueueImmediate { now }; queue.drain()
         assertEquals(SyncSchedulingState(true, true), coordinator.state.first())
@@ -51,7 +51,7 @@ class SyncSchedulingCheckpointJournalTest {
     @Test fun persistedPendingObservationRestoresAsUncertainAndIdle() {
         val queue = QueueExecutor(); val store = MemoryStore(); val journal = journal(store, queue)
         journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, true)); queue.drain()
-        val restored = SyncOperationMonitor(); journal(store, queue, { restored.restoreRetryNeeded(it.immediate) }); queue.drain()
+        val restored = directMonitor(); journal(store, queue, { restored.restoreRetryNeeded(it.immediate) }); queue.drain()
         assertEquals(SyncSchedulingState(true), restored.state.value)
         val retry = ManualSchedulingFuture(); assertTrue(restored.retryIfNeeded { retry }); retry.succeed()
         assertEquals(SyncSchedulingState(), restored.state.value)
@@ -99,16 +99,16 @@ class SyncSchedulingCheckpointJournalTest {
     }
     @Test fun expiryCheckpointSurvivesRecreationAndLateSuccessCannotClearIt() {
         val queue = QueueExecutor(); val store = MemoryStore(); val journal = journal(store, queue); var expire: (() -> Unit)? = null
-        val monitor = SyncOperationMonitor(SyncSchedulingDeadline { expire = it; { Unit } },
+        val monitor = directMonitor(SyncSchedulingDeadline { expire = it; { Unit } },
             { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
         val old = ManualSchedulingFuture(); monitor.enqueue { old }; requireNotNull(expire)(); queue.drain(); old.succeed(); queue.drain()
-        val next = SyncOperationMonitor(); journal(store, queue, { next.restoreRetryNeeded(it.immediate) }); queue.drain()
+        val next = directMonitor(); journal(store, queue, { next.restoreRetryNeeded(it.immediate) }); queue.drain()
         assertEquals(SyncSchedulingState(true), next.state.value); assertFalse(old.isCancelled)
     }
     @Test(timeout = 5000) fun checkpointCallbacksRunOutsideMonitorAdmissionAndCompletionLocks() {
         val pool = Executors.newSingleThreadExecutor(); lateinit var monitor: SyncOperationMonitor; var callbacks = 0
         try {
-            monitor = SyncOperationMonitor(onCheckpoint = {
+            monitor = directMonitor(onCheckpoint = {
                 pool.submit { monitor.restoreRetryNeeded(false) }.get(1, TimeUnit.SECONDS); callbacks++
             })
             val future = ManualSchedulingFuture(); monitor.enqueue { future }; future.succeed()
@@ -118,7 +118,7 @@ class SyncSchedulingCheckpointJournalTest {
     @Test fun rejectedIoTasksSurfaceStorageWarningWithoutBlockingEnqueue() {
         var failed = false
         val journal = SyncSchedulingCheckpointJournal({ MemoryStore() }, Executor { throw RejectedExecutionException("synthetic") }, {}, { failed = it })
-        val monitor = SyncOperationMonitor(onCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
+        val monitor = directMonitor(onCheckpoint = { journal.record(SyncSchedulingChannel.IMMEDIATE, it) })
         val future = ManualSchedulingFuture(); monitor.enqueue { future }; future.succeed()
         assertTrue(failed); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
@@ -136,6 +136,76 @@ class SyncSchedulingCheckpointJournalTest {
         try { queue.drain(); fail("Expected fatal error") } catch (error: AssertionError) { assertEquals("synthetic fatal", error.message) }
         assertTrue(failed)
     }
+
+
+    @Test fun rejectedNewerWriteCannotBeHiddenByEarlierQueuedSuccessfulWrites() {
+        val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, {}, failure); queue.drain()
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, true))
+        queue.reject = true; journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(2, false))
+        assertTrue(failure.value); queue.reject = false; queue.drain()
+        assertTrue(failure.value); assertEquals(SyncSchedulingFlags(true), store.flags)
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(3, false)); queue.drain()
+        assertFalse(failure.value); assertEquals(SyncSchedulingFlags(), store.flags)
+    }
+    @Test fun queuedInitializationCannotClearAWriteRejectedAfterItsAdmission() {
+        val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, {}, failure)
+        queue.reject = true; journal.record(SyncSchedulingChannel.PERIODIC, SyncSchedulingCheckpoint(1, true))
+        assertTrue(failure.value); queue.reject = false; queue.drain(); assertTrue(failure.value)
+        journal.record(SyncSchedulingChannel.PERIODIC, SyncSchedulingCheckpoint(2, true)); queue.drain()
+        assertFalse(failure.value); assertEquals(SyncSchedulingFlags(false, true), store.flags)
+    }
+    @Test fun anActualFailedWriteRequiresANewAdmissionToRepairTheFailureFlow() {
+        val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, {}, failure); queue.drain()
+        store.writeFailure = IOException("synthetic")
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, true))
+        journal.record(SyncSchedulingChannel.PERIODIC, SyncSchedulingCheckpoint(1, true))
+        queue.runNext(); assertTrue(failure.value); store.writeFailure = null; queue.drain()
+        assertTrue(failure.value)
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(2, true)); queue.drain()
+        assertFalse(failure.value); assertEquals(SyncSchedulingFlags(true, true), store.flags)
+    }
+    @Test fun staleCheckpointCannotClearANewerQueueFailureWithoutRepairingStorage() {
+        val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, {}, failure); queue.drain()
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(2, true)); queue.drain()
+        queue.reject = true; journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(3, false))
+        queue.reject = false; journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, false)); queue.drain()
+        assertTrue(failure.value); assertEquals(SyncSchedulingFlags(true), store.flags)
+        journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(4, false)); queue.drain()
+        assertFalse(failure.value); assertEquals(SyncSchedulingFlags(), store.flags)
+    }
+    @Test(timeout = 5000) fun productionFailureFlowStaysCurrentEvenWhenLegacyObserverArrivesLate() {
+        val queue = RejectableQueue(); val store = MemoryStore(); val failure = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val healthyEntered = java.util.concurrent.CountDownLatch(1); val releaseHealthy = java.util.concurrent.CountDownLatch(1)
+        val owner = Executors.newSingleThreadExecutor(); var initialization = true
+        try {
+            val journal = SyncSchedulingCheckpointJournal({ store }, queue, {}, { failed ->
+                if (!failed && !initialization) { healthyEntered.countDown(); releaseHealthy.await() }
+            }, failure)
+            queue.drain(); initialization = false
+            journal.record(SyncSchedulingChannel.IMMEDIATE, SyncSchedulingCheckpoint(1, true))
+            val old = owner.submit { queue.runNext() }
+            assertTrue(healthyEntered.await(1, TimeUnit.SECONDS))
+            queue.reject = true; journal.record(SyncSchedulingChannel.PERIODIC, SyncSchedulingCheckpoint(1, true))
+            assertTrue(failure.value); releaseHealthy.countDown(); old.get(1, TimeUnit.SECONDS)
+            assertTrue(failure.value)
+        } finally { releaseHealthy.countDown(); owner.shutdownNow(); assertTrue(owner.awaitTermination(1, TimeUnit.SECONDS)) }
+    }
+
+    private class RejectableQueue : Executor {
+        private val tasks = ArrayDeque<Runnable>()
+        var reject = false
+        override fun execute(task: Runnable) {
+            if (reject) throw RejectedExecutionException("synthetic queue")
+            tasks.addLast(task)
+        }
+        fun runNext() { tasks.removeFirst().run() }
+        fun drain() { while (tasks.isNotEmpty()) runNext() }
+    }
+
 
     private fun journal(store: MemoryStore, queue: QueueExecutor, restore: (SyncSchedulingFlags) -> Unit = {}, failure: (Boolean) -> Unit = {}) =
         SyncSchedulingCheckpointJournal({ store }, queue, restore, failure)

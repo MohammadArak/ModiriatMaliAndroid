@@ -21,7 +21,7 @@ class SyncRetryAdmissionTest {
         } finally { start.countDown(); pool.shutdownNow() }
     }
     @Test(timeout = 5000) fun concurrentPeriodicRetriesSubmitExactlyOneOperation() {
-        val monitor = SyncOperationMonitor(); monitor.enqueue { throw IllegalStateException("synthetic") }
+        val monitor = directMonitor(); monitor.enqueue { throw IllegalStateException("synthetic") }
         val calls = AtomicInteger(); val pending = ManualSchedulingFuture()
         val results = parallel16 { monitor.retryIfNeeded { calls.incrementAndGet(); pending } }
         assertEquals(1, results.count { it }); assertEquals(1, calls.get())
@@ -29,12 +29,12 @@ class SyncRetryAdmissionTest {
         pending.succeed(); assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test fun healthyMonitorRejectsRetryWithoutSubmitting() {
-        val monitor = SyncOperationMonitor()
+        val monitor = directMonitor()
         assertFalse(monitor.retryIfNeeded { fail("Unexpected submit"); ManualSchedulingFuture() })
         assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test fun cancellationDuringPeriodicRetrySettlesReservationAndCanRetryAgain() {
-        val monitor = SyncOperationMonitor(); monitor.enqueue { throw IllegalStateException("synthetic") }
+        val monitor = directMonitor(); monitor.enqueue { throw IllegalStateException("synthetic") }
         try { monitor.retryIfNeeded { throw CancellationException("synthetic") }; fail("Expected cancellation") }
         catch (_: CancellationException) { }
         assertEquals(SyncSchedulingState(true), monitor.state.value)
@@ -42,7 +42,7 @@ class SyncRetryAdmissionTest {
         assertEquals(SyncSchedulingState(), monitor.state.value)
     }
     @Test(timeout = 5000) fun concurrentManualCallersSubmitOneImmediateAndOneFailedPeriodicRetry() = runBlocking {
-        val c = SyncSchedulingCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
+        val c = directCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
         val now = ManualSchedulingFuture(); val later = ManualSchedulingFuture()
         val immediateCalls = AtomicInteger(); val periodicCalls = AtomicInteger()
         val results = parallel16 { c.requestRetry({ periodicCalls.incrementAndGet(); later }) {
@@ -53,7 +53,7 @@ class SyncRetryAdmissionTest {
         now.succeed(); assertTrue(c.requesting); later.succeed(); assertFalse(c.requesting)
     }
     @Test fun reservedGapIsBusyAndRejectsReentrantRetryBeforeEnqueue() = runBlocking {
-        val c = SyncSchedulingCoordinator(); val now = ManualSchedulingFuture()
+        val c = directCoordinator(); val now = ManualSchedulingFuture()
         assertTrue(c.requestRetry({ fail("Healthy periodic submit"); ManualSchedulingFuture() }) {
             assertTrue(c.requesting); assertEquals(SyncSchedulingState(false, true), runBlocking { c.state.first() })
             assertFalse(c.requestRetry({ fail("Reentrant periodic"); ManualSchedulingFuture() }) { fail("Reentrant immediate") })
@@ -62,30 +62,30 @@ class SyncRetryAdmissionTest {
         assertTrue(c.requesting); now.succeed(); assertFalse(c.requesting)
     }
     @Test fun pendingImmediateProducerBlocksManualRetry() {
-        val c = SyncSchedulingCoordinator(); val now = ManualSchedulingFuture(); c.enqueueImmediate { now }
+        val c = directCoordinator(); val now = ManualSchedulingFuture(); c.enqueueImmediate { now }
         assertFalse(c.requestRetry({ fail("Unexpected periodic"); ManualSchedulingFuture() }) { fail("Unexpected immediate") })
         now.succeed(); assertTrue(c.requestRetry({ fail("Healthy periodic"); ManualSchedulingFuture() }) { })
         assertFalse(c.requesting)
     }
     @Test fun pendingPeriodicProducerBlocksManualRetry() {
-        val c = SyncSchedulingCoordinator(); val later = ManualSchedulingFuture(); c.enqueuePeriodic { later }
+        val c = directCoordinator(); val later = ManualSchedulingFuture(); c.enqueuePeriodic { later }
         assertFalse(c.requestRetry({ fail("Unexpected periodic"); ManualSchedulingFuture() }) { fail("Unexpected immediate") })
         later.succeed(); assertFalse(c.requesting)
     }
     @Test fun cancellationInImmediateCallbackPropagatesAndReleasesManualAdmission() {
-        val c = SyncSchedulingCoordinator()
+        val c = directCoordinator()
         try { c.requestRetry({ ManualSchedulingFuture() }) { throw CancellationException("synthetic") }; fail("Expected cancellation") }
         catch (_: CancellationException) { }
         assertFalse(c.requesting); assertTrue(c.requestRetry({ ManualSchedulingFuture() }) { })
     }
     @Test fun fatalImmediateCallbackIsNotMaskedAndReleasesManualAdmission() {
-        val c = SyncSchedulingCoordinator()
+        val c = directCoordinator()
         try { c.requestRetry({ ManualSchedulingFuture() }) { throw AssertionError("synthetic") }; fail("Expected fatal error") }
         catch (error: AssertionError) { assertEquals("synthetic", error.message) }
         assertFalse(c.requesting); assertTrue(c.requestRetry({ ManualSchedulingFuture() }) { })
     }
     @Test fun financialProducerEnqueuesRemainIndependentDuringManualRetry() = runBlocking {
-        val c = SyncSchedulingCoordinator(); val first = ManualSchedulingFuture(); val second = ManualSchedulingFuture(); val latest = ManualSchedulingFuture()
+        val c = directCoordinator(); val first = ManualSchedulingFuture(); val second = ManualSchedulingFuture(); val latest = ManualSchedulingFuture()
         assertTrue(c.requestRetry({ ManualSchedulingFuture() }) {
             c.enqueueImmediate { first }; c.enqueueImmediate { second }; c.enqueueImmediate { latest }
         })
@@ -93,7 +93,7 @@ class SyncRetryAdmissionTest {
         assertEquals(SyncSchedulingState(true), c.state.first()); assertFalse(c.requesting)
     }
     @Test fun completingImmediateRetryCannotClearPendingPeriodicFailure() = runBlocking {
-        val c = SyncSchedulingCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
+        val c = directCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
         val later = ManualSchedulingFuture(); val now = ManualSchedulingFuture()
         assertTrue(c.requestRetry({ later }) { c.enqueueImmediate { now } }); now.succeed()
         assertEquals(SyncSchedulingState(true, true), c.state.first())
@@ -101,7 +101,7 @@ class SyncRetryAdmissionTest {
         later.fail(); assertEquals(SyncSchedulingState(true), c.state.first()); assertFalse(c.requesting)
     }
     @Test fun fatalPeriodicRetryIsPropagatedBeforeImmediateAndAdmissionIsReleased() = runBlocking {
-        val c = SyncSchedulingCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
+        val c = directCoordinator(); c.enqueuePeriodic { throw IllegalStateException("synthetic") }
         try { c.requestRetry({ throw AssertionError("synthetic") }) { fail("Unexpected immediate") }; fail("Expected fatal error") }
         catch (error: AssertionError) { assertEquals("synthetic", error.message) }
         assertEquals(SyncSchedulingState(true), c.state.first()); assertFalse(c.requesting)

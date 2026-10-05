@@ -1,3 +1,37 @@
+# مرحله۳۳ — زمان‌بندی همگام‌سازی بدون گیرکردن رابط
+
+۲۰۲۶-۱۰-۰۵. مبنا مرحله۳۲/head fa9acf3e900a747c68618cf6bd7a724212ead726؛ PR45 باز/draft و main ثابت. سورس آماده است؛ تست‌های Kotlin/Android این مرحله هنوز اجرا نشده‌اند. کاربر رانر را آماده و Online/Idle با linux/x64/server اعلام کرده؛ workflow همان [self-hosted, linux, x64, server] است.
+
+پیش از این، مهلت۶۰ثانیه‌ای فقط بعد از submit و addListener فعال می‌شد و checkpoint می‌توانست قبل از آن اجرا شود. بنابراین گیرکردن هر یک می‌توانست فراخواننده یا وضعیت requesting را نامحدود نگه دارد. اکنون مهلت پیش از dispatch checkpoint، صف، submit و addListener فعال می‌شود. همهٔ submit/listener/checkpoint روی executor پس‌زمینه‌اند؛ RAM admission کوتاه و بدون IO است. get برای listener با timeoutصفر انجام می‌شود تا listener زودرس انتظار نامحدود نسازد. callback قدیمی یا موفقیت دیررس مشاهدهٔ منقضی‌شده را دوباره فعال نمی‌کند.
+
+سه pool محدود و daemon وجود دارد:۴worker برای submit/listener،۲worker برای callback checkpoint و۱owner سری برای IO checkpoint؛ هر صف۳۲ظرفیت و AbortPolicy دارد و CallerRunsPolicy ندارد. صف پر نمی‌تواند درخواست را به thread رابط منتقل کند. مهلت فقط مشاهده را پایان می‌دهد؛ WorkManager operation/کار ذخیره‌شده cancel یا interrupt نمی‌شود. queued submission منقضی‌شده اصلاً شروع نمی‌شود؛ عملیاتی که پیش‌تر وارد callback خارجی شده، ممکن است پس از مهلت تمام شود و به آن متکی نیستیم. deadline infrastructure و executor واقعی در تولید APIs استاندارد غیرمسدودکننده‌اند؛ این طرح executor/timer دلخواه و خراب که execute/schedule خودش گیر کند را تضمین نمی‌کند.
+
+retry مشترک هم ticket و settlement دارد. فراخواننده سریع برمی‌گردد؛ callback owner زیر همان مهلت و در پس‌زمینه است. پایان مهلت admission را آزاد می‌کند؛ callback قدیمی نمی‌تواند admission تازه را آزاد کند. بعد از مرحلهٔ periodic، فعال‌بودن ticket دوباره بررسی می‌شود تا owner منقضی‌شده از آن مرحله عبور نکند. true از requestRetry یعنی پذیرش درخواست، نه تأیید ارسال مالی یا اتمام worker.
+
+نتیجهٔ checkpointهای async با نسخه کنترل می‌شود؛ رد شدن callback/checkpoint مستقل از شکست operation هشدار دارد. موفقیت قدیمی هشدار جدید را پاک نمی‌کند و repair یک checkpoint تازه از وضعیت سالم ثبت می‌کند. Journal یک failureEpoch دارد: نوشتن‌های پذیرفته‌شده پیش از یک rejection/خطا، دیگر اجازهٔ پاک‌کردن failureFlow را ندارند؛ برای رفع هشدار یک admission تازه و write موفق لازم است. SyncScheduler از flow کنترل‌شده استفاده می‌کند؛ observer قدیمی فقط برای سازگاری تست است و منبع UI تولید نیست. ساختار فایل چهار بایت/noBackup و نسخهٔ آن تغییر نکرده است.
+
+۳۰ روش آزمون host تازه تعریف شد:۲۵ async-effect با pool واقعی/latch و۵ failureEpoch؛ بدون sleep و دادهٔ خصوصی. گذارهای legacy با fake executor مستقیم همان production logic را کنترل می‌کنند؛ test-only fixture در source test وandroidTest جدا است. دو آزمون deadline اکنون تخصیص و cancel شدن timer پیش از submit را انتظار دارند؛ assertionهای حفاظت مالی حذف نشده‌اند. شمار روش native۳۷۳/۲۴کلاس و UI۹۶ و۵۵PNG همان مرحله۳۲ است؛ این‌ها انتظارند، نه اجرای موفق. آزمون‌های data/native موجود فقط به fixture کنترل‌شده منتقل شدند و مسیر entity/schema/financial mutation ثابت است.
+
+شواهد محلی:۹ آزمون ابزارCI پاس؛ بازبینی ساختاری باید شمار روش‌ها، حفظ بدنه/assertionهای legacy، یکسانی fixtureهای host/native، حفاظت همهٔ source خارج whitelist و بایت/mode مبنا را تأیید کند. هیچ Kotlin/Android build محلی انجام نشده است و وجود test source مدرک pass آن نیست. corpusSMS خصوصی درGit/CI/fixture/بسته نیست.
+
+گیت فوری باقی‌مانده: آزاد شدن صف runner، build آخرین SHA، رفع compile/test با log واقعی، تأیید APK/digest/XML/تصاویر و gate SQLCipher واقعی؛ اصلاحات۲۸تا۳۳ همگی باید در همان build آخرین source تأیید شوند. فایلCURRENT کنار بسته شماره run و head جاری را ثبت می‌کند. run قدیمی queued با runner_id0 مانع concurrency بود و connector امکان cancel و runner settings نداشت؛ Online/Idle گزارش کاربر است و علت صف هنوز معلوم نیست.
+
+قدم بعدی کدنویسی: نظارت بر IO واقعاً گیرکردهٔ checkpoint (قبول شدن task به‌تنهایی تأیید write دیسک نیست)، coalescing/بازیابی صف و stress profile/session/DB switching و ترتیب قفل‌ها. owner سری IO اگر داخل فایل گیر کند تا برگشت آن نمی‌تواند write تازه را انجام دهد؛ ظرفیت صف و هشدار rejection محدودیت منابع می‌دهند ولی watchdog مستقل دیسک/پایداری پس از processkill هنوز لازم است. deadline async scheduling آزمون native/device، اتصال واقعی سرور یا پذیرش UI را جایگزین نمی‌کند.
+
+
+
+## دستور ادامه و کارهای باقی‌مانده
+این header جاری است؛ متن تاریخچه پایین مقدم نیست. مراحل۲۸تا۳۳ source-ready و Android-UNVERIFIED هستند. خواستهٔ کپی عین توضیح قبلی در مرحله29 محفوظ، پیشنهاد/marker اتمی مرحله30، counterbounds مرحله31 و guardedSMSpattern مرحله32 ثابت‌اند. conflict هر دو نسخه با انتخاب کاربر محفوظ است. هر phase با pluginGitHub/nonforce/freshparent و fullblob/mode/byte verify پوش شود؛ main/merge/release/deploy مجاز نشده و PR45draft است.
+
+ترتیب باقی‌مانده:۱)latest-head build وAPK/تست/تصویر/native روی self-hosted/server پس از رفع صف؛۲)watchdog برای IOcheckpoint واقعاً گیرکرده و coalescing/backpressure/recovery؛۳)profile/DB/session switching، receipt/worker/recovery/reset و stress lock/cancellation/deadlock؛۴)nativeSQLCipher/schema10/installupgrade/processkill/WorkManager/اعلان و undo پایدار حذف مالی؛۵)navigation/TalkBack/RTL/font/keyboard/lightdark/error روی دستگاه؛۶)دوکلاینت staging با offline/conflict/deleteundo/backup/profile و حفظ هر دو نسخه/انتخاب کاربر؛۷)review/signing/release/rollback فقط با مجوز. دستگاه و staging معرفی نشده‌اند. persistence رسیدهای RAM بعد ازrestart و parseraccuracy با دادهٔ خصوصی برچسب انسانی بهبود جدا هستند.
+
+سورس D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-fixes-phase33؛ خروجی D:/AI/Chatgpt/Farkha/ModiriatMaliAndroid-phase33-2026-10-05. setup/implement/fix-checkpoint-health/add-journal-tests/prepare-docs یک‌بار اجرا شده‌اند؛ روی source تغییریافته دوباره اجرا نشوند. CURRENT کنار بسته، PUSH_VERIFICATION و SOURCE_REVIEW_VERIFICATION و WORKFLOW_STATUS وضعیت دقیق را دارند. baseline مرحله32 محفوظ است. UTF8خام/CRLF/schema بدونnewline/mode حفظ؛ privateSMS و فایل جدیدpyc ممنوع؛ دوpyc تاریخیtracked ثابت‌اند. Androidbuild محلی انجام نشود. کاربر توقفrunner را لغو کرده، اما صفGitHub را بدونrun/log زنده به offline یا buildpass تعبیر نکنید.
+
+در این نوبت خواندن اولیه چند مسیر حدسیِ فایل پیدا نشد؛ با rg و خواندن مسیر واقعی اصلاح شد و source تغییر اشتباه نکرد. مهاجرت legacyfixture فقط dependency تزریق می‌کند؛ آن را اجرایKotlin ننامید. checkpointwarning نسخه‌بندی‌شده باdisk-persistenceconfirmed فرق دارد. اگر future/listener/callback قبلاً شروع شده، امکان توقف یا لغو مالی فرض نکنید؛ فقط stale observation نادیده گرفته می‌شود.
+
+
+## History through Phase32
+
 # مرحله۳۲ — تغییر و بازگردانی محافظت‌شدهٔ الگوهای شخصی پیامک
 
 ۲۰۲۶-۱۰-۰۵. سورس آماده؛ اجرای Android تا زمان نتیجهٔ واقعی GitHub تأیید نشده است. کاربر در همین نوبت اعلام کرد رانر آماده شده و لیبل آن server است. workflow روی [self-hosted, linux, x64, server] تنظیم شد؛ push این مرحله بدون skip ci برای debug آزمایشی انجام می‌شود. انتشار عمومی/merge/main مجاز نشده است.

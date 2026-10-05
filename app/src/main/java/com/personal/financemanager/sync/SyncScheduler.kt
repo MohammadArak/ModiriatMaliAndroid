@@ -16,7 +16,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 
@@ -92,11 +91,10 @@ object SyncScheduler {
             val appContext = context.applicationContext
             checkpoint = SyncSchedulingCheckpointJournal(
                 { SyncSchedulingCheckpointFile(appContext) },
-                Executors.newSingleThreadExecutor { task ->
-                    Thread(task, "finance-enqueue-checkpoint").apply { isDaemon = true }
-                },
+                SyncSchedulingExecutors.checkpointIo,
                 operations::restoreWarnings,
-                { checkpointFailure.value = it },
+                {}, // Production reads the version-guarded flow, not the optional observer.
+                checkpointFailure,
             )
         }
     }

@@ -57,7 +57,7 @@ class SyncSchedulingCheckpointFileDeviceTest {
     }
     @Test fun persistedUncertaintyRestoresIdleAndSuccessfulRetryCanClearOnlyItsChannel() {
         store.write(SyncSchedulingFlags(true, true)); val restored = SyncSchedulingCheckpointFile(file).read()
-        val monitor = SyncOperationMonitor(); monitor.restoreRetryNeeded(restored.immediate)
+        val monitor = directMonitor(); monitor.restoreRetryNeeded(restored.immediate)
         assertEquals(SyncSchedulingState(true), monitor.state.value)
         monitor.enqueue { androidx.concurrent.futures.CallbackToFutureAdapter.getFuture<Unit> { it.set(Unit); "synthetic" } }
         assertEquals(SyncSchedulingState(), monitor.state.value)
