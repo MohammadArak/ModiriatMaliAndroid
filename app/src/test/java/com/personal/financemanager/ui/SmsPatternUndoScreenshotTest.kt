@@ -28,7 +28,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h851dp-xxhdpi", application = Application::class)
-class SmsPatternUndoScreenshotTest {
+class SmsPatternUndoTransactionsScreenshotTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var db: FinanceDatabase
     private val pattern = SmsPatternEntity("synthetic", "نمونه", "بانک", true, 100,
@@ -108,7 +108,7 @@ class SmsPatternUndoScreenshotTest {
         compose.onNodeWithText("بازگردانی").performClick(); compose.waitForIdle()
         compose.runOnIdle { requireNotNull(pendingUndo)(false) }; compose.waitForIdle()
         compose.onNodeWithText("الگو تغییر کرده؛ بازگردانی انجام نشد.").assertIsDisplayed()
-        val output = File("build/outputs/visual-review/phase32-pattern-undo-changed.png"); output.parentFile.mkdirs()
+        val output = File(System.getProperty("screenshotDir", "build/screenshots"), "phase32-pattern-undo-changed.png"); output.parentFile.mkdirs()
         compose.onRoot().captureRoboImage(output.absolutePath)
     }
 }

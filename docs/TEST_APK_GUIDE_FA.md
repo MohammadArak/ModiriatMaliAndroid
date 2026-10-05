@@ -8,7 +8,7 @@ sms_patterns در schema10 deletedAt ندارد. حذف این تنظیم محل
 
 UI فقط پس از موفقیت فرم/دیالوگ را می‌بندد و امکان بازگردانی می‌دهد. حین ذخیره/حذف/تغییر وضعیت کنترل مربوط غیرفعال است. رد شدن ذخیره/حذف فرم را حفظ و خطای فارسی نشان می‌دهد. بازگردانی ناموفق بازخورد دارد؛ callback دیررس از scope والد snackbar استفاده می‌کند. عملیات DB در ViewModel روی IO است، callback روی scope اصلی؛ cancellation دوباره پرتاب می‌شود.
 
-شواهد محلی: ۱۰ آزمون SQL استخراج‌شده از journal واقعی و CREATE واقعی schema10 با fixture مصنوعی، و ۹ آزمون ابزار CI پاس شدند. این شواهد Kotlin/Room/SQLCipher/Compose را تأیید نمی‌کنند. ۲۸ آزمون file-backed Room، ۲۸ بدنهٔ دقیقاً متناظر SQLCipher و ۶ آزمون component UI اضافه شده‌اند؛ نتیجهٔ آن‌ها تا اجرای رانر نامشخص است. انتظار native اکنون۳۷۳ روش/۲۴ کلاس، host۶۷۴ و UI۹۶ است؛ این اعداد تعریف‌اند، نه اجرای موفق. fixture جدید هیچ SMS خصوصی ندارد.
+شواهد محلی: ۱۰ آزمون SQL استخراج‌شده از journal واقعی و CREATE واقعی schema10 با fixture مصنوعی، و ۹ آزمون ابزار CI پاس شدند. این شواهد Kotlin/Room/SQLCipher/Compose را تأیید نمی‌کنند. ۲۸ آزمون file-backed Room، ۲۸ بدنهٔ دقیقاً متناظر SQLCipher و ۶ آزمون component UI اضافه شده‌اند؛ نتیجهٔ آن‌ها تا اجرای رانر نامشخص است. انتظار native اکنون۳۷۳ روش/۲۴ کلاس، host۶۶۸ و UI۹۶ است؛ این اعداد تعریف‌اند، نه اجرای موفق. fixture جدید هیچ SMS خصوصی ندارد.
 
 آزمون‌ها: identity/createdAt/تنظیمات و revision، یک‌بارمصرف/هم‌زمانی، invalid/stale/missing/MAX، raw echo/same-revision و delete/recreate/delete، rollback و خطای token، retry undo، DB reopen و caller transaction/dispatcher، الگوی نامرتبط و عدم sync مالی. screenshot تازه برای خطای undo تعریف شده ولی هنوز تولید/بازبینی نشده است.
 
