@@ -108,7 +108,8 @@ internal data class PatternEditorRequest(
     val draft: SmsPatternDraft,
     val sampleSender: String = "",
     val sampleBody: String = "",
-    val suggestionNotes: List<String> = emptyList()
+    val suggestionNotes: List<String> = emptyList(),
+    val expected: SmsPatternEntity? = null
 )
 
 @Composable
@@ -138,6 +139,7 @@ internal fun FinanceSmsLabScreen(
     var sampleFilterName by rememberSaveable { mutableStateOf(SmsLabSampleFilter.UNRECOGNIZED.name) }
     val sampleFilter = SmsLabSampleFilter.valueOf(sampleFilterName)
     var editorRequest by remember { mutableStateOf<PatternEditorRequest?>(null) }
+    var patternBusyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var patternToDelete by remember { mutableStateOf<SmsPatternEntity?>(null) }
     var ruleToForget by remember { mutableStateOf<LearningRuleEntity?>(null) }
     var userRuleDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -337,9 +339,18 @@ internal fun FinanceSmsLabScreen(
                         items(patterns, key = { it.id }) { pattern ->
                             SmsPatternCard(
                                 pattern = pattern,
-                                onToggle = { vm.togglePattern(pattern, it) },
+                                busy = pattern.id in patternBusyIds,
+                                onToggle = { enabled ->
+                                    patternBusyIds = patternBusyIds + pattern.id
+                                    vm.togglePattern(pattern, enabled) { receipt ->
+                                        patternBusyIds = patternBusyIds - pattern.id
+                                        if (receipt != null) scope.showSmsPatternUndo(
+                                            snackbarHostState, "وضعیت الگو تغییر کرد", receipt, vm::restorePattern
+                                        ) else scope.launch { snackbarHostState.showSnackbar("تغییر انجام نشد؛ الگو را دوباره بررسی کن.") }
+                                    }
+                                },
                                 onEdit = {
-                                    editorRequest = PatternEditorRequest(draft = pattern.toDraft())
+                                    editorRequest = PatternEditorRequest(draft = pattern.toDraft(), expected = pattern)
                                 },
                                 onDelete = { patternToDelete = pattern }
                             )
@@ -429,47 +440,28 @@ internal fun FinanceSmsLabScreen(
     }
 
     editorRequest?.let { request ->
-        FinancePatternEditorSheet(
-            request = request,
-            onDismiss = { editorRequest = null },
-            onSave = { draft ->
-                vm.savePattern(draft) { saved ->
-                    if (saved != null) {
-                        editorRequest = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (draft.id == null) "الگو ذخیره شد" else "تغییرات الگو ذخیره شد"
-                            )
-                        }
-                    }
-                }
+        SmsPatternEditor(
+            request = request, onDismiss = { editorRequest = null },
+            onSave = vm::savePattern,
+            onSaved = { receipt ->
+                editorRequest = null
+                scope.showSmsPatternUndo(
+                    snackbarHostState,
+                    if (receipt.before == null) "الگو ذخیره شد" else "تغییرات الگو ذخیره شد",
+                    receipt, vm::restorePattern
+                )
             }
         )
     }
 
     patternToDelete?.let { pattern ->
-        AlertDialog(
-            onDismissRequest = { patternToDelete = null },
-            title = { Text("حذف الگوی «${maskSensitiveSms(pattern.name)}»؟") },
-            text = { Text("تراکنش‌های قبلی باقی می‌مانند. پس از حذف، چند ثانیه فرصت بازگردانی داری.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        patternToDelete = null
-                        vm.deletePattern(pattern) {
-                            scope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "الگو حذف شد",
-                                    actionLabel = "بازگردانی",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) vm.restorePattern(pattern)
-                            }
-                        }
-                    }
-                ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { patternToDelete = null }) { Text("انصراف") } }
+        SmsPatternDeletionDialog(
+            expected = pattern, onDismiss = { patternToDelete = null },
+            onDelete = vm::deletePattern,
+            onDeleted = { receipt ->
+                patternToDelete = null
+                scope.showSmsPatternUndo(snackbarHostState, "الگو حذف شد", receipt, vm::restorePattern)
+            }
         )
     }
 

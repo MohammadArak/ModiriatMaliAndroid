@@ -508,7 +508,8 @@ internal fun SmsPatternCard(
     pattern: SmsPatternEntity,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    busy: Boolean = false
 ) {
     FinanceCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -526,7 +527,7 @@ internal fun SmsPatternCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(checked = pattern.enabled, onCheckedChange = onToggle)
+            Switch(enabled = !busy, checked = pattern.enabled, onCheckedChange = onToggle)
         }
         Spacer(Modifier.height(10.dp))
         pattern.senderContains?.let {
@@ -550,11 +551,11 @@ internal fun SmsPatternCard(
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
+            OutlinedButton(enabled = !busy, onClick = onEdit, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Edit, contentDescription = null)
                 Text(" ویرایش و تست")
             }
-            IconButton(onClick = onDelete) {
+            IconButton(enabled = !busy, onClick = onDelete) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الگو", tint = MaterialTheme.colorScheme.error)
             }
         }

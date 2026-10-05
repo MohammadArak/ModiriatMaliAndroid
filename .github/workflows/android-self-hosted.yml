@@ -42,7 +42,7 @@ concurrency:
 jobs:
   build:
     name: ${{ inputs.build_mode || 'debug' }} on Ubuntu self-hosted
-    runs-on: [self-hosted, linux, x64]
+    runs-on: [self-hosted, linux, x64, server]
     timeout-minutes: 90
 
     steps:

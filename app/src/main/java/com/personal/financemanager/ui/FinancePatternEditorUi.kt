@@ -101,7 +101,9 @@ import kotlinx.coroutines.withContext
 internal fun FinancePatternEditorSheet(
     request: PatternEditorRequest,
     onDismiss: () -> Unit,
-    onSave: (SmsPatternDraft) -> Unit
+    onSave: (SmsPatternDraft) -> Unit,
+    saving: Boolean = false,
+    errorMessage: String? = null
 ) {
     var name by remember(request) { mutableStateOf(request.draft.name) }
     var bank by remember(request) { mutableStateOf(request.draft.bankName) }
@@ -189,7 +191,7 @@ internal fun FinancePatternEditorSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = name,
                 onValueChange = { name = it; touched = true },
                 label = { Text("نام الگو") },
@@ -197,7 +199,7 @@ internal fun FinancePatternEditorSheet(
                 singleLine = true
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = bank,
                 onValueChange = { bank = it; touched = true },
                 label = { Text("نام بانک") },
@@ -208,7 +210,7 @@ internal fun FinancePatternEditorSheet(
             Text("نوع پیام", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("EXPENSE", "INCOME", "IGNORE").forEach { value ->
-                    FilterChip(
+                    FilterChip(enabled = !saving,
                         selected = action == value,
                         onClick = { action = value; touched = true },
                         label = { Text(smsPatternActionLabel(value)) }
@@ -216,7 +218,7 @@ internal fun FinancePatternEditorSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = sender,
                 onValueChange = { sender = it; touched = true },
                 label = { Text("فرستنده شامل") },
@@ -225,7 +227,7 @@ internal fun FinancePatternEditorSheet(
                 singleLine = true
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = terms,
                 onValueChange = { terms = it; touched = true },
                 label = { Text("عبارت‌های ضروری") },
@@ -235,7 +237,7 @@ internal fun FinancePatternEditorSheet(
             )
             if (action != "IGNORE") {
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                OutlinedTextField(enabled = !saving,
                     value = amountMarker,
                     onValueChange = { amountMarker = it; touched = true },
                     label = { Text("کلمه دقیق قبل مبلغ") },
@@ -244,14 +246,14 @@ internal fun FinancePatternEditorSheet(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    OutlinedTextField(enabled = !saving,
                         value = balanceMarker,
                         onValueChange = { balanceMarker = it; touched = true },
                         label = { Text("قبل مانده") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
-                    OutlinedTextField(
+                    OutlinedTextField(enabled = !saving,
                         value = accountMarker,
                         onValueChange = { accountMarker = it; touched = true },
                         label = { Text("قبل حساب") },
@@ -262,8 +264,8 @@ internal fun FinancePatternEditorSheet(
                 Spacer(Modifier.height(9.dp))
                 Text("واحد مبلغ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = unit == "RIAL", onClick = { unit = "RIAL"; touched = true }, label = { Text("ریال") })
-                    FilterChip(selected = unit == "TOMAN", onClick = { unit = "TOMAN"; touched = true }, label = { Text("تومان") })
+                    FilterChip(enabled = !saving,selected = unit == "RIAL", onClick = { unit = "RIAL"; touched = true }, label = { Text("ریال") })
+                    FilterChip(enabled = !saving,selected = unit == "TOMAN", onClick = { unit = "TOMAN"; touched = true }, label = { Text("تومان") })
                 }
             }
 
@@ -279,7 +281,7 @@ internal fun FinancePatternEditorSheet(
                 }
             }
             Spacer(Modifier.height(9.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = sampleSender,
                 onValueChange = { sampleSender = it },
                 label = { Text("فرستنده نمونه") },
@@ -287,7 +289,7 @@ internal fun FinancePatternEditorSheet(
                 singleLine = true
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            OutlinedTextField(enabled = !saving,
                 value = sampleBody,
                 onValueChange = { sampleBody = it },
                 label = { Text("متن نمونه") },
@@ -303,15 +305,16 @@ internal fun FinancePatternEditorSheet(
                 Text(validationError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(16.dp))
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
-                onClick = { onSave(draft) },
-                enabled = canSave,
+                onClick = { if (!saving) onSave(draft) },
+                enabled = canSave && !saving,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                 Text(if (request.draft.id == null) " ذخیره الگو" else " ذخیره تغییرات")
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
+            TextButton(enabled = !saving, onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("انصراف") }
             Spacer(Modifier.height(8.dp))
         }
     }

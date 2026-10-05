@@ -15,6 +15,7 @@ import com.personal.financemanager.data.FinancialGoalRepository
 import com.personal.financemanager.data.GoalMovementEntity
 import com.personal.financemanager.data.GoalUndoReceipt
 import com.personal.financemanager.data.SmsPatternDraft
+import com.personal.financemanager.data.SmsPatternUndoReceipt
 import com.personal.financemanager.data.SmsPatternEntity
 import com.personal.financemanager.data.SmsPatternRepository
 import com.personal.financemanager.data.TransactionEntity
@@ -552,57 +553,44 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
         catch (_: Exception) { /* Durable intent remains for startup/explicit recovery. */ }
     }
 
-    fun savePattern(
-        draft: SmsPatternDraft,
-        onComplete: (SmsPatternEntity?) -> Unit = {}
-    ) {
+    fun savePattern(expected: SmsPatternEntity?, draft: SmsPatternDraft, onComplete: (SmsPatternUndoReceipt?) -> Unit) {
         viewModelScope.launch {
-            onComplete(patternRepo.save(draft))
+            val result = try {
+                withContext(Dispatchers.IO) { patternRepo.saveWithUndo(expected, draft) }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { null }
+            onComplete(result)
         }
     }
 
-    fun addPattern(
-        name: String,
-        bankName: String,
-        action: String,
-        senderContains: String?,
-        requiredTerms: String,
-        amountMarker: String?,
-        balanceMarker: String?,
-        accountMarker: String?,
-        amountUnit: String
-    ) {
+    fun togglePattern(pattern: SmsPatternEntity, enabled: Boolean, onComplete: (SmsPatternUndoReceipt?) -> Unit) {
         viewModelScope.launch {
-            patternRepo.add(
-                name,
-                bankName,
-                action,
-                senderContains,
-                requiredTerms,
-                amountMarker,
-                balanceMarker,
-                accountMarker,
-                amountUnit
-            )
+            val result = try {
+                withContext(Dispatchers.IO) { patternRepo.setEnabledWithUndo(pattern, enabled) }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { null }
+            onComplete(result)
         }
     }
 
-    fun togglePattern(pattern: SmsPatternEntity, enabled: Boolean) {
-        viewModelScope.launch { patternRepo.setEnabled(pattern.id, enabled) }
-    }
-
-    fun deletePattern(
-        pattern: SmsPatternEntity,
-        onComplete: () -> Unit = {}
-    ) {
+    fun deletePattern(pattern: SmsPatternEntity, onComplete: (SmsPatternUndoReceipt?) -> Unit) {
         viewModelScope.launch {
-            patternRepo.delete(pattern)
-            onComplete()
+            val result = try {
+                withContext(Dispatchers.IO) { patternRepo.deleteWithUndo(pattern) }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { null }
+            onComplete(result)
         }
     }
 
-    fun restorePattern(pattern: SmsPatternEntity) {
-        viewModelScope.launch { patternRepo.restore(pattern) }
+    fun restorePattern(receipt: SmsPatternUndoReceipt, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { patternRepo.undo(receipt) }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { false }
+            onComplete(result)
+        }
     }
 
     fun saveServer(baseUrl: String, apiKey: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
