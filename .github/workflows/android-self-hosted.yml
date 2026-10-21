@@ -298,7 +298,7 @@ jobs:
       - name: Upload build outputs
         if: success()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ModiriatMali-v${{ steps.app_version.outputs.version }}-${{ inputs.build_mode }}-self-hosted
           path: ${{ runner.temp }}/modiriatmali-output/
@@ -329,7 +329,7 @@ jobs:
       - name: Upload diagnostics on failure
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ModiriatMali-self-hosted-diagnostics-${{ github.run_id }}
           path: |
