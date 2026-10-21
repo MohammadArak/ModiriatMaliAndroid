@@ -42,19 +42,13 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      # The runner only needs bash, git, zip/unzip and (for the emulator) /dev/kvm.
-      # JDK, Python and the Android SDK are provisioned per run into the runner's
-      # tool cache, so no sudo or manual setup is required.
+      # System Python 3 bootstraps the standard-library proxy helper. The pinned
+      # Python, JDK and Android SDK are provisioned in the runner's tool cache.
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
 
       # Google blocks dl.google.com / maven.google.com from some regions. The proxy
       # (input 'proxy', else repository variable CI_HTTPS_PROXY) is probed for HTTP
@@ -119,6 +113,13 @@ jobs:
             echo "no_proxy=localhost,127.0.0.1,::1"
           } >> "$GITHUB_ENV"
           echo "Using $mode proxy at $host:$port."
+
+      # setup-python may bootstrap/upgrade pip from files.pythonhosted.org.
+      # Configure the proxy first so that bootstrap does not require direct DNS.
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       # Installed into the runner user's home and reused by later runs. Python does the
       # download (scripts/ci-net.py, proxy-aware) and extraction, so no curl or unzip is needed.
