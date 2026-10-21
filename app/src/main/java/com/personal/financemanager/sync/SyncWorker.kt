@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.personal.financemanager.data.FinanceDatabase
 import com.personal.financemanager.security.PrivacyRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,7 +14,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val prefs = ServerPreferences(applicationContext)
         val state = prefs.snapshot()
         if (!state.configured) return@withContext Result.success()
-        if (!state.baseUrl.startsWith("https://", ignoreCase = true)) {
+        if (!isValidSyncEndpoint(state.baseUrl)) {
             prefs.markError("برای امنیت اطلاعات بانکی، آدرس سرور باید HTTPS باشد.")
             return@withContext Result.failure()
         }
@@ -148,6 +149,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         }.fold(
             onSuccess = { Result.success() },
             onFailure = { error ->
+                if (error is CancellationException) throw error
                 prefs.markError(error.message ?: error.javaClass.simpleName)
                 if (runAttemptCount < 5) Result.retry() else Result.failure()
             }

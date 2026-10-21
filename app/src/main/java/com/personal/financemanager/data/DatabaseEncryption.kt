@@ -44,10 +44,7 @@ internal object DatabaseEncryption {
 
         if (key == null) {
             if (state == FileState.ENCRYPTED) {
-                // The file cannot be read without its key; set it aside rather than crash
-                // on every launch, and start clean.
-                setAside(file, "unreadable")
-                keyStore.clear()
+                error("بازکردن امن پایگاه داده ممکن نشد؛ داده‌ها حفظ شده‌اند. دستگاه را بازگشایی و برنامه را دوباره اجرا کنید.")
             }
             return null
         }
@@ -112,9 +109,4 @@ internal object DatabaseEncryption {
 
     private fun sidecars(file: File) = listOf("-wal", "-shm", "-journal").map { File(file.path + it) }
 
-    private fun setAside(file: File, reason: String) {
-        val target = File(file.path + ".$reason-${System.currentTimeMillis()}")
-        if (file.renameTo(target)) sidecars(file).forEach { it.delete() }
-        Log.w(TAG, "database set aside as ${target.name}")
-    }
 }

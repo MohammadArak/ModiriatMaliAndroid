@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.personal.financemanager.sms.NotificationHelper
 import com.personal.financemanager.security.AppSecurityCoordinator
 import com.personal.financemanager.security.PrivacyPreferences
+import com.personal.financemanager.ui.FinanceDatabaseGate
 import com.personal.financemanager.ui.FinanceManagerAppUi
 import com.personal.financemanager.ui.theme.FinanceThemeTokens
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
@@ -56,10 +57,12 @@ class MainActivity : ComponentActivity() {
             FinanceManagerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Box(Modifier.fillMaxSize()) {
-                        FinanceManagerAppUi(
-                            requestedTransactionId = requestedTransactionId,
-                            onTransactionRequestHandled = { requestedTransactionId = null }
-                        )
+                        FinanceDatabaseGate {
+                            FinanceManagerAppUi(
+                                requestedTransactionId = requestedTransactionId,
+                                onTransactionRequestHandled = { requestedTransactionId = null }
+                            )
+                        }
                         // Drawn over (not instead of) the app so tabs and scroll survive a relock.
                         if (locked) LockCover()
                     }

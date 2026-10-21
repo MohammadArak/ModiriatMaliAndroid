@@ -1,6 +1,8 @@
 package com.personal.financemanager.sms
 
 import com.personal.financemanager.widget.FinanceWidgetProvider
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,6 +29,11 @@ class SmsReceiver : BroadcastReceiver() {
                     NotificationHelper.showReviewNotification(context, transaction)
                     FinanceWidgetProvider.refresh(context)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Do not put bank messages or account data into diagnostic logs.
+                Log.e("SmsReceiver", "SMS processing unavailable: ${error.javaClass.simpleName}")
             } finally {
                 pendingResult.finish()
             }

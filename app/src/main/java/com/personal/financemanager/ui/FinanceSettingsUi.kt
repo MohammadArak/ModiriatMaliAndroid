@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import com.personal.financemanager.sync.isValidSyncEndpoint
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,9 +97,11 @@ internal fun FinanceSettingsScreen(
     var serverStatusIsError by rememberSaveable { mutableStateOf(false) }
     var showSmsLab by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    val listStates = (listOf<SettingsSection?>(null) + SettingsSection.entries)
+        .associateWith { rememberLazyListState() }
     var showClearServerConfirm by remember { mutableStateOf(false) }
     var importAfterPermission by remember { mutableStateOf(false) }
-    var importing by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var hasReadSmsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -202,7 +207,11 @@ internal fun FinanceSettingsScreen(
         return
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(
+        modifier = Modifier.imePadding(),
+        state = listStates.getValue(section),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
         when (section) {
             SettingsSection.SMS -> {
                 item { SettingsSubHeader("پیامک و اعلان‌ها", "دسترسی‌ها و وارد کردن پیامک‌های قبلی") { section = null } }
@@ -320,11 +329,11 @@ internal fun FinanceSettingsScreen(
                             onValueChange = { url = it },
                             label = { Text("آدرس HTTPS سرور") },
                             supportingText = {
-                                if (url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true)) {
-                                    Text("برای همگام‌سازی امن، آدرس باید با https:// شروع شود")
+                                if (url.isNotBlank() && !isValidSyncEndpoint(url)) {
+                                    Text("آدرس کامل HTTPS را بدون نام کاربری، پارامتر یا بخش # وارد کن")
                                 }
                             },
-                            isError = url.isNotBlank() && !url.trim().startsWith("https://", ignoreCase = true),
+                            isError = url.isNotBlank() && !isValidSyncEndpoint(url),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -343,7 +352,7 @@ internal fun FinanceSettingsScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             shape = RoundedCornerShape(16.dp)
                         )
-                        val httpsValid = url.trim().startsWith("https://", ignoreCase = true)
+                        val httpsValid = isValidSyncEndpoint(url)
                         val serverInputValid = httpsValid && (hasSavedKey || apiKey.isNotBlank())
                         Row(
                             modifier = Modifier.fillMaxWidth(),

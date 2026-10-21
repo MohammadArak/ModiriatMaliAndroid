@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -146,15 +147,18 @@ internal fun FinanceWealthScreen(
 
     var itemEditorOpen by rememberSaveable { mutableStateOf(false) }
     var itemEditorKind by rememberSaveable { mutableStateOf("ASSET") }
-    var editingItem by remember { mutableStateOf<WealthItemEntity?>(null) }
+    var editingItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingItem = wealthItems.firstOrNull { it.id == editingItemId }
     var pendingDeleteItem by remember { mutableStateOf<WealthItemEntity?>(null) }
 
     var goalEditorOpen by rememberSaveable { mutableStateOf(false) }
-    var editingGoal by remember { mutableStateOf<FinancialGoalEntity?>(null) }
+    var editingGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingGoal = goalPortfolio.goals.firstOrNull { it.goal.id == editingGoalId }?.goal
     var movementGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var withdrawing by rememberSaveable { mutableStateOf(false) }
     var selectedGoalId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val listStates = WealthScreenSection.entries.associateWith { rememberLazyListState() }
     val scope = rememberCoroutineScope()
     val selectedGoal = selectedGoalId?.let { id ->
         goalPortfolio.goals.firstOrNull { it.goal.id == id }
@@ -173,13 +177,13 @@ internal fun FinanceWealthScreen(
 
     fun openNewItem(kind: String) {
         itemEditorKind = kind
-        editingItem = null
+        editingItemId = null
         itemEditorOpen = true
     }
 
     fun openGoalEditor(goal: FinancialGoalEntity? = null) {
         selectedGoalId = null
-        editingGoal = goal
+        editingGoalId = goal?.id
         goalEditorOpen = true
     }
 
@@ -202,6 +206,7 @@ internal fun FinanceWealthScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listStates.getValue(section),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp)
         ) {
@@ -362,7 +367,7 @@ internal fun FinanceWealthScreen(
                                 item = item,
                                 amountsVisible = amountsVisible,
                                 onEdit = {
-                                    editingItem = item
+                                    editingItemId = item.id
                                     itemEditorKind = item.kind
                                     itemEditorOpen = true
                                 },
@@ -485,20 +490,20 @@ internal fun FinanceWealthScreen(
         }
     }
 
-    if (itemEditorOpen) {
+    if (itemEditorOpen && (editingItemId == null || editingItem != null)) {
         WealthEditorSheet(
             initialKind = itemEditorKind,
             existing = editingItem,
             onDismiss = {
                 itemEditorOpen = false
-                editingItem = null
+                editingItemId = null
             },
             onSave = { id, kind, title, category, amount, note, include ->
                 val previous = editingItem
                 onSaveItem(id, kind, title, category, amount, note, include) { saved ->
                     if (saved != null) {
                         itemEditorOpen = false
-                        editingItem = null
+                        editingItemId = null
                         showUndo(
                             message = if (previous == null) "مورد مالی ثبت شد" else "تغییرات ذخیره شد"
                         ) {
@@ -539,7 +544,7 @@ internal fun FinanceWealthScreen(
         )
     }
 
-    if (goalEditorOpen) {
+    if (goalEditorOpen && (editingGoalId == null || editingGoal != null)) {
         val existingProgress = editingGoal?.id?.let { id ->
             goalPortfolio.goals.firstOrNull { it.goal.id == id }
         }
@@ -548,14 +553,14 @@ internal fun FinanceWealthScreen(
             savedToman = existingProgress?.savedToman ?: 0L,
             onDismiss = {
                 goalEditorOpen = false
-                editingGoal = null
+                editingGoalId = null
             },
             onSave = { id, title, category, target, targetDate, priority ->
                 val previous = editingGoal
                 onSaveGoal(id, title, category, target, targetDate, priority) { saved ->
                     if (saved != null) {
                         goalEditorOpen = false
-                        editingGoal = null
+                        editingGoalId = null
                         showUndo(
                             message = if (previous == null) "هدف ساخته شد" else "هدف به‌روزرسانی شد"
                         ) {

@@ -122,7 +122,7 @@ internal object FinanceDataPortability {
                                 else -> it.valueAsString(index)
                             }
                         }
-                        writer.write(values.joinToString(",") { value -> csvEscape(value) })
+                        writer.write(values.joinToString(",") { value -> csvCell(value) })
                         writer.write("\r\n")
                         count++
                     }
@@ -219,7 +219,6 @@ internal object FinanceDataPortability {
 
     private fun Cursor.valueAsString(index: Int): String = if (isNull(index)) "" else getString(index)
 
-    private fun csvEscape(value: String): String = "\"${value.replace("\"", "\"\"")}\""
 
     private fun transactionTypeLabel(value: String): String = when (value) {
         "EXPENSE" -> "هزینه"

@@ -1,5 +1,6 @@
 package com.personal.financemanager.ui
 
+import com.personal.financemanager.sync.isValidSyncEndpoint
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -478,7 +479,7 @@ internal class FinanceViewModel(application: Application) : AndroidViewModel(app
             if (!state.configured) {
                 return@launch onResult(false, "آدرس سرور و API Key را وارد کن")
             }
-            if (!state.baseUrl.startsWith("https://", ignoreCase = true)) {
+            if (!isValidSyncEndpoint(state.baseUrl)) {
                 return@launch onResult(false, "برای امنیت اطلاعات بانکی، آدرس سرور باید HTTPS باشد")
             }
             try {

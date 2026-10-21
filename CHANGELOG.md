@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.1 — 2026-10-21 — scroll, recovery and sync fixes
+- Preserve tab scroll/search state and independent subsection positions; make long editors scrollable and account for keyboard and status-bar insets.
+- Preserve the edited record and unsaved fields across saved-state restoration; apply hide-amounts preference changes immediately.
+- Keep encrypted database files, sidecars and wrapped keys intact when secure storage is unavailable; show a retry screen instead of starting with an empty database.
+- Neutralize spreadsheet formulas in CSV exports; validate HTTPS endpoints, disable automatic redirects for API-key requests and preserve worker cancellation.
+- Server 1.5.2: reject malformed/non-ASCII credentials without HTTP 500; no API or database schema change.
+- Add UI/data/security regression coverage and an illustrated Persian QA report. versionCode 28; database remains v9.
+- Add an optional pinned Graphify setup and usage guide; keep generated graphs and caches out of version control, with no mandatory agent rules or hooks.
+
 ## 2.6.0 — transfers you choose, clearer reports, calmer UI
 - Transfers: a card-to-card or Paya transfer is no longer forced into "انتقال". The review sheet asks whether it went to the user's own account ("انتقال به حساب خودم", left out of income and expense; income twin "انتقال از حساب خودم") or paid for something (any expense category, splits allowed). The personal model learns the answer per destination and user rules can set it. Rows confirmed as "انتقال" earlier keep their old behaviour.
 - Reports: spending-pace chart (this month's running total against last month, tap or drag to read a day), category share bar with a labelled legend, top payees. The six-month chart drew its columns in the opposite order to its RTL month labels; fixed, with square baselines. The seven-day chart was removed.

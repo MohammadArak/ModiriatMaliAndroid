@@ -112,7 +112,7 @@ def _client_key(request: Request) -> str:
     # hand every guessed key a fresh allowance and make brute force unlimited.
     api_key = request.headers.get("x-api-key", "")
     configured = os.getenv("FINANCE_API_KEY", "").strip()
-    if api_key and configured and hmac.compare_digest(api_key, configured):
+    if api_key and configured and hmac.compare_digest(api_key.encode("utf-8"), configured.encode("utf-8")):
         return "key:" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:20]
     host = request.client.host if request.client else "unknown"
     return "ip:" + host

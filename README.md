@@ -1,15 +1,20 @@
-# مدیریت مالی — ModiriatMali v2.0.0
+# مدیریت مالی — ModiriatMali v2.6.1
 
 اپ Android برای مدیریت مالی شخصی با Jetpack Compose + Room و پردازش پیامک بانکی، بودجه، گزارش، اهداف، دارایی/بدهی و Sync اختیاری با FastAPI.
 
 ```text
-versionCode = 21
-versionName = 2.0.0
+versionCode = 28
+versionName = 2.6.1
 minSdk = 26
-compileSdk / targetSdk = 36
+compileSdk = 37
+targetSdk = 36
 ```
 
 ![صفحه خانه](docs/screenshots/light-1-home.png)
+
+تغییرات نسخهٔ جدید در [یادداشت انتشار](RELEASE_NOTES.md) و شواهد تست و تصاویر در [گزارش بررسی](docs/QA_REVIEW_2026-10-21_FA.md) آمده است.
+
+برای شناخت وابستگی‌های کد می‌توان از [Graphify به‌صورت اختیاری](docs/GRAPHIFY_FA.md) استفاده کرد. اسکریپت نصب و نسخهٔ وابستگی‌ها در مخزن هستند؛ خروجی نقشه و کش‌ها محلی می‌مانند.
 
 ## قابلیت‌های اصلی
 
@@ -63,7 +68,7 @@ server/
 پیش‌نیاز پیشنهادی:
 
 - JDK 17
-- Android SDK 36
+- Android SDK 37 (`platforms;android-37.0`)
 - Build Tools 36.0.0
 - اینترنت در اولین Gradle Sync
 
@@ -137,9 +142,8 @@ ANDROID_KEY_PASSWORD
 خروجی Release:
 
 ```text
-ModiriatMali-v2.0.0-release.apk
-ModiriatMali-v2.0.0.aab
-ModiriatMaliAndroid-v2.0.0-source.zip
+ModiriatMali-v2.6.1-release.apk
+ModiriatMali-v2.6.1.aab
 SHA256SUMS.txt
 ```
 
@@ -151,15 +155,15 @@ docs/RELEASE_GUIDE_FA.md
 
 ## Room و Migration
 
-Database فعلی Version 8 است. Migrationهای 1→2 تا 7→8 ثبت شده‌اند. تست Instrumented جدید یک Database واقعی Version 1 می‌سازد، تمام Migrationها را تا Version 8 اجرا می‌کند، داده نمونه را بررسی می‌کند و جدول‌ها/ستون‌ها/Foreign Key نهایی را کنترل می‌کند.
+Database فعلی Version 9 است. Migrationهای 1→2 تا 8→9 ثبت شده‌اند. تست Instrumented یک Database واقعی Version 1 می‌سازد، تمام Migrationها را تا Version 9 اجرا می‌کند، داده نمونه را بررسی می‌کند و جدول‌ها/ستون‌ها/Foreign Key نهایی را کنترل می‌کند.
 
-`exportSchema = true` فعال است و Snapshot نسخه 8 داخل پروژه ثبت شده است:
+`exportSchema = true` فعال است و Snapshot نسخه 9 داخل پروژه ثبت شده است:
 
 ```text
-app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
+app/schemas/com.personal.financemanager.data.FinanceDatabase/9.json
 ```
 
-هر دو Workflow قبل از Release بررسی می‌کنند که Snapshot تولیدشده با فایل Commit‌شده تفاوت نداشته باشد.
+Workflow قبل از Release بررسی می‌کنند که Snapshot تولیدشده با فایل Commit‌شده تفاوت نداشته باشد.
 
 ## امنیت
 
@@ -172,7 +176,7 @@ app/schemas/com.personal.financemanager.data.FinanceDatabase/8.json
 
 ## Server
 
-سرور Sync اختیاری است.
+سرور Sync اختیاری است؛ نسخهٔ فعلی `1.5.2` است.
 
 ```powershell
 cd server

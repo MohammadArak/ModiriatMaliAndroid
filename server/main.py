@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from secrets import compare_digest
 from security_hardening import install_security_hardening
 import os
 import secrets
@@ -30,7 +29,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Modiriat Mali Sync API", version="1.5.1", lifespan=lifespan)
+API_VERSION = "1.5.2"
+app = FastAPI(title="Modiriat Mali Sync API", version=API_VERSION, lifespan=lifespan)
 
 install_security_hardening(app)
 
@@ -152,14 +152,14 @@ def init_db() -> None:
 def require_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
     if not API_KEY:
         raise HTTPException(503, "FINANCE_API_KEY is not configured on the server")
-    if not x_api_key or not secrets.compare_digest(x_api_key, API_KEY):
+    if not x_api_key or not secrets.compare_digest(x_api_key.encode("utf-8"), API_KEY.encode("utf-8")):
         raise HTTPException(401, "invalid API key")
 
 
 def require_admin_key(x_admin_api_key: Annotated[str | None, Header()] = None) -> None:
     if not ADMIN_API_KEY:
         raise HTTPException(503, "FINANCE_ADMIN_API_KEY is not configured on the server")
-    if not x_admin_api_key or not secrets.compare_digest(x_admin_api_key, ADMIN_API_KEY):
+    if not x_admin_api_key or not secrets.compare_digest(x_admin_api_key.encode("utf-8"), ADMIN_API_KEY.encode("utf-8")):
         raise HTTPException(401, "invalid admin API key")
 
 
@@ -354,7 +354,7 @@ def _upsert_learning_rule(conn: sqlite3.Connection, rule: LearningRuleIn) -> tup
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "modiriat-mali", "version": "1.5.1", "time": int(time.time() * 1000)}
+    return {"ok": True, "service": "modiriat-mali", "version": API_VERSION, "time": int(time.time() * 1000)}
 
 
 @app.get("/api/v1/auth/check", dependencies=[Depends(require_key)])

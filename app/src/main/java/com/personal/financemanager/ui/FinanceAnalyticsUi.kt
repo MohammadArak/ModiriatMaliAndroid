@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -74,11 +75,13 @@ internal fun FinanceAnalyticsScreen(
     val section = AnalyticsSection.entries.firstOrNull { it.name == sectionName }
         ?: AnalyticsSection.OVERVIEW
     var editorOpen by rememberSaveable { mutableStateOf(false) }
-    var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
-    var suggestedCategory by remember { mutableStateOf<String?>(null) }
-    var suggestedAmount by remember { mutableStateOf<Long?>(null) }
+    var editingBudgetCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingBudget = budgets.firstOrNull { it.category == editingBudgetCategory }
+    var suggestedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var suggestedAmount by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingDelete by remember { mutableStateOf<BudgetEntity?>(null) }
     var selectedCategory by remember { mutableStateOf<CategorySlice?>(null) }
+    val listStates = AnalyticsSection.entries.associateWith { rememberLazyListState() }
     val scope = rememberCoroutineScope()
 
     fun showBudgetUndo(
@@ -102,12 +105,12 @@ internal fun FinanceAnalyticsScreen(
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 30.dp)) {
+    LazyColumn(state = listStates.getValue(section), contentPadding = PaddingValues(bottom = 30.dp)) {
         item {
             FinanceHeader(
                 title = "گزارش‌ها",
                 subtitle = "مقایسه ${snapshot.comparison.current.label} با ${snapshot.comparison.previous.label}",
-                actionIcon = if (amountsVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                 actionContentDescription = if (amountsVisible) "مخفی کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
                 onAction = { onAmountsVisibilityChange(!amountsVisible) }
             )
@@ -245,7 +248,7 @@ internal fun FinanceAnalyticsScreen(
                         overview = snapshot.budgetOverview,
                         amountsVisible = amountsVisible,
                         onAddBudget = {
-                            editingBudget = null
+                            editingBudgetCategory = null
                             suggestedCategory = null
                             suggestedAmount = null
                             editorOpen = true
@@ -266,7 +269,7 @@ internal fun FinanceAnalyticsScreen(
                             onApply = { suggestion ->
                                 suggestedCategory = suggestion.category
                                 suggestedAmount = suggestion.recommendedLimitToman
-                                editingBudget = null
+                                editingBudgetCategory = null
                                 editorOpen = true
                             }
                         )
@@ -284,7 +287,7 @@ internal fun FinanceAnalyticsScreen(
                         },
                         actionLabel = "افزودن",
                         onAction = {
-                            editingBudget = null
+                            editingBudgetCategory = null
                             suggestedCategory = null
                             suggestedAmount = null
                             editorOpen = true
@@ -296,7 +299,7 @@ internal fun FinanceAnalyticsScreen(
                     item {
                         FinanceBudgetEmptyState(
                             onAddBudget = {
-                                editingBudget = null
+                                editingBudgetCategory = null
                                 suggestedCategory = null
                                 suggestedAmount = null
                                 editorOpen = true
@@ -334,7 +337,7 @@ internal fun FinanceAnalyticsScreen(
                                 }
                             },
                             onEdit = {
-                                editingBudget = budget
+                                editingBudgetCategory = budget.category
                                 suggestedCategory = null
                                 suggestedAmount = null
                                 editorOpen = true
@@ -392,7 +395,7 @@ internal fun FinanceAnalyticsScreen(
         }
     }
 
-    if (editorOpen) {
+    if (editorOpen && (editingBudgetCategory == null || editingBudget != null)) {
         FinanceBudgetEditorSheet(
             existing = editingBudget,
             initialCategory = suggestedCategory,

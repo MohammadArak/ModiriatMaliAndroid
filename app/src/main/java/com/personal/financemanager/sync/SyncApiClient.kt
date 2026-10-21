@@ -17,7 +17,13 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
+class SyncApiClient(baseUrl: String, private val apiKey: String) {
+    private val baseUrl = baseUrl.trim().trimEnd('/')
+
+    init {
+        require(isValidSyncEndpoint(this.baseUrl)) { "آدرس کامل و معتبر HTTPS سرور را وارد کن" }
+    }
+
     data class PushResult(val accepted: Int, val idAliases: Map<String, String>)
     data class PullResult(
         val transactions: List<TransactionEntity>,
@@ -146,6 +152,7 @@ class SyncApiClient(private val baseUrl: String, private val apiKey: String) {
         authenticated: Boolean = true
     ): JSONObject {
         val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 10_000
             readTimeout = 15_000

@@ -1,0 +1,29 @@
+# Keep the project graph focused on maintained source and tests.
+.codex/
+.agents/
+.tools/
+graphify-out/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/build/
+**/.gradle/
+**/.kotlin/
+# Generated Room snapshots and test images are not application code.
+app/schemas/
+docs/audit-2026-10-21/
+# Local credentials, financial records and SMS corpora.
+.env
+.env.*
+*.db
+*.db-*
+*.jks
+*.keystore
+*.pem
+*.key
+*.mfb
+ModiriatMali-transactions-*.csv
+sms-*.xml
+private/
+server/data/
+server/backups/

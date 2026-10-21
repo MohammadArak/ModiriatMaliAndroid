@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -95,12 +97,6 @@ internal fun FinanceTransactionListScreen(
     onDismissDuplicateNotice: () -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(requestedQuery) {
-        requestedQuery?.let {
-            query = it
-            onQueryRequestHandled()
-        }
-    }
     var typeName by rememberSaveable { mutableStateOf(TransactionTypeFilter.ALL.name) }
     var statusName by rememberSaveable { mutableStateOf(TransactionStatusFilter.ALL.name) }
     var dateName by rememberSaveable { mutableStateOf(TransactionDateFilter.ALL.name) }
@@ -108,6 +104,21 @@ internal fun FinanceTransactionListScreen(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var bank by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(requestedQuery) {
+        requestedQuery?.let {
+            query = it
+            typeName = TransactionTypeFilter.ALL.name
+            statusName = if (reviewOnly) TransactionStatusFilter.PENDING.name else TransactionStatusFilter.ALL.name
+            dateName = TransactionDateFilter.ALL.name
+            sortName = TransactionSort.NEWEST.name
+            category = null
+            bank = null
+            listState.scrollToItem(0)
+            onQueryRequestHandled()
+        }
+    }
 
     val pendingCount = remember(rows) { rows.count { it.deletedAt == null && it.status == "PENDING" } }
     val categories = remember(rows) { transactionCategories(rows) }
@@ -157,70 +168,75 @@ internal fun FinanceTransactionListScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(bottom = FinanceSpacing.xl)
     ) {
         // Header, search, filters and summary scroll with the list so the transactions
         // get the whole screen instead of a thin strip below a fixed header.
         item(key = "header") {
-            Column {
-                FinanceHeader(
-                    title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
-                    subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
-                        "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
-                    } else {
-                        "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
-                    },
-                    actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
-                    onAction = { onAmountsVisibilityChange(!amountsVisible) }
-                )
-
-                TransactionSearchBar(
-                    query = query,
-                    onQueryChange = { query = it },
-                    activeFilterCount = filterState.activeFilterCount,
-                    onOpenFilters = { showFilters = true }
-                )
-
-                if (pendingCount > 0) {
-                    TransactionReviewBanner(
-                        pendingCount = pendingCount,
-                        active = filterState.status == TransactionStatusFilter.PENDING,
-                        onClick = {
-                            query = ""
-                            applyFilterState(
-                                TransactionFilterState(status = TransactionStatusFilter.PENDING)
-                            )
-                        }
-                    )
-                }
-
-                duplicateNotice?.let { notice ->
-                    DuplicateMergeBanner(notice = notice, onDismiss = onDismissDuplicateNotice)
-                }
-
-                TransactionQuickFilters(
-                    state = filterState,
+            FinanceHeader(
+                title = if (filterState.status == TransactionStatusFilter.PENDING) "بررسی تراکنش‌ها" else "تراکنش‌ها",
+                subtitle = if (filterState.status == TransactionStatusFilter.PENDING) {
+                    "تأیید سریع، اصلاح دسته‌بندی و ادامه خودکار صف بررسی"
+                } else {
+                    "جست‌وجو، فیلتر و مدیریت همه ورود و خروج‌ها"
+                },
+                actionIcon = if (amountsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                actionContentDescription = if (amountsVisible) "مخفی‌کردن مبلغ‌ها" else "نمایش مبلغ‌ها",
+                onAction = { onAmountsVisibilityChange(!amountsVisible) }
+            )
+        }
+        item(key = "search") {
+            TransactionSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                activeFilterCount = filterState.activeFilterCount,
+                onOpenFilters = { showFilters = true }
+            )
+        }
+        if (pendingCount > 0) {
+            item(key = "review-banner") {
+                TransactionReviewBanner(
                     pendingCount = pendingCount,
-                    onStateChange = ::applyFilterState,
-                    onClear = { clearFilters(keepQuery = true) }
-                )
-
-                TransactionSummaryCard(
-                    result = result,
-                    amountsVisible = amountsVisible
-                )
-
-                TransactionListToolbar(
-                    visibleCount = result.rows.size,
-                    totalCount = rows.count { it.deletedAt == null },
-                    sort = filterState.sort,
-                    hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
-                    onOpenFilters = { showFilters = true },
-                    onClear = { clearFilters(keepQuery = false) }
+                    active = filterState.status == TransactionStatusFilter.PENDING,
+                    onClick = {
+                        query = ""
+                        applyFilterState(
+                            TransactionFilterState(status = TransactionStatusFilter.PENDING)
+                        )
+                    }
                 )
             }
+        }
+        duplicateNotice?.let { notice ->
+            item(key = "duplicate-notice") {
+                DuplicateMergeBanner(notice = notice, onDismiss = onDismissDuplicateNotice)
+            }
+        }
+        item(key = "quick-filters") {
+            TransactionQuickFilters(
+                state = filterState,
+                pendingCount = pendingCount,
+                onStateChange = ::applyFilterState,
+                onClear = { clearFilters(keepQuery = true) }
+            )
+        }
+        item(key = "summary") {
+            TransactionSummaryCard(
+                result = result,
+                amountsVisible = amountsVisible
+            )
+        }
+        item(key = "toolbar") {
+            TransactionListToolbar(
+                visibleCount = result.rows.size,
+                totalCount = rows.count { it.deletedAt == null },
+                sort = filterState.sort,
+                hasFilters = query.isNotBlank() || filterState.activeFilterCount > 0,
+                onOpenFilters = { showFilters = true },
+                onClear = { clearFilters(keepQuery = false) }
+            )
         }
         if (result.rows.isEmpty()) {
             item(key = "empty") {
@@ -260,7 +276,7 @@ internal fun FinanceTransactionListScreen(
         } else {
             if (groupedRows.isNotEmpty()) {
                 groupedRows.forEach { (day, dayRows) ->
-                    stickyHeader {
+                    stickyHeader(key = "day:$day") {
                         TransactionDayHeader(
                             summary = transactionDaySummary(day, dayRows),
                             amountsVisible = amountsVisible

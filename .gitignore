@@ -31,6 +31,12 @@ SHA256SUMS.txt
 
 # Local tooling
 .kotlin/
+.tools/
+**/__pycache__/
+.pytest_cache/
+
+# Optional Graphify output is regenerated locally, never versioned.
+graphify-out/
 
 
 # User financial exports / backups

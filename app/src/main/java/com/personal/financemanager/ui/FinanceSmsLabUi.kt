@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -123,8 +124,9 @@ internal fun FinanceSmsLabScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTabName by rememberSaveable { mutableStateOf(SmsLabTab.REPORT.name) }
     val selectedTab = SmsLabTab.valueOf(selectedTabName)
+    val listStates = SmsLabTab.entries.associateWith { rememberLazyListState() }
     var report by remember { mutableStateOf<SmsInboxReport?>(null) }
-    var scanning by rememberSaveable { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     var scanAfterPermission by rememberSaveable { mutableStateOf(false) }
     var scanError by rememberSaveable { mutableStateOf<String?>(null) }
     var sampleFilterName by rememberSaveable { mutableStateOf(SmsLabSampleFilter.UNRECOGNIZED.name) }
@@ -188,6 +190,7 @@ internal fun FinanceSmsLabScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listStates.getValue(selectedTab),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

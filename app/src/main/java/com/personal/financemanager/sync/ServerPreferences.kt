@@ -52,6 +52,7 @@ class ServerPreferences(context: Context) {
      * ever putting the saved secret back into a visible text field.
      */
     fun saveConfig(baseUrl: String, apiKey: String) {
+        require(isValidSyncEndpoint(baseUrl)) { "آدرس کامل و معتبر HTTPS سرور را وارد کن" }
         val normalized = baseUrl.trim().trimEnd('/')
         val serverChanged = prefs.getString(KEY_BASE_URL, "").orEmpty() != normalized
         val edit = prefs.edit().putString(KEY_BASE_URL, normalized).remove(KEY_LAST_ERROR)

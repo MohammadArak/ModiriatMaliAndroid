@@ -46,3 +46,10 @@ def test_guessed_api_keys_share_one_rate_limit_bucket(monkeypatch):
     ]
     assert statuses[:10] == [200] * 10
     assert statuses[10:] == [429, 429]
+
+
+def test_non_ascii_guessed_api_key_does_not_crash_middleware(monkeypatch):
+    monkeypatch.setenv("FINANCE_API_KEY", "real-key")
+    client = make_client()
+    response = client.post("/echo", json={"title": "ok"}, headers={"x-api-key": b"\xe9"})
+    assert response.status_code == 200

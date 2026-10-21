@@ -60,7 +60,8 @@ def main() -> None:
         with TestClient(api.app) as client:
             health = client.get("/health")
             assert health.status_code == 200, health.text
-            assert health.json()["version"] == "1.5.1"
+            assert health.json()["version"] == "1.5.2"
+            assert api.app.version == health.json()["version"]
 
             auth_ok = client.get("/api/v1/auth/check", headers=headers)
             auth_bad = client.get("/api/v1/auth/check", headers={"X-API-Key": "wrong"})

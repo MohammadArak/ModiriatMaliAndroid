@@ -141,11 +141,11 @@ internal fun FinanceReviewSheet(
             key(transaction.id) {
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = FinanceSpacing.sectionHorizontal)
-                        .padding(bottom = 96.dp)
                         .navigationBarsPadding()
                         .imePadding()
                         .verticalScroll(rememberScrollState())
+                        .padding(horizontal = FinanceSpacing.sectionHorizontal)
+                        .padding(bottom = if (snackbarHostState.currentSnackbarData != null) 96.dp else FinanceSpacing.xl)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {

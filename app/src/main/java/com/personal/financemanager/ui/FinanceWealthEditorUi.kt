@@ -1,5 +1,7 @@
 package com.personal.financemanager.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -136,7 +138,8 @@ internal fun WealthEditorSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = FinanceSpacing.sectionHorizontal),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FinanceSpacing.sectionHorizontal, vertical = FinanceSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(FinanceSpacing.sm)
         ) {
             Text(

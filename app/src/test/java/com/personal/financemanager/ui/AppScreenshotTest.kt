@@ -17,6 +17,7 @@ import com.personal.financemanager.data.TransactionEntity
 import com.personal.financemanager.data.WealthItemEntity
 import com.personal.financemanager.ui.theme.FinanceManagerTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -46,6 +47,11 @@ class AppScreenshotTest {
     fun setUp() {
         assumeTrue(System.getProperty("screenshots") == "true")
         outputDir.mkdirs()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        // Robolectric can reuse the application database across test sandboxes.
+        // Each screenshot must start with exactly its own documented sample dataset.
+        runBlocking(Dispatchers.IO) { FinanceDatabase.get(context).clearAllTables() }
+        com.personal.financemanager.security.PrivacyPreferences.get(context).hideAmounts = false
         seedSampleData()
     }
 
