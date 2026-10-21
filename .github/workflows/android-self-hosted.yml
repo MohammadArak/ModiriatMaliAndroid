@@ -45,7 +45,7 @@ jobs:
       # System Python 3 bootstraps the standard-library proxy helper. The pinned
       # Python, JDK and Android SDK are provisioned in the runner's tool cache.
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
