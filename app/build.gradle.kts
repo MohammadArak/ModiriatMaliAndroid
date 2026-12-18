@@ -112,8 +112,8 @@ android {
 }
 
 dependencies {
-    implementation("androidx.biometric:biometric:1.1.0")
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    implementation("androidx.biometric:biometric:1.4.0")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
@@ -133,12 +133,12 @@ dependencies {
 
     implementation("net.zetetic:sqlcipher-android:4.19.0@aar")
     implementation("androidx.sqlite:sqlite:2.6.2")
-    implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.room:room-ktx:2.8.4")
-    ksp("androidx.room:room-compiler:2.8.4")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("androidx.work:work-runtime:2.11.2")
+    implementation("androidx.work:work-runtime:2.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
